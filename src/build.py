@@ -1,0 +1,22 @@
+import json
+t=open('template.html').read()
+css=open('app.css').read()
+FILES=['core.js','cloud.js','v_dbfolder.js','v_dash.js','v_ingreso.js','v_multi.js','v_campo.js','v_cosecha.js','v_vac.js','v_personal.js','v_matriz.js','v_nomhist.js','v_empaque.js','v_nomina.js','v_reportes.js','v_cortes.js','v_roladm.js','v_admin.js','v_benef.js','v_roles.js','v_emprep.js','v_camprep.js','v_datepick.js','v_bi.js','v_calpag.js','v_ia.js','v_acceso.js','v_param.js']
+import os, re
+GH=bool(os.environ.get('VF_GH'))
+def src(f):
+    # Los fuentes de este repositorio ya vienen sin datos personales (edición GitHub).
+    return open(f).read()
+js='\n'.join(src(f) for f in FILES)
+import os
+url=os.environ.get('VF_URL','')
+js=js.replace('/*__URL__*/',url).replace('/*__DEMO__*/false', 'true' if os.environ.get('VF_DEMO') else 'false')
+import subprocess
+qr=subprocess.run(['node','qr.js',url],capture_output=True,text=True).stdout if url else ''
+js=js.replace('/*__QR__*/',qr)
+jz=open('jszip.min.js').read()
+data=open(os.environ.get('VF_DATA','data_gh.json')).read().replace('</','<\\/')
+for k,v in [('/*__CSS__*/',css),('/*__JSZIP__*/',jz),('/*__JS__*/',js),('/*__DATA__*/',data)]:
+    t=t.replace(k,v,1) if k!='/*__DATA__*/' else t.replace(k,v,1)
+open(os.environ.get('VF_OUT','SISTEMA_NOMINA_VIESFRUT_2026.html'),'w').write(t)
+import os;print(os.path.getsize(os.environ.get('VF_OUT','SISTEMA_NOMINA_VIESFRUT_2026.html')))

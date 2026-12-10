@@ -1,0 +1,166 @@
+/* =====================================================================
+   CORTES DE PAGO por año (Parámetros) + CIERRES Y RESPALDOS DE PAGO (Nómina)
+   - Cada mes: semanas del corte, semana/fecha de pago de quincena y de fin de mes.
+   - Sugerencia automática: quincena = último viernes entre el 10 y el 17;
+     fin de mes = último viernes del mes si cae desde el 26, si no el primer viernes
+     del mes siguiente; el corte termina el domingo anterior a la fecha de pago.
+   - Al cerrar una semana, generar la quincena o cerrar el mes se guarda un
+     respaldo con el detalle de pago (código RSP-AAAA-00000).
+   ===================================================================== */
+const CTX = { anio: 0, mes: 0 };
+const nombreUsr = u => DB.usuarios.find(x => x.usuario === u)?.nombre || u || '—';
+const isoDow = iso => new Date(iso + 'T12:00:00Z').getUTCDay();
+const diasMes = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+const ymd = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+function semanaDeFecha(anio, iso) { const c = DB.calendario.find(c => c.anio == anio); if (!c) return 0; return Math.floor((Date.parse(iso) - Date.parse(c.inicio)) / 864e5 / 7) + 1; }
+function asegurarAnioCal(anio) {
+  if (DB.calendario.find(c => c.anio == anio)) return;
+  const prev = DB.calendario.filter(c => c.anio < anio).sort((a, b) => b.anio - a.anio)[0];
+  let ini; if (prev) ini = addDays(prev.fin, 1); else { const j1 = ymd(anio, 1, 4), d = (isoDow(j1) + 6) % 7; ini = addDays(j1, -d); }
+  const j1n = ymd(anio + 1, 1, 4), dn = (isoDow(j1n) + 6) % 7, iniN = addDays(j1n, -dn), sem = Math.round((Date.parse(iniN) - Date.parse(ini)) / 864e5 / 7);
+  DB.calendario.push({ anio, inicio: ini, fin: addDays(iniN, -1), semanas: sem }); DB.calendario.sort((a, b) => a.anio - b.anio); _opCache?.clear?.();
+}
+function sugerirCortes(anio) {
+  asegurarAnioCal(anio); const out = []; let sIni = 1; const nW = weeksOfYear(anio);
+  for (let m = 1; m <= 12; m++) {
+    const fridays = Array.from({ length: diasMes(anio, m) }, (_, i) => ymd(anio, m, i + 1)).filter(d => isoDow(d) === 5);
+    const ult = fridays[fridays.length - 1], fPago = +ult.slice(8) >= 26 ? ult : addDays(ult, 7);
+    const q = fridays.filter(d => +d.slice(8) >= 10 && +d.slice(8) <= 17).pop() || fridays[1];
+    const fSem = Math.min(nW, semanaDeFecha(anio, addDays(fPago, -5))), qSem = semanaDeFecha(anio, addDays(q, -5));
+    out.push({ m, sIni, sFin: m === 12 ? Math.max(fSem, Math.min(nW, 52)) : fSem, qSem, qPago: q, fSem: m === 12 ? Math.max(fSem, Math.min(nW, 52)) : fSem, fPago });
+    sIni = fSem + 1;
+  }
+  return out;
+}
+function estCortes(anio) { DB.cortesEstado = DB.cortesEstado || {}; if (!DB.cortesEstado[anio] && DB.cortesPago?.[anio] && anio <= 2026) DB.cortesEstado[anio] = { estado: 'GUARDADO', u: 'carga inicial', ts: '' }; return DB.cortesEstado[anio] || { estado: 'PROPUESTA' }; }
+function marcarCortesMod(anio) { DB.cortesEstado = DB.cortesEstado || {}; const e = DB.cortesEstado[anio]; DB.cortesEstado[anio] = { ...(e || {}), estado: e?.estado === 'GUARDADO' || e?.estado === 'MODIFICADO' ? 'MODIFICADO' : 'PROPUESTA' }; }
+function cortesDe(anio) { DB.cortesPago = DB.cortesPago || {}; if (!DB.cortesPago[anio]) { DB.cortesPago[anio] = sugerirCortes(anio); } return DB.cortesPago[anio]; }
+function corteDeSemana(anio, s) { return cortesDe(anio).find(r => s >= r.sIni && s <= r.sFin); }
+function validarCorte(anio, r, i, L) {
+  const w = []; if (r.sFin < r.sIni) w.push('semanas invertidas'); if (i && r.sIni !== L[i - 1].sFin + 1) w.push('no continúa del mes anterior');
+  if (r.qSem < r.sIni || r.qSem > r.sFin) w.push('quincena fuera del corte'); if (r.fSem !== r.sFin) w.push('la semana de pago FDM no es la última del corte');
+  if (r.fPago && weekRange(anio, r.sFin) && r.fPago <= weekRange(anio, r.sFin).fin) w.push('fecha de pago FDM antes del fin del corte');
+  if (r.qPago && weekRange(anio, r.qSem) && r.qPago <= weekRange(anio, r.qSem).fin) w.push('fecha de pago de quincena antes del fin de su semana');
+  return w;
+}
+/* ---------- Parámetros · Cortes de pago ---------- */
+function renderCortesParam(B) {
+  const hoy = todayIso(), anioAct = opInfo(hoy).anio; if (!CTX.anio) CTX.anio = anioAct;
+  const anios = uniq([...DB.calendario.map(c => c.anio), ...Object.keys(DB.cortesPago || {}).map(Number), anioAct + 1]).sort();
+  const L = cortesDe(CTX.anio), nW = weeksOfYear(CTX.anio), semHoy = opInfo(hoy).anio === CTX.anio ? opInfo(hoy).semana : 0, puede = can('param', 'editar') || esPriv();
+  const semOpts = (v, a = 1, b = nW + 1) => Array.from({ length: b - a + 1 }, (_, i) => a + i).map(s => opt(s, s > nW ? `S1/${CTX.anio + 1}` : 'S' + s, s === v)).join('');
+  const mesDe = s => L.find(r => s >= r.sIni && s <= r.sFin);
+  const cols = ['#d6e8ff', '#ffe3d6', '#dcf5df', '#f3dcff', '#fff4c2', '#d6f6f6', '#ffdbe7', '#e6e6ff', '#e8f3d0', '#ffe9c9', '#dbeefe', '#f0e0d0'];
+  const tira = Array.from({ length: nW }, (_, i) => i + 1).map(s => { const r = mesDe(s), R = weekRange(CTX.anio, s); return `<div class="wk${s === semHoy ? ' hoy' : ''}" style="background:${r ? cols[r.m - 1] : '#eee'}" title="Semana ${s} · ${fmtDate(R.ini)} al ${fmtDate(R.fin)}${r ? ' · corte ' + MESES[r.m - 1] : ' · sin corte'}"><b>${s}</b>${r?.qSem === s ? '<i class="q">Q</i>' : ''}${r?.fSem === s ? '<i class="f">FDM</i>' : ''}</div>`; }).join('');
+  B.innerHTML = `<div class="row" style="align-items:flex-end"><label class="f">Año<select id="ctA">${anios.map(a => opt(a, a + (a === anioAct ? ' (en curso)' : ''), a === CTX.anio)).join('')}</select></label>
+    ${(() => { const e = estCortes(CTX.anio); return `<span class="ctEst ${e.estado}">${e.estado === 'GUARDADO' ? '✔ GUARDADO' : e.estado === 'MODIFICADO' ? '✎ MODIFICADO · sin guardar' : '◌ PROPUESTA · sin guardar'}${e.estado === 'GUARDADO' && e.ts ? ` <small>${esc(nombreUsr(e.u))} · ${new Date(e.ts).toLocaleString('es-EC')}</small>` : e.estado === 'GUARDADO' && e.u ? ` <small>${esc(e.u)}</small>` : ''}</span>`; })()}
+    <span class="right"></span>${puede ? '<button class="btn" id="ctSug">↻ Proponer según calendario agrícola</button>' : ''}${puede && estCortes(CTX.anio).estado !== 'GUARDADO' ? '<button class="btn pri" id="ctSave">💾 Guardar calendario</button>' : ''}<button class="btn" id="ctXls" ${estCortes(CTX.anio).estado === 'GUARDADO' ? '' : 'disabled title="Guarde el calendario para descargarlo"'}>⬇ Descargar Excel</button><button class="btn" id="ctPrn" ${estCortes(CTX.anio).estado === 'GUARDADO' ? '' : 'disabled title="Guarde el calendario para imprimirlo"'}>🖨️ Imprimir / PDF</button></div>
+   <p class="sub" style="margin-top:8px">Calendario de pagos ${CTX.anio}: semanas de cada corte de fin de mes, pago de quincena (Q) y pago de fin de mes (FDM). La nómina mensual consolida los pagos de las semanas del corte. Los cambios se guardan al editar.</p>
+   <div class="cpWrap">${calPagosHTML(CTX.anio)}</div><details style="margin:10px 0 4px"><summary class="small">Tira de semanas del año</summary><div class="wkStrip">${tira}</div></details><div class="small muted" style="margin:4px 0 10px">Color = mes del corte · <b>Q</b> semana de quincena · <b>FDM</b> semana de fin de mes${semHoy ? ` · borde = semana actual (${semHoy})` : ''}</div>
+   <div class="tw" style="max-height:none"><table class="t ctT"><thead><tr><th>Mes</th><th>Desde sem.</th><th>Hasta sem.</th><th>Corte fin de mes</th><th>Sem. quincena</th><th>Pago quincena</th><th>Sem. FDM</th><th>Pago fin de mes</th><th>Nómina mensual</th><th>Validación</th></tr></thead><tbody>
+   ${L.map((r, i) => { const a = weekRange(CTX.anio, r.sIni), b = weekRange(CTX.anio, r.sFin), w = validarCorte(CTX.anio, r, i, L), dis = puede ? '' : 'disabled';
+     return `<tr${r.sIni <= semHoy && semHoy <= r.sFin ? ' class="sel"' : ''}><td data-l="Mes"><b>${MESES[r.m - 1]}</b></td><td data-l="Desde"><select class="ctE" data-i="${i}" data-k="sIni" ${dis}>${semOpts(r.sIni)}</select></td><td data-l="Hasta"><select class="ctE" data-i="${i}" data-k="sFin" ${dis}>${semOpts(r.sFin)}</select></td>
+      <td data-l="Corte" class="small ctCorte">${a && b ? (puede ? `<input type="date" class="ctD" data-i="${i}" data-k="sIni" value="${a.ini}" title="Inicio del corte (se ajusta al lunes de su semana)"><span>al</span><input type="date" class="ctD" data-i="${i}" data-k="sFin" value="${b.fin}" title="Fin del corte (se ajusta al domingo de su semana)">` : `${fmtDate(a.ini)} al ${fmtDate(b.fin)}`) + `<div class="muted">${r.sFin - r.sIni + 1} semanas${r.sFin > nW ? ` · incluye S1/${CTX.anio + 1}` : ''}</div>` : '—'}</td>
+      <td data-l="Sem. quincena"><select class="ctE" data-i="${i}" data-k="qSem" ${dis}>${semOpts(r.qSem)}</select></td><td data-l="Pago quincena"><input type="date" class="ctE" data-i="${i}" data-k="qPago" value="${r.qPago || ''}" ${dis}></td>
+      <td data-l="Sem. FDM"><select class="ctE" data-i="${i}" data-k="fSem" ${dis}>${semOpts(r.fSem)}</select></td><td data-l="Pago FDM"><input type="date" class="ctE" data-i="${i}" data-k="fPago" value="${r.fPago || ''}" ${dis}></td>
+      <td data-l="Nómina mensual" class="small">01/${String(r.m).padStart(2, '0')} al ${diasMes(CTX.anio, r.m)}/${String(r.m).padStart(2, '0')}</td><td data-l="Validación">${w.length ? `<span class="pill wa" title="${esc(w.join(' · '))}">⚠ ${esc(w[0])}</span>` : '<span class="pill ok">OK</span>'}</td></tr>`; }).join('')}</tbody></table></div>
+   <p class="small muted" style="margin-top:6px">Sugerencia: quincena = último viernes entre el 10 y el 17 del mes; fin de mes = último viernes del mes si cae desde el día 26, si no el primer viernes del mes siguiente. El corte cierra el domingo anterior al pago.</p>`;
+  { const h = B.querySelector('.wk.hoy'), st = B.querySelector('.wkStrip'); if (h && st) st.scrollLeft = Math.max(0, h.offsetLeft - st.offsetLeft - st.clientWidth / 2); }
+  $('#ctA').onchange = e => { CTX.anio = +e.target.value; renderCortesParam(B); };
+  if ($('#ctSug')) $('#ctSug').onclick = async () => { if (DB.cortesPago?.[CTX.anio] && !await confirmar(`Se reemplazará el calendario de pagos ${CTX.anio} por el sugerido. ¿Continuar?`)) return; marcarCortesMod(CTX.anio); DB.cortesPago[CTX.anio] = sugerirCortes(CTX.anio); audit('Cortes de pago sugeridos', String(CTX.anio)); save(); renderCortesParam(B); toast('Calendario sugerido aplicado'); };
+  $$('#prBody .ctD').forEach(x => x.onchange = () => { if (!x.value) return; const r = L[+x.dataset.i], s = semanaDeFecha(CTX.anio, x.value); if (s < 1 || s > nW + 1) { toast('La fecha está fuera del calendario ' + CTX.anio); return renderCortesParam(B); }
+    if (x.dataset.k === 'sIni') { r.sIni = s; const pv = L[+x.dataset.i - 1]; if (pv) { pv.sFin = s - 1; pv.fSem = pv.sFin; pv.fPago = addDays(weekRange(CTX.anio, pv.fSem).fin, 5); } }
+    else { r.sFin = s; r.fSem = s; r.fPago = addDays(weekRange(CTX.anio, s).fin, 5); const nx = L[+x.dataset.i + 1]; if (nx) nx.sIni = s + 1; }
+    if (r.qSem < r.sIni || r.qSem > r.sFin) { r.qSem = Math.min(r.sFin, r.sIni + 1); r.qPago = addDays(weekRange(CTX.anio, r.qSem).fin, 5); }
+    marcarCortesMod(CTX.anio); audit('Corte de pago corregido', `${CTX.anio} ${MESES[r.m - 1]} · S${r.sIni}–S${r.sFin}`); save(); renderCortesParam(B); });
+  $$('#prBody .ctE').forEach(x => x.onchange = () => { const r = L[+x.dataset.i], k = x.dataset.k; r[k] = x.type === 'date' ? x.value : +x.value;
+    if (k === 'sFin') { r.fSem = r.sFin; const nx = L[+x.dataset.i + 1]; if (nx) nx.sIni = r.sFin + 1; }
+    if (k === 'qSem' && !x.dataset.keep) { r.qPago = addDays(weekRange(CTX.anio, r.qSem).fin, 5); } if (k === 'fSem') { r.fPago = addDays(weekRange(CTX.anio, r.fSem).fin, 5); }
+    marcarCortesMod(CTX.anio); audit('Corte de pago modificado', `${CTX.anio} ${MESES[r.m - 1]} · ${k}`); save(); renderCortesParam(B); });
+  if ($('#ctSave')) $('#ctSave').onclick = async () => { const L2 = cortesDe(CTX.anio), w = L2.flatMap((r, i) => validarCorte(CTX.anio, r, i, L2).map(x => MESES[r.m - 1] + ': ' + x)); if (w.length && !await confirmar(`El calendario ${CTX.anio} tiene ${w.length} observación(es):\n${w.slice(0, 8).join('\n')}\n\n¿Guardar de todas formas?`)) return; DB.cortesEstado = DB.cortesEstado || {}; DB.cortesEstado[CTX.anio] = { estado: 'GUARDADO', u: USR?.usuario || '', ts: new Date().toISOString() }; audit('Calendario de pagos guardado', String(CTX.anio)); await saveNow(); toast(`Calendario de pagos ${CTX.anio} guardado: ya puede imprimirlo o descargarlo`); renderCortesParam(B); };
+  $('#ctXls').onclick = () => descargarCortes(CTX.anio);
+  $('#ctPrn').onclick = () => imprimirCortes(CTX.anio);
+}
+function filasCortes(anio) { return cortesDe(anio).map(r => { const a = weekRange(anio, r.sIni), b = weekRange(anio, r.sFin); return [MESES[r.m - 1], r.sIni, r.sFin, a?.ini || '', b?.fin || '', r.qSem, r.qPago, r.fSem, r.fPago, ymd(anio, r.m, 1), ymd(anio, r.m, diasMes(anio, r.m))]; }); }
+function descargarCortesOld(anio) {
+  const L = cortesDe(anio), nW = weeksOfYear(anio);
+  const grid = [['', ...Array.from({ length: nW }, (_, i) => i + 1)], ...L.map(r => [MESES[r.m - 1], ...Array.from({ length: nW }, (_, i) => { const s = i + 1; return s === r.qSem ? 'Q' : s === r.fSem ? 'FDM' : (s >= r.sIni && s <= r.sFin ? 'x' : ''); })])];
+  XL.write(`CORTES DE NOMINA ${anio}.xlsx`, [
+    { name: 'CORTES ' + anio, rows: [[(DB.config.empresa || 'VIESFRUT') + ' · CALENDARIO DE PAGOS QUINCENAS Y CORTES DE FIN DE MES ' + anio], [], ['MES', 'SEMANA DESDE', 'SEMANA HASTA', 'CORTE DESDE', 'CORTE HASTA', 'SEMANA QUINCENA', 'PAGO QUINCENA', 'SEMANA FDM', 'PAGO FIN DE MES', 'NOMINA DESDE', 'NOMINA HASTA'], ...filasCortes(anio), [], ['NOTA: La consolidación de nómina mensual toma como referencia los pagos de cada semana dentro del mes de corte.']], widths: [12, 10, 10, 12, 12, 10, 13, 10, 13, 12, 12] },
+    { name: 'CALENDARIO SEMANAS', rows: [['SEMANAS ' + anio + ' · x = semana del corte · Q = pago de quincena · FDM = pago de fin de mes'], ...grid], widths: [12, ...Array(nW).fill(4)] }]);
+  audit('Cortes de pago descargados', String(anio));
+}
+async function imprimirCortesOld(anio) {
+  const L = cortesDe(anio), w = await ventanaImpresion('Cortes de nomina ' + anio); if (!w) return;
+  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Cortes ${anio}</title><style>body{font:12px system-ui,Segoe UI,sans-serif;margin:18px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #bbb;padding:5px 7px;text-align:center}th{background:#eef3fa}td:first-child{text-align:left;font-weight:700}</style></head><body><h2>${esc(DB.config.empresa || 'VIESFRUT')} · Calendario de pagos ${anio}</h2><p>Quincenas y cortes de fin de mes</p>
+   <table><thead><tr><th>Mes</th><th>Semanas</th><th>Corte fin de mes</th><th>Quincena (semana)</th><th>Pago quincena</th><th>FDM (semana)</th><th>Pago fin de mes</th></tr></thead><tbody>${L.map(r => { const a = weekRange(anio, r.sIni), b = weekRange(anio, r.sFin); return `<tr><td>${MESES[r.m - 1]}</td><td>${r.sIni} – ${r.sFin}</td><td>${fmtDate(a?.ini)} al ${fmtDate(b?.fin)}</td><td>${r.qSem}</td><td>${fmtDate(r.qPago)}</td><td>${r.fSem}</td><td>${fmtDate(r.fPago)}</td></tr>`; }).join('')}</tbody></table>
+   <p style="margin-top:10px">La consolidación de nómina mensual toma como referencia los pagos de cada semana dentro del mes de corte.</p><script>setTimeout(()=>window.print(),400)<\/script></body></html>`); w.document.close();
+}
+/* ---------- Respaldos de pago ---------- */
+const CAMPOS_RSP = r => ({ ced: r.ced, nom: r.nom, cia: r.cia, cc: r.hac, nomina: r.nomina || r.p?.nomina || '', dias: r.dias?.length ? r.nd : r.dias, ing: r2(r.totIng ?? r.ingreso ?? 0), eg: r2(r.totEg ?? ((r.iess || 0) + (r.prest || 0) + (r.epp || 0) + (r.movEg || 0))), liq: r2(r.liquido), banco: r.p?.tipoPago || r.pago || '', cta: r.p?.cuenta || r.cuenta || '', det: r.eg ? Object.fromEntries(Object.entries(r.eg).filter(([, v]) => Math.abs(v) > 0.004).map(([k, v]) => [k, r2(v)])) : undefined });
+function crearRespaldo(tipo, anio, ref, label, rows, extra = {}) {
+  DB.respaldos = DB.respaldos || [];
+  DB.respaldos.filter(x => x.tipo === tipo && x.anio === anio && x.ref === ref && x.estado === 'VIGENTE').forEach(x => { x.estado = 'REEMPLAZADO'; x.reemp = new Date().toISOString(); });
+  const R = { id: 'R' + Date.now(), cod: genCodigo('RSP', ymd(anio, 1, 1)), tipo, anio, ref, label, ts: new Date().toISOString(), u: USR?.usuario || '', estado: 'VIGENTE', n: rows.length, total: r2(sum(rows, r => r.liq)), ing: r2(sum(rows, r => r.ing)), filas: rows, ...extra };
+  DB.respaldos.push(R); audit('Respaldo de pago generado', `${R.cod} · ${tipo} · ${label} · ${money(R.total)}`); return R;
+}
+const respVig = (tipo, anio, ref) => (DB.respaldos || []).find(x => x.tipo === tipo && x.anio === anio && x.ref === ref && x.estado === 'VIGENTE');
+function anticipoQuincena(anio, sIni, sFin, ced) { const r = cortesDe(anio).find(c => c.qSem >= sIni && c.qSem <= sFin); if (!r) return 0; const R = respVig('QUINCENA', anio, String(r.m)); return R ? N(R.filas.find(f => f.ced === ced)?.liq) : 0; }
+/* fracción de jornada del contrato: 1 = tiempo completo; 0,5 = media jornada (o horas semanales ÷ 40) */
+function fraccJornada(p) { const h = N(p.horas); if (!(h > 0)) return 1; return Math.min(1, h <= 1 ? h : h / 40); }
+function calcQuincena(anio, m) { const pct = N(DB.config.quincenaPct ?? 0.5), act = DB.personal.filter(p => !esPasivo(p) && !esContrCC(p) && (p.nomina === 'ADMINISTRATIVA' || /QUINCENA|MENSUAL/.test(norm(p.tipoPagoNomina || ''))));
+  return act.filter(p => verAdmin() || p.nomina !== 'ADMINISTRATIVA').map(p => { const s = N(p.sueldo) || DB.config.sbu, jr = fraccJornada(p), v = r2(s * pct * jr); const no = !!p.qOff; return { ced: p.cedula, nom: p.nombre, cia: p.empresa || 'VIESFRUT', cc: p.cc, nomina: p.nomina, dias: 15, ing: no ? 0 : v, eg: 0, liq: no ? 0 : v, derecho: v, paga: !no, qNota: p.qOff?.nota || '', banco: p.tipoPago || '', cta: p.cuenta || '', det: { 'SUELDO BASICO': s, 'JORNADA': jr, 'PORCENTAJE': pct } }; }); }
+function excelRespaldo(R) {
+  const detK = uniq(R.filas.flatMap(f => Object.keys(f.det || {})));
+  XL.write(`${R.cod} ${R.tipo} ${R.label}.xlsx`, [{ name: 'RESPALDO', rows: [[`${DB.config.empresa || 'VIESFRUT'} · RESPALDO DE PAGO ${R.cod} · ${R.tipo} · ${R.label}`], [`Generado por ${nombreUsr(R.u)} el ${new Date(R.ts).toLocaleString('es-EC')} · Estado: ${R.estado}${R.fechaPago ? ' · Fecha de pago ' + R.fechaPago : ''}`], [],
+    ['N°', 'CEDULA', 'NOMBRE', 'EMPRESA', 'NOMINA', 'CENTRO DE COSTO', 'DIAS', 'TOTAL INGRESOS', 'TOTAL EGRESOS', 'LIQUIDO', 'BANCO / PAGO', 'CUENTA', ...detK], ...R.filas.map((f, i) => [i + 1, f.ced, f.nom, f.cia, f.nomina, f.cc, f.dias, f.ing, f.eg, f.liq, f.banco, f.cta, ...detK.map(k => f.det?.[k] ?? '')]), ['', '', 'TOTAL', '', '', '', '', R.ing, r2(sum(R.filas, f => f.eg)), R.total]], widths: [5, 12, 36, 12, 13, 18, 6, 12, 12, 12, 16, 16] },
+    hojaBanco(R.filas.map(f => ({ ced: f.ced, nom: f.nom, cia: f.cia, liquido: f.liq, pago: f.banco, cuenta: f.cta })), 'ARCHIVO PAGO')]);
+}
+/* ---------- Vista Nómina · Cierres y respaldos ---------- */
+function renderCierres() {
+  const hoy = todayIso(), oi = opInfo(hoy); if (!CTX.anio) CTX.anio = oi.anio; const L = cortesDe(CTX.anio);
+  if (!CTX.mes) CTX.mes = (L.find(r => oi.anio === CTX.anio && oi.semana >= r.sIni && oi.semana <= r.sFin) || L[0]).m;
+  const anios = uniq([...DB.calendario.map(c => c.anio), ...Object.keys(DB.cortesPago || {}).map(Number)]).sort(), puedeC = can('nomina', 'cerrar') || esPriv();
+  const estMes = r => { const ws = []; for (let s = r.sIni; s <= r.sFin; s++) ws.push(s); const cer = ws.filter(s => DB.cierres[wkKey(CTX.anio, s)]).length, q = respVig('QUINCENA', CTX.anio, String(r.m)), f = respVig('FIN DE MES', CTX.anio, String(r.m)); return { ws, cer, q, f }; };
+  const card = r => { const e = estMes(r), on = r.m === CTX.mes, cur = oi.anio === CTX.anio && oi.semana >= r.sIni && oi.semana <= r.sFin;
+    return `<button class="mesC${on ? ' on' : ''}${cur ? ' cur' : ''}" data-mes="${r.m}"><b>${MESES[r.m - 1]}</b><span>S${r.sIni}–${r.sFin}</span><span class="st"><i class="${e.cer === e.ws.length ? 'ok' : e.cer ? 'wa' : ''}" title="semanas cerradas">${e.cer}/${e.ws.length} sem</i><i class="${e.q ? 'ok' : ''}" title="quincena">Q</i><i class="${e.f ? 'ok' : ''}" title="fin de mes">FDM</i></span></button>`; };
+  const r = L.find(x => x.m === CTX.mes), e = estMes(r);
+  const filaSem = s => { const R = weekRange(CTX.anio, s), k = wkKey(CTX.anio, s), c = DB.cierres[k], rs = respVig('SEMANAL', CTX.anio, String(s)), ap = (DB.aprobNomina || {})['SEM|' + k]?.estado;
+    return `<tr><td><b>Semana ${s}</b>${s === r.qSem ? ' <span class="pill" style="background:#fff4c2">Q</span>' : ''}${s === r.fSem ? ' <span class="pill" style="background:#dcf5df">FDM</span>' : ''}<div class="small muted">${fmtDate(R.ini)} al ${fmtDate(R.fin)} · pago ${fmtDate(addDays(R.fin, 5))}</div></td>
+     <td>${c ? `<span class="pill ok">CERRADA</span><div class="small muted">${esc(nombreUsr(c.u))} · ${new Date(c.fecha).toLocaleDateString('es-EC')}</div>` : '<span class="pill nd">ABIERTA</span>'}${ap ? `<div class="small">aprobación: ${esc(ap)}</div>` : ''}</td>
+     <td class="n">${c ? money(c.liquido) : '—'}<div class="small muted">${c ? c.trabajadores + ' roles' : ''}</div></td>
+     <td>${rs ? `<b>${esc(rs.cod)}</b><div class="small muted">${rs.n} pagos · ${money(rs.total)}</div>` : c && puedeC ? `<button class="btn sm" data-rsw="${s}">Generar respaldo</button>` : '<span class="muted small">se genera al cerrar</span>'}</td>
+     <td>${rs ? `<button class="btn sm" data-rx="${rs.id}">Excel</button> ` : ''}<button class="btn sm" data-gow="${s}">${c ? 'Ver rol' : 'Ir a cerrar'}</button></td></tr>`; };
+  const L2 = (DB.respaldos || []).filter(x => x.anio === CTX.anio).sort((a, b) => b.ts.localeCompare(a.ts));
+  $('#v-cierres').innerHTML = `<h1 class="vt">Cierres y respaldos de pago</h1><p class="vs">Siga el calendario de pagos: cierre cada semana (anticipo semanal), genere la quincena y cierre el mes. Cada cierre guarda un respaldo con el detalle de pago para consultarlo o descargarlo después.</p>${can('datos') ? `<div class="row" style="margin:-4px 0 12px"><button class="btn pri" id="ciBk">⬇ Descargar respaldo de la base de datos</button><span class="small muted">${DB.config.ultRespaldo ? 'Último: ' + esc(fmtDate(DB.config.ultRespaldo.slice(0, 10))) : 'Aún no se ha descargado ningún respaldo'}</span></div>` : ''}
+  <div class="card"><div class="row" style="align-items:flex-end"><label class="f">Año<select id="ciA">${anios.map(a => opt(a, a, a === CTX.anio)).join('')}</select></label><span class="small muted">Calendario según Parámetros → Cortes de pago</span><span class="right"></span><button class="btn sm" id="ciPar">Ver cortes de pago</button></div>
+   <div class="mesG">${L.map(card).join('')}</div></div>
+  <div class="card"><h3>${MESES[r.m - 1]} ${CTX.anio} · corte semanas ${r.sIni} a ${r.sFin} (${fmtDate(weekRange(CTX.anio, r.sIni).ini)} al ${fmtDate(weekRange(CTX.anio, r.sFin).fin)})</h3>
+   <div class="pasosC"><div class="pc ${e.cer === e.ws.length ? 'ok' : ''}"><b>1 · Anticipos semanales</b><span>${e.cer} de ${e.ws.length} semanas cerradas</span></div><div class="pc ${e.q ? 'ok' : ''}"><b>2 · Quincena</b><span>semana ${r.qSem} · pago ${fmtDate(r.qPago)}${e.q ? ' · ' + money(e.q.total) : ''}</span></div><div class="pc ${e.f ? 'ok' : ''}"><b>3 · Fin de mes</b><span>semana ${r.fSem} · pago ${fmtDate(r.fPago)}${e.f ? ' · ' + money(e.f.total) : ''}</span></div></div>
+   <h3 style="margin-top:12px">1 · Anticipos semanales</h3><div class="tw" style="max-height:none"><table class="t"><thead><tr><th>Semana</th><th>Estado</th><th class="n">Líquido</th><th>Respaldo</th><th></th></tr></thead><tbody>${e.ws.map(filaSem).join('')}</tbody></table></div>
+   <h3 style="margin-top:14px">2 · Quincena (anticipo del personal mensual)</h3>
+   <div class="row" style="align-items:center">${e.q ? `<span class="pill ok">GENERADA</span> <b>${esc(e.q.cod)}</b> · ${e.q.n} personas · ${money(e.q.total)} · ${esc(nombreUsr(e.q.u))} ${new Date(e.q.ts).toLocaleString('es-EC')} <button class="btn sm" data-rx="${e.q.id}">Excel / archivo de pago</button>${puedeC ? ` <button class="btn sm dan" data-ran="${e.q.id}">Anular</button>` : ''}` : `<span class="small">Anticipo de <b>${fmt(N(DB.config.quincenaPct ?? 0.5) * 100, 0)}%</b> del sueldo básico asignado al personal administrativo y de pago mensual; en <b>tiempo parcial</b> es proporcional a las horas de contrato (ej.: media jornada → 25%). Se descuenta automáticamente en la nómina de fin de mes.</span>${puedeC ? `<label class="f" style="flex:0 0 120px">% anticipo<input type="number" id="ciQp" min="0" max="100" value="${fmt(N(DB.config.quincenaPct ?? 0.5) * 100, 0)}"></label><button class="btn pri" id="ciQ">Generar quincena</button>` : ''}`}</div>
+   <h3 style="margin-top:14px">3 · Cierre de fin de mes</h3>
+   <div class="row" style="align-items:center">${e.f ? `<span class="pill ok">MES CERRADO</span> <b>${esc(e.f.cod)}</b> · ${e.f.n} personas · líquido ${money(e.f.total)} · ${esc(nombreUsr(e.f.u))} ${new Date(e.f.ts).toLocaleString('es-EC')} <button class="btn sm" data-rx="${e.f.id}">Excel / archivo de pago</button>${puedeC ? ` <button class="btn sm dan" data-ran="${e.f.id}">Reabrir mes</button>` : ''}` : `<span class="small">Consolida las semanas ${r.sIni} a ${r.sFin}: descuenta los anticipos semanales y la quincena, y guarda el respaldo de la nómina de fin de mes.</span>${puedeC ? '<button class="btn pri" id="ciF">Cerrar mes y generar respaldo</button>' : ''}`}<button class="btn sm" id="ciVer">Ver nómina del mes</button></div></div>
+  <div class="card"><h3>Respaldos de pago ${CTX.anio} (${L2.length})</h3>${tableHTML([{h: 'Código', html: x => `<b>${esc(x.cod)}</b>`}, {h: 'Tipo', k: 'tipo'}, {h: 'Período', k: 'label'}, {h: 'Pago', f: x => fmtDate(x.fechaPago)}, {h: 'Personas', k: 'n', n: 1, d: 0}, {h: 'Total $', k: 'total', n: 1}, {h: 'Generado', f: x => nombreUsr(x.u) + ' · ' + new Date(x.ts).toLocaleString('es-EC')}, {h: 'Estado', html: x => `<span class="pill ${x.estado === 'VIGENTE' ? 'ok' : x.estado === 'ANULADO' ? 'cr' : 'nd'}">${esc(x.estado)}</span>`}, {h: '', html: x => `<button class="btn sm" data-rx="${x.id}">Excel</button> <button class="btn sm" data-rv="${x.id}">Ver</button>`}], L2, {h: 420})}</div>`;
+  if ($('#ciBk')) $('#ciBk').onclick = () => descargarRespaldo().then(() => rr());
+  const rr = () => { renderCierres(); applyPerms('cierres'); };
+  $('#ciA').onchange = e2 => { CTX.anio = +e2.target.value; CTX.mes = 0; rr(); };
+  $$('[data-mes]').forEach(b => b.onclick = () => { CTX.mes = +b.dataset.mes; rr(); });
+  $('#ciPar').onclick = () => { PR.tab = 'cortes'; go('param'); };
+  $('#ciVer').onclick = () => { NM.modo = 'mensual'; NM.anio = CTX.anio; NM.sIni = r.sIni; NM.sFin = r.sFin; go('nomina'); };
+  $$('[data-gow]').forEach(b => b.onclick = () => { NM.modo = 'semanal'; NM.anio = CTX.anio; NM.sem = +b.dataset.gow; go('nomina'); });
+  $$('[data-rx]').forEach(b => b.onclick = () => { const R = DB.respaldos.find(x => x.id === b.dataset.rx); excelRespaldo(R); audit('Respaldo descargado', R.cod); });
+  $$('[data-rv]').forEach(b => b.onclick = () => { const R = DB.respaldos.find(x => x.id === b.dataset.rv); modal(`<h3>${esc(R.cod)} · ${esc(R.tipo)}</h3><p class="sub">${esc(R.label)} · ${R.n} pagos · ${money(R.total)} · ${esc(R.estado)}</p>${tableHTML([{h: 'Cédula', k: 'ced'}, {h: 'Nombre', k: 'nom'}, {h: 'Empresa', k: 'cia'}, {h: 'C. costo', k: 'cc'}, {h: 'Ingresos', k: 'ing', n: 1}, {h: 'Egresos', k: 'eg', n: 1}, {h: 'Líquido', k: 'liq', n: 1}, {h: 'Pago', k: 'banco'}], R.filas, {h: 420})}<div class="row" style="margin-top:10px"><button class="btn" onclick="closeModal()">Cerrar</button></div>`); });
+  $$('[data-ran]').forEach(b => b.onclick = async () => { const R = DB.respaldos.find(x => x.id === b.dataset.ran); const m = await pedir(`Motivo para anular ${R.cod} (${R.tipo}):`); if (!m) return; R.estado = 'ANULADO'; R.anulado = { u: USR.usuario, ts: new Date().toISOString(), motivo: m }; audit('Respaldo anulado', `${R.cod} · ${m}`); save(); rr(); });
+  $$('[data-rsw]').forEach(b => b.onclick = () => { const s = +b.dataset.rsw, rows = calcRolSemanal(CTX.anio, s).map(CAMPOS_RSP); crearRespaldo('SEMANAL', CTX.anio, String(s), `Semana ${s} ${CTX.anio}`, rows, { fechaPago: addDays(weekRange(CTX.anio, s).fin, 5) }); save(); toast('Respaldo generado'); rr(); });
+  if ($('#ciQ')) $('#ciQ').onclick = async () => { DB.config.quincenaPct = Math.max(0, Math.min(100, N($('#ciQp').value))) / 100; const rows = calcQuincena(CTX.anio, r.m); if (!rows.length) return toast('No hay personal de pago mensual');
+    if (!await confirmar(`Generar la quincena de ${MESES[r.m - 1]}: ${rows.length} personas · ${money(sum(rows, x => x.liq))} (${fmt(DB.config.quincenaPct * 100, 0)}% del sueldo). Se descontará en la nómina de fin de mes.`)) return;
+    const R = crearRespaldo('QUINCENA', CTX.anio, String(r.m), `Quincena ${MESES[r.m - 1]} ${CTX.anio}`, rows, { fechaPago: r.qPago }); await saveNow(); toast(`Quincena generada: ${R.cod}`); rr(); };
+  if ($('#ciF')) $('#ciF').onclick = async () => { const ab = e.ws.filter(s => !DB.cierres[wkKey(CTX.anio, s)]);
+    if (ab.length && !await confirmar(`Hay ${ab.length} semana(s) sin cerrar (${ab.join(', ')}). Lo recomendable es cerrarlas primero. ¿Cerrar el mes de todos modos?`)) return;
+    if (!e.q && !await confirmar('No se ha generado la quincena de este mes. ¿Continuar con el cierre?')) return;
+    const all = calcNominaMensual(CTX.anio, r.sIni, r.sFin, { anticipos: true }); if (!await confirmar(`Cerrar ${MESES[r.m - 1]} ${CTX.anio}: ${all.length} colaboradores · líquido de fin de mes ${money(sum(all, x => x.liquido))}. ¿Generar el respaldo?`)) return;
+    const R = crearRespaldo('FIN DE MES', CTX.anio, String(r.m), `Fin de mes ${MESES[r.m - 1]} ${CTX.anio} (S${r.sIni}-${r.sFin})`, all.map(CAMPOS_RSP), { fechaPago: r.fPago, sIni: r.sIni, sFin: r.sFin });
+    await saveNow(); toast(`Mes cerrado · respaldo ${R.cod}`); rr(); };
+}

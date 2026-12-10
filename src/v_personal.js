@@ -1,0 +1,476 @@
+/* =====================================================================
+   PERSONAL (ficha en 3 pestañas) · CARGAS FAMILIARES · UTILIDADES
+   ===================================================================== */
+const EST_CIVIL = [{v: 'S', l: 'S - Soltero(a)'}, {v: 'C', l: 'C - Casado(a)'}, {v: 'UL', l: 'UL - Unión libre'}, {v: 'UDH', l: 'UDH - Unión de hecho'}, {v: 'D', l: 'D - Divorciado(a)'}, {v: 'V', l: 'V - Viudo(a)'}];
+const PGROUPS = {
+  lista: { t: 'Lista de personal', f: [['cedula', 'Cédula', 's'], ['nombre', 'Apellidos y nombres', 's'], ['genero', 'Género', 'sel', ['M', 'F']], ['fNac', 'Fecha de nacimiento', 'd'], ['lugarNac', 'Lugar de nacimiento', 'dl'], ['estadoCivil', 'Estado civil', 'sel', EST_CIVIL], ['nivelEstudios', 'Nivel de estudios', 'dl', ['1-PRIMARIA', '2-SECUNDARIA', '3-SUPERIOR', '4-POSGRADO', 'NINGUNO']], ['tipoVivienda', 'Tipo de vivienda', 'dl', ['F-VIVE CON FAMILIARES', 'VIVE SOLO', 'VIVE CON PARIENTES', 'PROPIA', 'ARRENDADA', 'PRESTADA']], ['provincia', 'Provincia (domicilio)', 'dl'], ['canton', 'Cantón (domicilio)', 'dl'], ['parroquia', 'Parroquia (domicilio)', 'dl'], ['direccion', 'Dirección domicilio', 's'], ['referencia', 'Referencia', 's'], ['celular', 'Celular', 's'], ['correo', 'Correo electrónico', 's'], ['tipoDiscap', 'Tipo de discapacidad', 'dl', ['FISICA', 'AUDITIVA', 'VISUAL', 'INTELECTUAL', 'PSICOSOCIAL', 'LENGUAJE']], ['pctDiscap', '% de discapacidad', 'n'], ['contactoEmerg', 'Contacto de emergencia', 's'], ['celEmerg', 'Celular de emergencia', 's'], ['tipoSangre', 'Tipo de sangre', 'sel', ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-']], ['licencia', 'Licencia de conducir', 'sel', ['NO', 'TIPO A', 'TIPO B', 'TIPO C', 'TIPO D', 'TIPO E', 'TIPO G']], ['telefono2', 'Teléfono 2', 's']] },
+  contrato: { t: 'Datos de contrato', f: [['contrato', 'Tipo de contrato', 'dl', ['CONTRATO EVENTUAL', 'CONTRATO INDEFINIDO', 'CONTRATO FACTURACIÓN', 'CONTRATO T PARCIAL', 'CONTRATO POR OBRA', 'CONTRATO DE TEMPORADA']], ['relacionTrabajo', 'Relación de trabajo (IESS)', 'dl'], ['actSectorial', 'Actividad sectorial', 'dl'], ['codSectorial', 'Código sectorial', 'dl'], ['horas', 'Horas (1 = jornada completa)', 'n'], ['sueldo', 'Sueldo', 'n'], ['fIngresoReal', 'F. ingreso real', 'd'], ['fIngreso', 'F. ingreso (IESS)', 'd'], ['fSalida', 'F. salida', 'd'], ['motivoSalida', 'Motivo de salida', 'dl', ['RENUNCIA VOLUNTARIA', 'TERMINACIÓN DE CONTRATO', 'DESPIDO INTEMPESTIVO', 'VISTO BUENO', 'ABANDONO', 'FALLECIMIENTO', 'JUBILACIÓN']], ['d13', '13ro mensualizado en rol', 'sel', ['SI', 'NO']], ['d14', '14to mensualizado en rol', 'sel', ['SI', 'NO']], ['fr', 'Fondo de reserva en rol', 'sel', ['SI', 'NO']], ['tipoPago', 'Tipo de pago / banco', 'dl'], ['cuenta', '# Cuenta', 's'], ['regimen', 'Régimen', 'sel', ['COSTA', 'SIERRA']], ['nroContrato', 'N° de contrato', 's'], ['fContrato', 'Fecha del contrato', 'd'], ['tipoRemun', 'Tipo de remuneración', 'sel', ['FIJA', 'VARIABLE']], ['fSalidaIess', 'F. salida IESS', 'd'], ['banco', 'Banco', 'dl', ['PICHINCHA', 'MACHALA', 'GUAYAQUIL', 'PACIFICO', 'PRODUBANCO', 'BOLIVARIANO', 'INTERNACIONAL', 'COOPERCO']], ['tipoCuenta', 'Tipo de cuenta', 'sel', ['AHORROS', 'CORRIENTE']], ['estado', 'Estado', 'sel', [{v: 'A', l: 'Activo'}, {v: 'I', l: 'Inactivo'}]]] },
+  empresa: { t: 'Datos de empresa', f: [['empresa', 'Empresa', 'dl'], ['nomina', 'Nómina', 'sel', ['OPERATIVA', 'ADMINISTRATIVA']], ['cc', 'Centro de costo', 'dl'], ['cargo', 'Cargo', 'dl'], ['subcargo', 'Sub cargo', 'dl'], ['cargoFinca', 'Cargo finca', 'dl'], ['depto', 'Departamento', 'dl']] }
+};
+/* orden de columnas del archivo LISTADO DE PERSONAL (41 columnas) */
+const LISTADO_COLS = [['empresa', 'EMPRESA'], ['nomina', 'NOMINA'], ['cc', 'CENTRO DE COSTO'], ['cargo', 'CARGO'], ['subcargo', 'SUB CARGO'], ['cargoFinca', 'CARGO FINCA'], ['depto', 'DEPARTAMENTO'], ['contrato', 'TIPO CONTRATO'], ['horas', 'HORAS'], ['cedula', 'CEDULA'], ['nombre', 'NOMBRES'], ['sueldo', 'SUELDO'], ['genero', 'GENERO'], ['fIngresoReal', 'F INGRESO REAL'], ['fIngreso', 'F. INGRESO'], ['fSalida', 'F. SALIDA'], ['d13', '13 ER EN ROL'], ['d14', '14 TO EN ROL'], ['fr', 'FR EN ROL'], ['tipoPago', 'TIPO PAGO'], ['cuenta', '# CUENTA'], ['', ''], ['fNac', 'Fecha de nacimiento'], ['lugarNac', 'Lugar de nacimiento'], ['actSectorial', 'ACTIVIDAD SECTORIAL'], ['codSectorial', 'CODIGO SECTORIAL'], ['relacionTrabajo', 'RELACION DE TRABAJO'], ['estadoCivil', 'Estado Civil'], ['nivelEstudios', 'Nivel de estudios'], ['tipoVivienda', 'Tipo de vivienda (Datos de vivienda)'], ['provincia', 'Provincia (Datos domicilio)'], ['canton', 'Cantón (Datos domicilio)'], ['parroquia', 'Parroquia (Datos domicilio)'], ['direccion', 'Dirección Domicilio'], ['referencia', 'Referencia'], ['celular', 'Celular'], ['tipoDiscap', 'Tipo de discapacidad'], ['pctDiscap', '% de de discapacidad'], ['celEmerg', 'Cel. Emerg.'], ['contactoEmerg', 'Contacto emergencia'], ['correo', 'Correo electrónico'], ['motivoSalida', 'MOTIVO SALIDA'], ['estado', 'ESTADO'], ['nacionalidad', 'NACIONALIDAD'], ['apellidos', 'APELLIDOS'], ['nombres', 'NOMBRES COMPLETOS'], ['vacTomados', 'VACACIONES TOMADAS (DIAS)'], ['vacSaldoIni', 'SALDO INICIAL VACACIONES']];
+const FICHA_KEYS_X = [...PGROUPS.lista.f, ...PGROUPS.contrato.f, ...PGROUPS.empresa.f].map(f => f[0]).filter(k => !['tipoDiscap', 'pctDiscap', 'fSalida', 'motivoSalida', 'cargoFinca', 'depto', 'referencia', 'fIngresoReal', 'tipoSangre', 'licencia', 'telefono2', 'regimen', 'nroContrato', 'fContrato', 'tipoRemun', 'fSalidaIess', 'banco', 'tipoCuenta'].includes(k));
+const FICHA_KEYS = FICHA_KEYS_X.filter(k => !['actSectorial', 'codSectorial', 'relacionTrabajo', 'd13', 'd14', 'fr', 'fIngreso', 'horas', 'sueldo'].includes(k));
+const fichaPct = p => p.nomina === 'CONTRATISTA' ? 1 : FICHA_KEYS.filter(k => p[k] !== undefined && p[k] !== null && String(p[k]).trim() !== '').length / FICHA_KEYS.length;
+const edadA = (fNac, corte) => { if (!fNac) return null; const a = new Date(isoToT(fNac)), b = new Date(isoToT(corte || todayIso())); let e = b.getUTCFullYear() - a.getUTCFullYear(); if (b.getUTCMonth() < a.getUTCMonth() || (b.getUTCMonth() === a.getUTCMonth() && b.getUTCDate() < a.getUTCDate())) e--; return e; };
+const cargasDe = ced => (DB.cargas || []).filter(c => c.ced === ced);
+function esCargaUtil(c, corte) {
+  if (norm(c.esCarga) === 'NO') return false;
+  const t = norm(c.tipo);
+  if (t.startsWith('CONYUGE') || t.startsWith('CONVIVIENTE') || t.includes('UNION')) return true;
+  if (t.startsWith('HIJ')) { const e = edadA(c.fNac, corte); return c.discapacidad === 'SI' || e == null || e < 18; }
+  return false;
+}
+
+const PF = { tab: 'A', vista: 'lista', q: '', cf: {} };
+const esPasivo = p => p.estado === 'I' || !!p.fSalida;
+const iniciales = n => String(n || '').split(' ').filter(Boolean).slice(0, 2).map(x => x[0]).join('');
+function antig(desde, hasta) { if (!desde) return ''; const d = (isoToT(hasta || todayIso()) - isoToT(desde)) / DAY; if (d < 0) return ''; const a = Math.floor(d / 365.25), m = Math.floor((d % 365.25) / 30.44); return a ? `${a} a ${m} m` : `${m} m`; }
+const esContrCC = cc => /^CONTRATISTA/.test(norm(cc));
+const conContrato = c => /INDEFINIDO|PARCIAL/.test(norm(c));
+function partirNombre(p) { if (p.apellidos || p.nombres) return [p.apellidos || '', p.nombres || '']; const w = norm(p.nombre).split(' '); return [w.slice(0, 2).join(' '), w.slice(2).join(' ')]; }
+
+/* ---------- beneficios sociales (Código del Trabajo, Ecuador) ---------- */
+function dias360(a, b) { const [y1, m1, d1] = a.split('-').map(Number), [y2, m2, d2] = b.split('-').map(Number); return Math.max(0, (y2 - y1) * 360 + (m2 - m1) * 30 + (Math.min(30, d2) - Math.min(30, d1)) + 1); }
+function beneficiosDe(p, hoy = todayIso()) {
+  const ini = p.fIess || p.fIngreso; if (!ini || !conContrato(p.contrato)) return null; // fecha de afiliación al IESS
+  const fin = p.fSalida && p.fSalida < hoy ? p.fSalida : hoy, d = dias360(ini, fin), anios = Math.floor(d / 360);
+  let adic = 0; for (let n = 6; n <= anios; n++) adic += Math.min(n - 5, 15);
+  const vacGen = d / 360 * 15 + adic, vacTom = N(p.vacTomados), vacIni = N(p.vacSaldoIni), vacSaldo = vacGen + vacIni - vacTom;
+  const base = N(p.sueldo) * (N(p.horas) || 1), diario = base / 30;
+  const y = +fin.slice(0, 4), m = +fin.slice(5, 7);
+  const i13 = m === 12 ? `${y}-12-01` : `${y - 1}-12-01`, d13ini = ini > i13 ? ini : i13, d13 = dias360(d13ini, fin);
+  const i14 = m >= 3 ? `${y}-03-01` : `${y - 1}-03-01`, d14ini = ini > i14 ? ini : i14, d14 = dias360(d14ini, fin);
+  const frDesde = addDays(ini, 365);
+  return { ini, anios, dias: d, diasAdic: Math.min(anios >= 6 ? anios - 5 : 0, 15), vacGen, vacTom, vacIni, vacSaldo, vacValor: vacSaldo * diario,
+    d13Acum: p.d13 === 'SI' ? 0 : base / 360 * d13, d13Desde: d13ini, d14Acum: p.d14 === 'SI' ? 0 : DB.config.sbu * (N(p.horas) || 1) / 360 * d14, d14Desde: d14ini,
+    frDesde, frDerecho: fin >= frDesde, frMes: fin >= frDesde ? base * 0.0833 : 0 };
+}
+function beneficiosHTML(p) {
+  const b = beneficiosDe(p); if (!b) return '<p class="small muted">Registre tipo de contrato indefinido o tiempo parcial, sueldo y fecha de ingreso para calcular los beneficios.</p>';
+  const k = (l, v, d, cl = '') => `<div class="kpi ${cl}" style="padding:9px 11px"><div class="l">${l}</div><div class="v" style="font-size:18px">${v}</div><div class="d">${d}</div></div>`;
+  return `<div class="kpis" style="margin:6px 0 0">${k('Vacaciones · saldo', fmt(b.vacSaldo, 1) + ' días', `generados ${fmt(b.vacGen, 1)} (${b.diasAdic ? 15 + b.diasAdic + ' días/año con adicionales' : '15 días/año'}) − tomados ${fmt(b.vacTom, 1)}${b.vacIni ? ' + saldo inicial ' + fmt(b.vacIni, 1) : ''} · valor aprox. ${money(b.vacValor)}`, b.vacSaldo > 30 ? 'wa' : 'ok')}
+   ${k('13ro sueldo', p.d13 === 'SI' ? 'Mensualizado' : money(b.d13Acum), p.d13 === 'SI' ? 'se paga cada mes en el rol' : `acumulado desde ${fmtDate(b.d13Desde)} (se paga hasta el 20 de diciembre)`)}
+   ${k('14to sueldo', p.d14 === 'SI' ? 'Mensualizado' : money(b.d14Acum), p.d14 === 'SI' ? 'se paga cada mes en el rol' : `acumulado desde ${fmtDate(b.d14Desde)} (Costa: se paga hasta el 15 de marzo)`)}
+   ${k('Fondo de reserva', b.frDerecho ? money(b.frMes) + '/mes' : 'Sin derecho aún', b.frDerecho ? (p.fr === 'SI' ? 'pagado mensualmente en el rol (8,33%)' : 'acumulado en el IESS (8,33%)') : `derecho desde ${fmtDate(b.frDesde)} (después del primer año)`, b.frDerecho ? 'ok' : '')}
+   ${k('Antigüedad', b.anios + ' año(s)', `desde ${fmtDate(b.ini)} · ${fmt0(b.dias)} días`)}</div>
+   <p class="small muted" style="margin:6px 0 0">Valores estimados sobre el sueldo registrado; el valor final se liquida con todas las remuneraciones del periodo.</p>`;
+}
+/* ---------- columnas de la tabla por vista ---------- */
+const esContrP = p => p?.nomina === 'CONTRATISTA' || esContratista(p?.empresa) || esContrCC(p?.cc);
+const VISTAS_P = [['lista', 'Lista de personal'], ['empleado', 'Datos del empleado'], ['empresa', 'Datos de empresa e IESS']];
+const bancoDe = p => p.banco || (/CHEQUE|EFECTIVO/.test(norm(p.tipoPago)) ? '' : norm(p.tipoPago).replace(/\s+(AHO|AHORROS|CTE|CORRIENTE)$/, ''));
+const tipoCtaDe = p => p.tipoCuenta || (/CTE|CORRIENTE/.test(norm(p.tipoPago)) ? 'CORRIENTE' : /AHO/.test(norm(p.tipoPago)) || (p.cuenta && p.cuenta !== '0') ? 'AHORROS' : '');
+const formaPagoDe = p => /CHEQUE/.test(norm(p.tipoPago)) ? 'CHEQUE' : /EFECTIVO/.test(norm(p.tipoPago)) ? 'EFECTIVO' : p.tipoPago ? 'TRANSFERENCIA' : '';
+function faltaIess(p) {
+  if (esContrP(p) || !esAfiliado(p)) return [];
+  const f = [];
+  if (!p.fIngreso) f.push('F. ingreso IESS'); if (!(N(p.sueldo) > 0)) f.push('sueldo'); if (!p.relacionTrabajo) f.push('relación de trabajo'); if (!p.codSectorial) f.push('código sectorial');
+  if (formaPagoDe(p) === 'TRANSFERENCIA' && (!p.cuenta || p.cuenta === '0') && !/COOPERCO/.test(norm(p.tipoPago))) f.push('cuenta');
+  return f;
+}
+function columnasPersonal(ncar) {
+  const fic = p => Math.round(fichaPct(p) * 100) + '%', est = p => esContrP(p) ? 'CONTRATISTA' : esAfiliado(p) ? 'AFILIADO' : 'EVENTUAL';
+  const b = [{h: 'Cédula / código', g: p => p.cedula}, {h: 'Apellidos y nombres', g: p => p.nombre}];
+  const hijos = p => (DB.cargas || []).filter(c => c.ced === p.cedula && /HIJ/.test(norm(c.tipo))).length;
+  const V = {
+    lista: [{h: 'Empresa / contratista', g: p => esContrP(p) ? 'CONTRATISTA' : p.empresa}, ...b, {h: 'Cargo', g: p => p.cargo}, {h: 'Centro de costo', g: p => p.cc}, {h: 'Contratista (pagos)', g: p => esContrP(p) ? String(p.empresa || '').replace(/^CONTRATISTA\s*/, '') : ''}, {h: 'Condición', g: est}],
+    empleado: [...b, {h: 'Nacionalidad', g: p => p.nacionalidad || 'ECUATORIANA'}, {h: 'Sexo', g: p => p.genero}, {h: 'Estado civil', g: p => p.estadoCivil}, {h: 'F. nacimiento', g: p => fmtDate(p.fNac)}, {h: 'Edad', g: p => edadA(p.fNac) ?? '', n: 1}, {h: 'Tipo sangre', g: p => p.tipoSangre}, {h: 'Cargas', g: p => ncar.get(p.cedula) || 0, n: 1}, {h: 'Hijos', g: hijos, n: 1}, {h: 'Celular', g: p => p.celular}, {h: 'Teléfono 2', g: p => p.telefono2}, {h: 'Correo', g: p => p.correo}, {h: 'Dirección', g: p => p.direccion}, {h: 'Cantón', g: p => p.canton}, {h: 'Notificar a', g: p => p.contactoEmerg}, {h: 'Teléfono notificar', g: p => p.celEmerg}, {h: 'Discapacidad', g: p => p.tipoDiscap ? p.tipoDiscap + ' ' + (p.pctDiscap || '') + '%' : ''}, {h: 'Ficha', g: fic}],
+    empresa: [...b, {h: 'Empresa', g: p => p.empresa}, {h: 'Nómina', g: p => p.nomina}, {h: 'Departamento', g: p => p.depto}, {h: 'Centro de costo', g: p => p.cc}, {h: 'Cargo', g: p => p.cargo}, {h: 'Tipo empleado', g: p => p.contrato}, {h: 'Condición', g: est}, {h: 'Salario', g: p => fmt(N(p.sueldo)), n: 1}, {h: 'Jornada', g: p => p.horas, n: 1}, {h: 'Ing. empresa', g: p => fmtDate(p.fIngresoReal || p.fIngreso)}, {h: 'Antigüedad', g: p => antig(p.fIngresoReal || p.fIngreso, p.fSalida)}, {h: 'Ing. IESS', g: p => esAfiliado(p) ? fmtDate(p.fIngreso) : ''}, {h: 'N° contrato', g: p => p.nroContrato}, {h: 'Relación trabajo', g: p => p.relacionTrabajo}, {h: 'Cód. sectorial', g: p => p.codSectorial}, {h: 'Forma de pago', g: formaPagoDe}, {h: 'Banco', g: bancoDe}, {h: 'Tipo cuenta', g: tipoCtaDe}, {h: 'Cuenta', g: p => p.cuenta && p.cuenta !== '0' ? p.cuenta : ''}, {h: '13ro', g: p => p.d13}, {h: '14to', g: p => p.d14}, {h: 'F. reserva', g: p => p.fr}, {h: 'Datos IESS', g: p => { const f = faltaIess(p); return esAfiliado(p) ? (f.length ? 'FALTA: ' + f.join(', ') : 'COMPLETO') : 'NO APLICA'; }}]
+  };
+  return V[PF.vista] || V.lista;
+}
+function renderPersonal() {
+  if (!VISTAS_P.some(v => v[0] === PF.vista)) PF.vista = 'lista';
+  const P = DB.personal.filter(verPersona), act = P.filter(p => !esPasivo(p)), pas = P.filter(esPasivo), soloEmp = PF.vista !== 'lista', base = (PF.tab === 'A' ? act : pas).filter(p => !soloEmp || !esContrP(p)).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const ncar = new Map(); (DB.cargas || []).forEach(c => ncar.set(c.ced, (ncar.get(c.ced) || 0) + 1));
+  const cols = columnasPersonal(ncar), vals = base.map(p => cols.map(c => String(c.g(p) ?? '')));
+  const filtro = (c, i) => { const dist = uniq(vals.map(v => v[i])).filter(Boolean).sort(); const v = PF.cf[PF.vista + '|' + c.h] || '';
+    return dist.length && dist.length <= 25 && !c.n ? `<select class="cf" data-i="${i}" data-k="${esc(c.h)}"><option value="">Todos</option>${dist.map(d => opt(d, d, d === v)).join('')}<option value="(vacío)" ${v === '(vacío)' ? 'selected' : ''}>(vacío)</option></select>` : `<input type="search" class="cf" data-i="${i}" data-k="${esc(c.h)}" value="${esc(v)}" placeholder="filtrar…">`; };
+  const anio = todayIso().slice(0, 4);
+  $('#v-personal').innerHTML = `<h1 class="vt">Personal</h1><p class="vs">Use los filtros bajo cada encabezado; haga clic en una fila para abrir la ficha.${verAdmin() ? '' : ' <b>Su perfil solo visualiza personal de nómina OPERATIVA.</b>'}</p>
+  <div class="tabs2 big"><button data-pt="A" class="${PF.tab === 'A' ? 'on' : ''}">🟢 Personal activo <span class="cnt">${fmt0(act.length)}</span></button><button data-pt="I" class="${PF.tab === 'I' ? 'on' : ''}">⚪ Personal pasivo <span class="cnt">${fmt0(pas.length)}</span></button></div>
+  <div class="kpis">${PF.tab === 'A' ? `<div class="kpi ok"><div class="l">Activos</div><div class="v">${fmt0(act.length)}</div><div class="d">${fmt0(act.filter(p => p.nomina === 'OPERATIVA').length)} operativa · ${fmt0(act.filter(p => p.nomina === 'ADMINISTRATIVA').length)} administrativa · ${fmt0(act.filter(esContrP).length)} contratistas</div></div><div class="kpi"><div class="l">Afiliados / eventuales</div><div class="v">${fmt0(act.filter(p => !esContrP(p) && esAfiliado(p)).length)} / ${fmt0(act.filter(p => !esContrP(p) && !esAfiliado(p)).length)}</div></div><div class="kpi ${act.filter(p => faltaIess(p).length).length ? 'wa' : 'ok'}"><div class="l">Afiliados sin datos IESS completos</div><div class="v">${fmt0(act.filter(p => faltaIess(p).length).length)}</div><div class="d">ver «Datos de empresa e IESS»</div></div><div class="kpi"><div class="l">Hombres / mujeres</div><div class="v">${fmt0(act.filter(p => p.genero === 'M').length)} / ${fmt0(act.filter(p => p.genero === 'F').length)}</div></div><div class="kpi ${act.filter(p => !esContrP(p) && fichaPct(p) < .6).length ? 'wa' : 'ok'}"><div class="l">Fichas incompletas (&lt; 60%)</div><div class="v">${fmt0(act.filter(p => !esContrP(p) && fichaPct(p) < .6).length)}</div></div>`
+    : `<div class="kpi cr"><div class="l">Pasivos</div><div class="v">${fmt0(pas.length)}</div></div><div class="kpi"><div class="l">Salidas en ${anio}</div><div class="v">${fmt0(pas.filter(p => (p.fSalida || '').startsWith(anio)).length)}</div></div><div class="kpi"><div class="l">Últimos 30 días</div><div class="v">${fmt0(pas.filter(p => p.fSalida && p.fSalida >= addDays(todayIso(), -30)).length)}</div></div>`}</div>
+  <div class="card"><div class="row" style="margin-bottom:10px">${PF.tab === 'A' ? '<button class="btn pri" id="pfNew">+ Nuevo colaborador</button>' : ''}<label class="f w2">Buscar en todas las columnas<input type="search" id="pfQ" value="${esc(PF.q)}" placeholder="Nombre, cédula, cargo…"></label>
+   <button class="btn" id="pfClr">Quitar filtros</button><button class="btn" id="pfPrint" title="Imprimir o guardar como PDF lo filtrado">🖨️ Imprimir / PDF</button><button class="btn" id="pfXls">Exportar lo filtrado</button><label class="btn">Importar listado (.xlsx)<input type="file" id="pfImp" accept=".xlsx" hidden></label><span class="small muted" id="pfCnt"></span></div>
+   <div class="tabs2">${VISTAS_P.map(([k, t]) => `<button data-pv="${k}" class="${PF.vista === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+   <p class="small muted" style="margin:-4px 0 8px">${PF.vista === 'lista' ? 'Todo el personal activo, incluidos los colaboradores de contratistas.' : PF.vista === 'empleado' ? 'Solo empleados de las empresas (no incluye contratistas).' : 'Solo empleados de las empresas. Los afiliados deben tener completos los datos de contrato e IESS.'}${PF.vista === 'lista' && verAdmin() ? ' <button class="btn sm" id="pfSync">Registrar colaboradores de contratistas desde las labores</button>' : ''}</p>
+   <div class="tw" style="max-height:640px"><table class="t" id="tPers"><thead><tr>${cols.map((c, i) => `<th class="s${c.n ? ' n' : ''}" data-i="${i}">${esc(c.h)}</th>`).join('')}</tr>
+   <tr class="frow">${cols.map(filtro).map(f => `<th style="top:31px;padding:3px 4px;background:var(--card)">${f}</th>`).join('')}</tr></thead>
+   <tbody>${base.map((p, r) => `<tr data-ed="${esc(p.cedula)}" style="cursor:pointer">${vals[r].map((v, i) => `<td class="${cols[i].n ? 'n' : ''}">${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+  const tb = $('#tPers').tBodies[0];
+  const aplicar = () => {
+    const q = norm(PF.q), F = $$('#tPers .cf').map(el => ({ i: +el.dataset.i, v: el.value, sel: el.tagName === 'SELECT' })).filter(f => f.v);
+    let n = 0;
+    [...tb.rows].forEach(tr => { const cells = [...tr.cells].map(td => td.textContent); let ok = !q || norm(cells.join(' ')).includes(q);
+      for (const f of F) { if (!ok) break; const c = cells[f.i]; ok = f.sel ? (f.v === '(vacío)' ? !c.trim() : c === f.v) : norm(c).includes(norm(f.v)); }
+      tr.style.display = ok ? '' : 'none'; if (ok) n++; });
+    $('#pfCnt').textContent = `${fmt0(n)} de ${fmt0(base.length)} colaboradores`;
+  };
+  $$('#tPers .cf').forEach(el => { el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => { PF.cf[PF.vista + '|' + el.dataset.k] = el.value; aplicar(); }); el.addEventListener('click', e => e.stopPropagation()); });
+  $('#pfQ').oninput = e => { PF.q = e.target.value; aplicar(); };
+  $('#pfClr').onclick = () => { PF.cf = {}; PF.q = ''; renderPersonal(); };
+  aplicar();
+  $$('#v-personal [data-pt]').forEach(b => b.onclick = () => { PF.tab = b.dataset.pt; renderPersonal(); });
+  $$('#v-personal [data-pv]').forEach(b => b.onclick = () => { PF.vista = b.dataset.pv; renderPersonal(); });
+  tb.onclick = e => { const tr = e.target.closest('tr[data-ed]'); if (tr) editPersona(tr.dataset.ed); };
+  if ($('#pfNew')) $('#pfNew').onclick = () => editPersona(null);
+  if ($('#pfSync')) $('#pfSync').onclick = async () => { const n = sincronizarContratistas(4); if (n) { await saveNow(); toast(n + ' colaboradores de contratistas registrados con código único', 5000); } else toast('No hay colaboradores de contratistas nuevos en las labores recientes'); renderPersonal(); };
+  $('#pfXls').onclick = () => { const vis = new Set([...tb.rows].filter(r => r.style.display !== 'none').map(r => r.dataset.ed)); exportListado(base.filter(p => vis.has(p.cedula))); };
+  $('#pfImp').onchange = e => importListado(e.target.files[0]);
+  $('#pfPrint').onclick = () => {
+    const vis = [...tb.rows].filter(r => r.style.display !== 'none'); if (!vis.length) return toast('No hay filas para imprimir');
+    const filtros = [PF.q ? 'Búsqueda: ' + PF.q : '', ...$$('#tPers .cf').filter(el => el.value).map(el => el.dataset.k + ': ' + el.value)].filter(Boolean);
+    imprimirTabla(`Personal ${PF.tab === 'A' ? 'activo' : 'pasivo'} · ${(VISTAS_P.find(v => v[0] === PF.vista) || VISTAS_P[0])[1]}`, filtros.length ? 'Filtros: ' + filtros.join(' · ') : 'Sin filtros', cols.map(c => c.h), vis.map(r => [...r.cells].map(td => td.textContent)), cols.map(c => !!c.n));
+    audit('Listado de personal impreso', `${vis.length} filas · ${filtros.join(' · ')}`);
+  };
+}
+async function imprimirTabla(titulo, sub, heads, rows, nums = []) {
+  const w = await ventanaImpresion(titulo); if (!w) return;
+  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>@page{size:landscape;margin:10mm}body{font:10.5px system-ui,Segoe UI,sans-serif;color:#111;margin:0}h1{font-size:15px;margin:0}.sub{color:#555;margin:2px 0 8px}table{border-collapse:collapse;width:100%}th{background:#1c5cab;color:#fff;text-align:left;padding:4px 5px;font-weight:600}td{padding:3px 5px;border-bottom:1px solid #ddd}tr:nth-child(even) td{background:#f5f7fa}.n{text-align:right}.top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #1c5cab;padding-bottom:6px;margin-bottom:8px}thead{display:table-header-group}.bar{position:sticky;top:0;background:#fff;padding:8px 0}@media print{.bar{display:none}}</style></head><body>
+   <div class="bar"><button onclick="window.print()" style="padding:6px 14px;font-weight:600">🖨️ Imprimir / Guardar como PDF</button> <span style="color:#666">En el diálogo de impresión elija “Guardar como PDF” para compartir.</span></div>
+   <div class="top"><div><h1>${esc(DB.config.empresa)} · ${esc(titulo)}</h1><div class="sub">${esc(sub)}</div></div><div class="sub" style="text-align:right">${rows.length} registro(s)<br>Generado: ${new Date().toLocaleString('es-EC')} · ${esc(USR?.nombre || '')}</div></div>
+   <table><thead><tr><th>#</th>${heads.map((h, i) => `<th class="${nums[i] ? 'n' : ''}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r, j) => `<tr><td>${j + 1}</td>${r.map((v, i) => `<td class="${nums[i] ? 'n' : ''}">${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+   <script>setTimeout(()=>window.print(),400)<\/script></body></html>`);
+  w.document.close();
+}
+function exportListado(L) {
+  const val = (p, k) => !k ? '' : /^f[A-Z]/.test(k) ? fmtDate(p[k]) : (k === 'horas' || k === 'sueldo' || k === 'pctDiscap') ? (p[k] === '' || p[k] == null ? '' : N(p[k])) : (p[k] ?? '');
+  XL.write('LISTADO DE PERSONAL.xlsx', [
+    { name: 'Hoja1', rows: [LISTADO_COLS.map(c => c[1]), ...L.map(p => LISTADO_COLS.map(c => val(p, c[0])))], widths: [11, 14, 18, 24, 22, 14, 14, 22, 7, 12, 36, 9, 7, 11, 11, 11, 7, 7, 7, 14, 14, 3, 12, 16, 30, 16, 26, 8, 14, 22, 12, 14, 14, 26, 22, 12, 12, 8, 12, 22, 28] },
+    { name: 'CARGAS FAMILIARES', rows: [['Número de identificación del trabajador', 'Trabajador', 'TIPO', 'CARGAS FAMILIARES', 'NOMBRE', 'CEDULA CARGA', 'FECHA DE NACIMIENTO', 'EDAD', 'GENERO', 'DISCAPACIDAD', '% DISCAPACIDAD', 'OBSERVACION'], ...(DB.cargas || []).filter(c => L.some(p => p.cedula === c.ced)).map(c => [c.ced, IX.pByCed.get(c.ced)?.nombre || c.trabajador, c.tipo, c.esCarga, c.nombre, c.cedCarga, fmtDate(c.fNac), edadA(c.fNac), c.genero, c.discapacidad, c.pctDiscap, c.obs])], widths: [14, 36, 12, 10, 36, 12, 12, 6] }
+  ]);
+}
+async function importListado(f) {
+  if (!f) return;
+  try {
+    const { rows } = await XL.read(f); const hi = rows.findIndex(r => r && r.some(c => norm(c) === 'CEDULA'));
+    if (hi < 0) throw new Error('No se encontró la columna CEDULA');
+    const H = rows[hi].map(norm), map = {}; LISTADO_COLS.forEach(([k, h]) => { if (k) { const i = H.indexOf(norm(h)); if (i >= 0) map[k] = i; } });
+    let nuevos = 0, act = 0;
+    for (const r of rows.slice(hi + 1)) {
+      let ced = String(r[map.cedula] ?? '').trim(); if (!ced) continue; if (/^\d{9}$/.test(ced)) ced = '0' + ced;
+      const rec = {};
+      for (const [k, i] of Object.entries(map)) {
+        let v = r[i]; if (v === undefined || v === null || v === '') continue;
+        if (/^f[A-Z]/.test(k)) v = serialToIso(v); else if (k === 'horas' || k === 'sueldo' || k === 'pctDiscap') v = N(v); else v = String(v).trim();
+        if (['nombre', 'estadoCivil', 'nivelEstudios', 'tipoVivienda', 'provincia', 'canton', 'parroquia'].includes(k)) v = norm(v);
+        rec[k] = v;
+      }
+      rec.cedula = ced; if (rec.fSalida) rec.estado = 'I';
+      const ex = IX.pByCed.get(ced); if (ex) { Object.assign(ex, rec); act++; } else { DB.personal.push({ estado: 'A', horas: 1, sueldo: DB.config.sbu, d13: 'NO', d14: 'NO', fr: 'NO', ...rec }); nuevos++; }
+    }
+    reindex(); save(); toast(`Listado importado: ${nuevos} nuevos, ${act} actualizados`); renderPersonal();
+  } catch (err) { await avisar('No se pudo importar: ' + err.message); }
+}
+/* ---------- ficha en tres etapas ---------- */
+function editPersona(ced, tab) {
+  const nuevo = !ced, p0 = ced ? IX.pByCed.get(ced) : null;
+  const p = p0 ? { ...p0 } : { nacionalidad: 'ECUATORIANA', empresa: 'VIESFRUT', nomina: 'OPERATIVA', horas: 1, sueldo: DB.config.sbu, d13: 'NO', d14: 'NO', fr: 'NO', estado: 'A', contrato: 'CONTRATO EVENTUAL', fIngresoReal: todayIso() };
+  const [ape, nom] = partirNombre(p);
+  const fromData = k => uniq(DB.personal.map(x => x[k]).filter(Boolean)).sort();
+  const ccEmpresa = uniq([...IX.haciendas, ...EMP_CC, ...fromData('cc').filter(c => !esContrCC(c))]).filter(c => verAdmin() || c !== 'ADMINISTRATIVO');
+  const ccContr = uniq([...DB.cuadrillas.filter(esContratista), ...fromData('cc').filter(esContrCC)]);
+  const F = (k, l, t, list, extra = '') => {
+    const v = p[k] ?? '';
+    if (t === 'sel') return `<label class="f">${l}<select name="${k}" ${extra}>${opts(list, v, list.some(x => (x.v ?? x) === '') ? null : '—')}</select></label>`;
+    if (t === 'd') return `<label class="f">${l}<input type="date" name="${k}" value="${esc(v)}" ${extra}></label>`;
+    if (t === 'n') return `<label class="f">${l}<input type="number" step="0.01" name="${k}" value="${esc(v)}" ${extra}></label>`;
+    if (t === 'dl') { const items = uniq([...(list || []), ...fromData(k)]); return `<label class="f">${l}<input type="text" name="${k}" value="${esc(v)}" list="dlp_${k}" ${extra}><datalist id="dlp_${k}">${items.map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>`; }
+    return `<label class="f">${l}<input type="text" name="${k}" value="${esc(v)}" ${extra}></label>`;
+  };
+  const L = k => PGROUPS.lista.f.find(f => f[0] === k) || PGROUPS.contrato.f.find(f => f[0] === k) || PGROUPS.empresa.f.find(f => f[0] === k);
+  const FF = k => { const f = L(k); return F(f[0], f[1], f[2], f[3]); };
+  const cg = ced ? cargasDe(ced) : [];
+  const paso = (n, t, sub, body, id) => `<div class="paso" id="${id}"><div class="pasoH"><span class="pasoN">${n}</span><div><b>${t}</b><div class="small muted">${sub}</div></div><span class="pasoE"></span></div><div class="pasoB">${body}</div></div>`;
+  modal(`<h3>${nuevo ? 'Nuevo colaborador' : esc(p.nombre)} ${!nuevo ? `<span class="muted small">· ${esc(p.cedula)} · ficha ${Math.round(fichaPct(p) * 100)}% ${esPasivo(p) ? '· <span class="pill cr">PASIVO</span>' : ''}</span>` : ''}</h3>
+   ${!nuevo ? `<div class="tabs2" id="ptabs"><button type="button" data-pt="ficha" class="on">Ficha del colaborador</button><button type="button" data-pt="cargas">Cargas familiares (${cg.length})</button></div>` : ''}
+   <form id="pForm" autocomplete="off"><div class="psec" data-sec="ficha">
+   ${paso(1, 'Ingreso primario · Lista de personal', 'Identificación, cargo y centro de costo', `<div class="fgrid">
+     <label class="f">Condición<select name="condicion">${opts([{v: 'EMPRESA', l: 'Empleado de la empresa'}, {v: 'CONTRATISTA', l: 'Colaborador de contratista'}], esContrP(p) ? 'CONTRATISTA' : 'EMPRESA')}</select></label>
+     <label class="f" id="lbContr">Contratista (con el que se registran sus pagos)<select name="contratista">${opts(uniq([...DB.cuadrillas.filter(esContratista), ...fromData('empresa').filter(esContratista)]).sort(), esContrP(p) ? p.empresa : '', '— seleccione —')}</select></label>
+     <label class="f">Nacionalidad<select name="nacionalidad">${opts(['ECUATORIANA', 'EXTRANJERA'], p.nacionalidad || 'ECUATORIANA')}</select></label>
+     <label class="f"><span id="lblId">${(p.nacionalidad || 'ECUATORIANA') === 'EXTRANJERA' ? 'Pasaporte' : 'Cédula de ciudadanía'}</span><input type="text" name="cedula" value="${esc(p.cedula || '')}" ${nuevo ? '' : 'readonly'} maxlength="20"><span class="small" id="idMsg"></span></label>
+     <label class="f">Apellidos completos<input type="text" name="apellidos" value="${esc(ape)}"></label><label class="f">Nombres completos<input type="text" name="nombres" value="${esc(nom)}"></label>
+     ${F('genero', 'Género', 'sel', [{v: 'M', l: 'Masculino'}, {v: 'F', l: 'Femenino'}])}
+     ${F('cargo', 'Cargo', 'dl', ['TRABAJADOR DE CAMPO', 'TRABAJADOR DE EMPAQUE'])}
+     <label class="f">Centro de costo<select name="cc"><option value="">— seleccione —</option><optgroup label="Centros de costo">${uniq([...ccEmpresa, 'COSECHA']).map(c => opt(c, c, c === p.cc)).join('')}</optgroup>${ccContr.length ? `<optgroup label="Contratistas">${ccContr.map(c => opt(c, c, c === p.cc)).join('')}</optgroup>` : ''}</select></label></div>
+     <div id="contrMsg" class="note small hide">Colaborador de contratista: solo se registran identificación, cargo, centro de costo y el contratista con el que se le paga. Si no tiene cédula ni pasaporte, deje el documento vacío y el sistema genera un código único (${esc(codigoContr())}). No aparece en los datos de empleado ni de empresa/IESS.</div>`, 'p1')}
+   ${paso(2, 'Datos del trabajador', 'Información personal que la empresa resguarda, empresa y tipo de contrato', `
+     <div class="small" style="font-weight:700;margin:4px 0">Datos personales</div><div class="fgrid">${['fNac', 'lugarNac', 'estadoCivil', 'tipoSangre', 'nivelEstudios', 'tipoVivienda', 'provincia', 'canton', 'parroquia', 'direccion', 'referencia', 'celular', 'telefono2', 'correo', 'licencia', 'tipoDiscap', 'pctDiscap', 'contactoEmerg', 'celEmerg'].map(FF).join('')}</div>
+     <div class="small" style="font-weight:700;margin:12px 0 4px">Empresa, ingreso y pago</div><div class="fgrid">
+      ${F('empresa', 'Empresa', 'sel', ['VIESFRUT', 'FRUTESCA', ...fromData('empresa').filter(e => !['VIESFRUT', 'FRUTESCA'].includes(e))])}${F('nomina', 'Nómina', 'sel', verAdmin() ? ['OPERATIVA', 'ADMINISTRATIVA'] : ['OPERATIVA'])}
+      ${F('subcargo', 'Sub cargo / labor principal', 'dl', CARGOS)}${FF('cargoFinca')}${FF('depto')}
+      ${F('fIngresoReal', 'F. ingreso real (empezó a trabajar)', 'd')}${F('fIngreso', 'F. ingreso al sistema (pagos)', 'd')}
+      ${F('contrato', 'Tipo de contrato', 'sel', ['CONTRATO EVENTUAL', 'CONTRATO INDEFINIDO', 'CONTRATO T PARCIAL', 'CONTRATO FACTURACIÓN', 'CONTRATO POR OBRA', 'CONTRATO DE TEMPORADA'])}
+      ${F('sueldo', 'Sueldo mensual $ (condición de pago)', 'n')}${FF('tipoPago')}${FF('banco')}${FF('tipoCuenta')}${FF('cuenta')}</div>`, 'p2')}
+   ${paso(3, 'Datos del contrato', 'Se habilita para contrato indefinido o a tiempo parcial (afiliación IESS)', `<div class="fgrid">
+      ${['regimen', 'nroContrato', 'fContrato', 'tipoRemun', 'relacionTrabajo', 'actSectorial', 'codSectorial'].map(FF).join('')}
+      ${F('horas', 'Jornada (1 = completa, 0,5 = medio tiempo)', 'n')}${F('fIess', 'F. aviso de entrada IESS (inicio del contrato)', 'd')}
+      ${F('d13', '13ro: SI = mensualiza · NO = acumula', 'sel', ['SI', 'NO'])}${F('d14', '14to: SI = mensualiza · NO = acumula', 'sel', ['SI', 'NO'])}${F('fr', 'Fondo de reserva: SI = en rol · NO = IESS', 'sel', ['SI', 'NO'])}</div>
+      <div id="hcBox"></div>
+      <div class="small" style="font-weight:700;margin:12px 0 4px">Vacaciones y beneficios sociales</div><div class="fgrid">${F('vacTomados', 'Días de vacaciones tomados (acumulado)', 'n')}${F('vacSaldoIni', 'Saldo inicial de vacaciones (días, migración)', 'n')}${F('vacUltimas', 'Últimas vacaciones (fecha de regreso)', 'd')}</div>
+      <div id="benBox"></div>
+      <div class="small" style="font-weight:700;margin:12px 0 4px">Cargas familiares</div><div id="cgBox" class="small"></div>`, 'p3')}
+   ${!nuevo ? `<div class="paso" id="pSal"><div class="pasoH"><span class="pasoN">⏏</span><div><b>Salida del colaborador</b><div class="small muted">Al registrar la fecha de salida pasa a personal pasivo y se bloquea su acceso al sistema</div></div></div><div class="pasoB"><div class="fgrid">${F('fSalida', 'F. salida', 'd')}<label class="f" style="grid-column:span 2">Causa de salida<select name="motivoSalida" id="motSal"></select><span class="small muted" id="motTip"></span></label>${F('estado', 'Estado', 'sel', [{v: 'A', l: 'Activo'}, {v: 'I', l: 'Inactivo'}])}</div><label class="f" style="margin-top:8px">Observación de la salida (detalle interno de lo que ocurrió)<textarea name="obsSalida" rows="3" placeholder="Ej.: registrada como renuncia voluntaria; tuvo un altercado con el jefe inmediato el 05/12">${esc(p.obsSalida || '')}</textarea></label></div></div>` : ''}
+   </div><div class="psec hide" data-sec="cargas">${ced ? (conContrato(p.contrato) ? cargasMiniHTML(ced) : '<div class="note">Las cargas familiares se registran para el personal afiliado (contrato indefinido o tiempo parcial).</div>') : ''}</div>
+   <div id="pMsg"></div><div class="row sticky-actions"><button class="btn pri" type="submit" id="pSave">Guardar</button><button class="btn" type="button" onclick="closeModal()">Cancelar</button>
+   ${!nuevo ? (esPasivo(p) ? '<button class="btn right" type="button" id="pRe">↩ Reingresar</button>' : '<button class="btn right" type="button" id="pBaja">Dar de baja</button>') + '<button class="btn dan" type="button" id="pDel">Eliminar</button>' : ''}</div></form>`, () => {
+    const form = $('#pForm'), g = n => form.elements[n];
+    const setPaso = (id, on, estado) => { const el = $('#' + id); if (!el) return; el.classList.toggle('off', !on); $$('input,select,textarea', el).forEach(i => { if (i.dataset.ro) return; i.disabled = !on; }); if (estado !== undefined) el.querySelector('.pasoE').innerHTML = estado; };
+    const validaId = () => {
+      const ext = g('nacionalidad').value === 'EXTRANJERA', v = g('cedula').value.trim().toUpperCase(); g('cedula').value = v;
+      if (g('condicion').value === 'CONTRATISTA') { $('#lblId').textContent = 'Cédula, pasaporte o código (vacío = código automático)'; let ok = !v || /^[A-Z0-9-]{5,20}$/.test(v), msg = !v ? '<span class="muted">Se generará un código único</span>' : ok ? '<span class="c-ok">✔</span>' : '<span class="c-cr">5 a 20 letras o números</span>'; if (v && ok && nuevo && IX.pByCed.has(v)) { ok = false; msg = '<span class="c-cr">Ya existe un colaborador con este documento</span>'; } $('#idMsg').innerHTML = msg; return ok || !nuevo; }
+      $('#lblId').textContent = ext ? 'Pasaporte' : 'Cédula de ciudadanía';
+      let ok = ext ? /^[A-Z0-9]{5,20}$/.test(v) : cedulaValida(v), msg = !v ? '' : ok ? '<span class="c-ok">✔ válida</span>' : `<span class="c-cr">${ext ? 'Pasaporte: 5 a 20 letras o números' : 'Cédula no válida (10 dígitos, provincia y dígito verificador)'}</span>`;
+      if (ok && nuevo && IX.pByCed.has(v)) { ok = false; msg = '<span class="c-cr">Ya existe un colaborador con este documento</span>'; }
+      $('#idMsg').innerHTML = msg; return ok || !nuevo;
+    };
+    const flujo = () => {
+      const contr = g('condicion').value === 'CONTRATISTA';
+      const okId = validaId(), p1 = okId && g('apellidos').value.trim() && g('nombres').value.trim() && g('genero').value && g('cargo').value.trim() && g('cc').value && (!contr || g('contratista').value);
+      $('#contrMsg').classList.toggle('hide', !contr); $('#lbContr').classList.toggle('hide', !contr); ['p2', 'p3'].forEach(id => $('#' + id)?.classList.toggle('hide', contr));
+      setPaso('p1', true, p1 ? '<span class="pill ok">COMPLETO</span>' : '<span class="pill wa">PENDIENTE</span>');
+      const on2 = !!p1 && !contr; setPaso('p2', on2, contr ? '<span class="pill nd">NO APLICA (CONTRATISTA)</span>' : !p1 ? '<span class="pill nd">COMPLETE EL PASO 1</span>' : (g('fNac').value && g('fIngresoReal').value && g('contrato').value) ? '<span class="pill ok">COMPLETO</span>' : '<span class="pill wa">PENDIENTE</span>');
+      const on3 = on2 && conContrato(g('contrato').value);
+      const pv = { ...p, contrato: g('contrato').value, sueldo: N(g('sueldo').value), horas: N(g('horas').value) || 1, fIngreso: g('fIngreso').value, fIess: g('fIess').value, fIngresoReal: g('fIngresoReal').value, d13: g('d13').value, d14: g('d14').value, fr: g('fr').value, vacTomados: g('vacTomados').value, vacSaldoIni: g('vacSaldoIni').value, fSalida: g('fSalida')?.value || '' };
+      $('#benBox').innerHTML = on3 ? beneficiosHTML(pv) : '';
+      if ($('#motSal')) llenarCausas($('#motSal'), g('contrato').value, p.motivoSalida);
+      if ($('#hcBox')) $('#hcBox').innerHTML = histContHTML(p, g('contrato').value, g('fIess').value);
+      $('#cgBox').innerHTML = !on3 ? '' : nuevo ? 'Afiliado: al guardar podrá registrar sus cargas familiares (cónyuge/conviviente e hijos) para utilidades.' : `${cargasDe(ced).length} carga(s) registradas · ${cargasDe(ced).filter(c => esCargaUtil(c, todayIso().slice(0, 4) + '-12-31')).length} válidas para utilidades <button type="button" class="btn sm" id="goCg">Ver / registrar cargas</button>`;
+      if ($('#goCg')) $('#goCg').onclick = () => $('#ptabs [data-pt="cargas"]').click();
+      const tabCg = $('#ptabs [data-pt="cargas"]'); if (tabCg) tabCg.classList.toggle('hide', !on3);
+      setPaso('p3', on3, !on2 ? '<span class="pill nd">NO APLICA</span>' : on3 ? ((N(g('sueldo').value) > 0 && g('fIess').value) ? '<span class="pill ok">COMPLETO</span>' : '<span class="pill wa">PENDIENTE</span>') : '<span class="pill nd">SOLO INDEFINIDO / T. PARCIAL</span>');
+    };
+    form.addEventListener('input', flujo); form.addEventListener('change', e => {
+      if (e.target.name === 'contrato' && conContrato(e.target.value)) { if (/PARCIAL/.test(norm(e.target.value)) && N(g('horas').value) >= 1) g('horas').value = 0.5; if (!g('fIess').value) g('fIess').value = (p0 && !conContrato(p0.contrato) ? todayIso() : '') || g('fIngreso').value || g('fIngresoReal').value; ['d13', 'd14'].forEach(k => g(k).value = g(k).value || 'NO'); }
+      if (e.target.name === 'fIngresoReal' && !g('fIngreso').value) g('fIngreso').value = e.target.value;
+      if (e.target.name === 'actSectorial') { const m = DB.personal.find(x => x.actSectorial === e.target.value && x.codSectorial); if (m && !g('codSectorial').value) g('codSectorial').value = m.codSectorial; }
+      if (e.target.name === 'cc' && EMP_CC.includes(e.target.value) && !g('cargo').value) g('cargo').value = 'TRABAJADOR DE EMPAQUE';
+      flujo();
+    });
+    flujo();
+    if (!nuevo) { $$('#ptabs button').forEach(b => b.onclick = () => { $$('#ptabs button').forEach(x => x.classList.toggle('on', x === b)); $$('.psec').forEach(s => s.classList.toggle('hide', s.dataset.sec !== b.dataset.pt)); }); if (tab === 'cargas') $('#ptabs [data-pt="cargas"]').click(); if (conContrato(p.contrato)) bindCargasMini(ced); }
+    const soloLectura = !nuevo && !can('personal', 'editar');
+    if (soloLectura) { $$('[data-sec="ficha"] input, [data-sec="ficha"] select').forEach(i => { i.disabled = true; i.dataset.ro = 1; }); ['#pBaja', '#pRe', '#pDel', '#pSave'].forEach(s => $(s) && $(s).classList.add('hide')); $('#pMsg').innerHTML = '<div class="note">Solo lectura: su perfil puede ingresar colaboradores nuevos pero no modificar los registrados.</div>'; }
+    if (!nuevo && !can('cargas', 'crear')) { const a = $('#cAdd'); a && a.closest('.fgrid').classList.add('hide'); }
+    if (!nuevo && !can('cargas', 'editar')) $$('[data-dc]').forEach(b => b.classList.add('hide'));
+    if ($('#pBaja')) $('#pBaja').onclick = () => { const fs = g('fSalida'); if (!fs.value) fs.value = todayIso(); g('estado').value = 'I'; $('#pSal').scrollIntoView({ behavior: 'smooth' }); g('motivoSalida').focus(); $('#pMsg').innerHTML = '<div class="warnbox">Confirme fecha y motivo de salida y pulse Guardar.</div>'; };
+    if ($('#pRe')) $('#pRe').onclick = () => { const old = g('fSalida').value; g('fSalida').value = ''; g('estado').value = 'A'; g('motivoSalida').value = ''; g('fIngresoReal').value = todayIso(); if (g('fIngreso') && !g('fIngreso').disabled) g('fIngreso').value = todayIso(); $('#pMsg').innerHTML = `<div class="warnbox">Reingreso: se limpió la salida${old ? ' del ' + fmtDate(old) : ''} y la fecha de ingreso es hoy. Revise y pulse Guardar.</div>`; };
+    if ($('#pDel')) $('#pDel').onclick = async () => { if (!await confirmar('¿Eliminar este colaborador del maestro? Sus labores registradas se conservan.')) return; audit('Colaborador eliminado', ced); DB.personal = DB.personal.filter(x => x.cedula !== ced); reindex(); save(); closeModal(); renderPersonal(); };
+    form.onsubmit = async e => {
+      e.preventDefault(); flujo();
+      const err = (m, paso) => { $('#pMsg').innerHTML = `<div class="errbox">${m}</div>`; if (paso) $('#' + paso).scrollIntoView({ behavior: 'smooth' }); };
+      if (!validaId()) return err('Revise la cédula, el pasaporte o el código.', 'p1');
+      const fd = {}; [...form.elements].forEach(i => { if (i.name && !i.name.startsWith('c_') && !i.disabled) fd[i.name] = i.value.trim(); });
+      fd.apellidos = norm(fd.apellidos); fd.nombres = norm(fd.nombres); fd.nombre = (fd.apellidos + ' ' + fd.nombres).trim();
+      if (!fd.apellidos || !fd.nombres || !fd.genero || !fd.cargo || !fd.cc) return err('Paso 1: complete apellidos, nombres, género, cargo y centro de costo.', 'p1');
+      fd.cargo = norm(fd.cargo);
+      const contr = fd.condicion === 'CONTRATISTA', contrN = fd.contratista; delete fd.condicion; delete fd.contratista;
+      if (contr) { if (!contrN) return err('Seleccione el contratista con el que se registran sus pagos.', 'p1'); if (nuevo && !fd.cedula) fd.cedula = codigoContr();
+        Object.assign(fd, { empresa: contrN, nomina: 'CONTRATISTA', contrato: 'CONTRATISTA', horas: 1, sueldo: 0, d13: 'NO', d14: 'NO', fr: 'NO', docTipo: /^CT-/.test(fd.cedula) ? 'CODIGO' : /^\d{10}$/.test(fd.cedula) ? 'CEDULA' : 'PASAPORTE' }); }
+      else {
+        if (!fd.fNac || !fd.fIngresoReal || !fd.contrato || !fd.empresa || !fd.nomina) return err('Paso 2: registre fecha de nacimiento, fecha de ingreso, empresa, nómina y tipo de contrato.', 'p2');
+        const ed = edadA(fd.fNac, fd.fIngresoReal); if (ed != null && ed < 15) return err('La edad al ingreso es menor a 15 años: revise la fecha de nacimiento.', 'p2');
+        if (fd.nomina === 'ADMINISTRATIVA' && !verAdmin()) return err('Su perfil no puede registrar personal administrativo.', 'p2');
+        if (conContrato(fd.contrato)) { fd.horas = N(fd.horas) || 1; fd.sueldo = N(fd.sueldo); fd.vacTomados = fd.vacTomados === '' ? '' : N(fd.vacTomados); fd.vacSaldoIni = fd.vacSaldoIni === '' ? '' : N(fd.vacSaldoIni); if (!(fd.sueldo > 0) || !fd.fIess) return err('Paso 3: registre sueldo y fecha de aviso de entrada al IESS.', 'p3'); }
+        else Object.assign(fd, { horas: N(p.horas) || 1, sueldo: N(fd.sueldo) || N(p.sueldo) || DB.config.sbu, d13: 'NO', d14: 'NO', fr: 'NO', fIess: '' });
+        fd.fIngreso = fd.fIngreso || p.fIngreso || fd.fIngresoReal;
+        fd.pctDiscap = fd.pctDiscap === '' || fd.pctDiscap == null ? '' : N(fd.pctDiscap);
+        ['estadoCivil', 'nivelEstudios', 'tipoVivienda', 'provincia', 'canton', 'parroquia', 'lugarNac', 'subcargo'].forEach(k => { if (fd[k]) fd[k] = norm(fd[k]); });
+      }
+      if (fd.fSalida && !fd.motivoSalida) return err('Seleccione la causa de salida.', 'pSal');
+      if (fd.fSalida && conContrato(fd.contrato) && !CAUSAS_MDT.some(([x]) => x === fd.motivoSalida) && (!p0 || fd.motivoSalida !== p0.motivoSalida)) return err('Para contrato indefinido o a tiempo parcial la causa de salida debe ser una de las causales legales del MDT.', 'pSal');
+      if (fd.fSalida) fd.estado = 'I'; else if (!nuevo && fd.estado === 'I' && !fd.fSalida) fd.estado = 'I';
+      if (!nuevo && !contr && p0.contrato && norm(p0.contrato) !== norm(fd.contrato)) { // cambio de contrato: se guarda el tramo anterior con sus condiciones
+        const desde = (conContrato(fd.contrato) ? fd.fIess : '') || todayIso(), ini0 = p0.contDesde || p0.fIngreso || p0.fIngresoReal || desde;
+        if (desde <= ini0) return err(`El nuevo contrato debe iniciar después del ${fmtDate(ini0)} (inicio del contrato anterior).`, 'p3');
+        if (!await confirmar(`Cambio de contrato de ${fd.nombre}:\n\n${p0.contrato} del ${fmtDate(ini0)} al ${fmtDate(addDays(desde, -1))}\n${fd.contrato} desde el ${fmtDate(desde)}\n\nEl histórico se mantiene: los pagos y roles hasta el ${fmtDate(addDays(desde, -1))} se calculan como ${p0.contrato.toLowerCase()}.`)) return;
+        const h = { desde: ini0, hasta: addDays(desde, -1), u: USR?.usuario || '', ts: new Date().toISOString() }; for (const k of COND_KEYS) h[k] = p0[k] ?? ''; if (!conContrato(p0.contrato)) Object.assign(h, { d13: 'NO', d14: 'NO', fr: 'NO' });
+        fd.histCont = [...(p0.histCont || []), h]; fd.contDesde = desde; audit('Cambio de contrato', `${fd.cedula || ced} ${fd.nombre}: ${p0.contrato} → ${fd.contrato} desde ${desde}`); }
+      fd._mod = true;
+      const salida = !nuevo && fd.fSalida && !p0.fSalida;
+      audit(nuevo ? 'Colaborador creado' : (salida ? 'Salida procesada' : 'Colaborador modificado'), `${fd.cedula || ced} ${fd.nombre}${salida ? ' · ' + fd.fSalida + ' ' + (fd.motivoSalida || '') + (fd.obsSalida ? ' · obs: ' + fd.obsSalida : '') : ''}`);
+      if (salida) { const us = DB.usuarios.filter(u => u.cedula === ced); if (us.length) audit('Acceso bloqueado por salida', us.map(u => u.usuario).join(', ')); }
+      if (nuevo) DB.personal.push({ estado: 'A', ...fd }); else Object.assign(p0, fd);
+      reindex(); saveNow(); closeModal(); toast(nuevo ? 'Colaborador registrado' : 'Ficha actualizada');
+      if (CUR === 'personal') renderPersonal();
+      if (nuevo && !contr && conContrato(fd.contrato)) setTimeout(async () => { if (await confirmar('Colaborador afiliado registrado. ¿Desea registrar ahora sus cargas familiares?')) editPersona(fd.cedula, 'cargas'); }, 150);
+    };
+  });
+}
+const CAUSAS_MDT = [ // Código del Trabajo, art. 169 y relacionados · causales del acta de finiquito (SUT - MDT)
+  ['DESAHUCIO - RENUNCIA VOLUNTARIA', 'Desahucio / renuncia voluntaria del trabajador (art. 169 num. 9 y art. 184)'],
+  ['ACUERDO DE LAS PARTES', 'Acuerdo de las partes (art. 169 num. 2)'],
+  ['VISTO BUENO SOLICITADO POR EL EMPLEADOR', 'Visto bueno solicitado por el empleador (art. 169 num. 7 y art. 172)'],
+  ['VISTO BUENO SOLICITADO POR EL TRABAJADOR', 'Visto bueno solicitado por el trabajador (art. 169 num. 8 y art. 173)'],
+  ['DESPIDO INTEMPESTIVO', 'Despido intempestivo (art. 188)'],
+  ['TERMINACION DEL PERIODO DE PRUEBA', 'Terminación durante el periodo de prueba (art. 15)'],
+  ['CAUSAS PREVISTAS EN EL CONTRATO', 'Causas legalmente previstas en el contrato (art. 169 num. 1)'],
+  ['CONCLUSION DE LA OBRA O SERVICIO', 'Conclusión de la obra, periodo de labor o servicio (art. 169 num. 3)'],
+  ['MUERTE O INCAPACIDAD DEL EMPLEADOR / EXTINCION DE LA PERSONA JURIDICA', 'Muerte o incapacidad del empleador o extinción de la persona jurídica (art. 169 num. 4)'],
+  ['MUERTE DEL TRABAJADOR O INCAPACIDAD PERMANENTE Y TOTAL', 'Muerte del trabajador o incapacidad permanente y total (art. 169 num. 5)'],
+  ['CASO FORTUITO O FUERZA MAYOR', 'Caso fortuito o fuerza mayor (art. 169 num. 6)'],
+  ['JUBILACION', 'Jubilación']];
+const CAUSAS_OTRAS = ['TERMINACION DE CONTRATO', 'RENUNCIA VOLUNTARIA', 'FIN DE TEMPORADA / OBRA', 'ABANDONO DE TRABAJO', 'FALLECIMIENTO', 'OTRA'];
+function llenarCausas(sel, contrato, actual) {
+  const afil = conContrato(contrato), v = sel.dataset.ini !== undefined ? sel.value : (actual || ''); sel.dataset.ini = '1';
+  const L = afil ? CAUSAS_MDT : CAUSAS_OTRAS.map(c => [c, c]), extra = v && !L.some(([x]) => x === v) ? `<option value="${esc(v)}" selected>${esc(v)} (registro anterior)</option>` : '';
+  const key = afil ? 'A' : 'E'; if (sel.dataset.k === key && sel.options.length) return; sel.dataset.k = key;
+  sel.innerHTML = `<option value="">— seleccione —</option>${L.map(([x, l]) => `<option value="${esc(x)}"${x === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}${extra}`;
+  const t = document.getElementById('motTip'); if (t) t.textContent = afil ? 'Solo causales legales del MDT (contrato indefinido / tiempo parcial)' : 'Contrato eventual / facturación';
+}
+function histContHTML(p, contAct, fIess) {
+  const H = p.histCont || [], ini = p.contDesde || p.fIngreso || p.fIngresoReal, cambia = p.contrato && contAct && norm(contAct) !== norm(p.contrato);
+  if (!H.length && !cambia) return '';
+  const fila = (h, act) => `<tr${act ? ' class="sel"' : ''}><td>${fmtDate(h.desde)}</td><td>${h.hasta ? fmtDate(h.hasta) : 'vigente'}</td><td><b>${esc(h.contrato)}</b></td><td>${esc(h.nomina || '')}</td><td class="n">${fmt(N(h.sueldo))}</td><td class="n">${N(h.horas) || 1}</td><td>${esc(h.d13 || '')}/${esc(h.d14 || '')}/${esc(h.fr || '')}</td></tr>`;
+  return `<div class="small" style="font-weight:700;margin:12px 0 4px">Historial de contratos</div><table class="t hcT"><thead><tr><th>Desde</th><th>Hasta</th><th>Contrato</th><th>Nómina</th><th class="n">Sueldo</th><th class="n">Jornada</th><th>13 / 14 / FR</th></tr></thead><tbody>${H.map(h => fila(h)).join('')}${fila({ ...p, desde: ini, hasta: cambia ? addDays(fIess || todayIso(), -1) : '' }, !cambia)}${cambia ? fila({ contrato: contAct, nomina: p.nomina, sueldo: p.sueldo, horas: p.horas, desde: fIess || todayIso(), hasta: '' }, true) : ''}</tbody></table>
+   <p class="small muted">${cambia ? '⚠ Al guardar se registra el cambio de contrato: el tramo anterior se conserva con sus condiciones y los pagos desde la fecha de aviso al IESS se calculan con el nuevo contrato.' : 'Los pagos de cada periodo usan las condiciones del contrato vigente en esas fechas.'}</p>`;
+}
+const TIPOS_CARGA = ['HIJO', 'HIJA', 'CONYUGE', 'CONVIVIENTE (UNION DE HECHO)', 'PADRE', 'MADRE', 'OTRO'];
+function cargasMiniHTML(ced) {
+  const L = cargasDe(ced), corte = `${new Date().getFullYear()}-12-31`;
+  return `<table class="t"><thead><tr><th>Tipo</th><th>Nombre</th><th>Cédula</th><th>F. nacimiento</th><th class="n">Edad</th><th>Discap.</th><th>Carga para utilidades</th><th></th></tr></thead><tbody>
+  ${L.map(c => `<tr><td>${esc(c.tipo)}</td><td>${esc(c.nombre)}</td><td>${esc(c.cedCarga)}</td><td>${fmtDate(c.fNac)}</td><td class="n">${edadA(c.fNac) ?? ''}</td><td>${esc(c.discapacidad)}</td><td>${esCargaUtil(c, corte) ? '<span class="pill ok">SÍ</span>' : '<span class="pill nd">NO</span>'}</td><td><button type="button" class="btn sm dan" data-dc="${c.id}">✕</button></td></tr>`).join('') || '<tr><td colspan="8" class="muted">Sin cargas registradas</td></tr>'}</tbody></table>
+  <div class="fgrid" style="margin-top:10px"><label class="f">Tipo<select name="c_tipo">${opts(TIPOS_CARGA)}</select></label><label class="f">Nombre completo<input type="text" name="c_nombre"></label><label class="f">Cédula de la carga<input type="text" name="c_ced"></label><label class="f">Fecha de nacimiento<input type="date" name="c_fnac"></label>
+  <label class="f">Género<select name="c_gen">${opts(['', 'M', 'F'])}</select></label><label class="f">Discapacidad<select name="c_dis">${opts(['NO', 'SI'])}</select></label><label class="f">% discapacidad<input type="number" name="c_pct"></label><label class="f"><span>&nbsp;</span><button type="button" class="btn" id="cAdd">+ Agregar carga</button></label></div>
+  <p class="small muted">Cuentan para el 5% de utilidades: cónyuge o conviviente en unión de hecho, hijos menores de 18 años e hijos con discapacidad de cualquier edad.</p>`;
+}
+function bindCargasMini(ced) {
+  const re = () => { const s = $('[data-sec="cargas"]'); s.innerHTML = cargasMiniHTML(ced); bindCargasMini(ced); $('#ptabs [data-pt="cargas"]').textContent = `Cargas familiares (${cargasDe(ced).length})`; };
+  $$('[data-dc]').forEach(b => b.onclick = async () => { if (!await confirmar('¿Eliminar esta carga?')) return; DB.cargas = DB.cargas.filter(c => c.id !== b.dataset.dc); save(); re(); });
+  $('#cAdd').onclick = () => {
+    const g = n => $(`[name=${n}]`).value; if (!g('c_nombre').trim()) return toast('Ingrese el nombre de la carga');
+    DB.cargas.push({ id: 'C' + Date.now(), ced, trabajador: IX.pByCed.get(ced)?.nombre || '', tipo: g('c_tipo'), nombre: norm(g('c_nombre')), cedCarga: g('c_ced').trim(), fNac: g('c_fnac'), genero: g('c_gen'), discapacidad: g('c_dis'), pctDiscap: g('c_pct'), esCarga: 'SI', obs: '' });
+    save(); re(); toast('Carga registrada');
+  };
+}
+
+/* ---------------- CARGAS FAMILIARES Y UTILIDADES ---------------- */
+const CU = { tab: 'cargas', q: '', tipo: '', anio: 0, emp: '' };
+function renderCargas() {
+  if (!CU.anio) CU.anio = new Date().getFullYear() - 1;
+  $('#v-cargas').innerHTML = `<h1 class="vt">Cargas familiares y utilidades</h1><p class="vs">Registro de cargas familiares del personal y cálculo de la participación de utilidades (15%: 10% por días trabajados y 5% por días × cargas familiares).</p>${dlPersonal()}
+  <div class="tabs2">${[['cargas', 'Cargas familiares'], ['util', 'Cálculo de utilidades']].map(([k, l]) => `<button data-t="${k}" class="${CU.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div><div id="cuBody"></div>`;
+  $$('#v-cargas [data-t]').forEach(b => b.onclick = () => { CU.tab = b.dataset.t; renderCargas(); });
+  if (CU.tab === 'cargas') renderCargasLista(); else renderUtilidades();
+}
+function renderCargasLista() {
+  const corte = `${new Date().getFullYear()}-12-31`;
+  const L = (DB.cargas || []).map(c => ({ ...c, _p: IX.pByCed.get(c.ced) })).filter(c => verPersonaCed(c.ced)).filter(c => (!CU.q || norm(c.nombre + ' ' + c.ced + ' ' + (c._p?.nombre || c.trabajador)).includes(norm(CU.q))) && (!CU.tipo || norm(c.tipo).startsWith(norm(CU.tipo))));
+  const util = L.filter(c => esCargaUtil(c, corte));
+  $('#cuBody').innerHTML = `<div class="card"><h3>Registrar carga familiar</h3><div class="row">
+   <label class="f w2">Colaborador<input type="text" id="cfW" list="dlPers"></label><label class="f">Tipo<select id="cfT">${opts(TIPOS_CARGA)}</select></label><label class="f w2">Nombre completo de la carga<input type="text" id="cfN"></label>
+   <label class="f">Cédula carga<input type="text" id="cfC" style="width:120px"></label><label class="f">F. nacimiento<input type="date" id="cfF"></label><label class="f">Género<select id="cfG">${opts(['', 'M', 'F'])}</select></label><label class="f">Discapacidad<select id="cfD">${opts(['NO', 'SI'])}</select></label><label class="f">%<input type="number" id="cfP" style="width:70px"></label>
+   <button class="btn pri" id="cfAdd">Registrar</button></div><div id="cfInfo" class="small muted" style="margin-top:6px"></div></div>
+  <div class="kpis"><div class="kpi"><div class="l">Trabajadores con cargas</div><div class="v">${fmt0(uniq(L.map(c => c.ced)).length)}</div></div><div class="kpi"><div class="l">Cargas registradas</div><div class="v">${fmt0(L.length)}</div><div class="d">${fmt0(L.filter(c => norm(c.tipo).startsWith('HIJ')).length)} hijos · ${fmt0(L.filter(c => /CONYUGE|CONVIVIENTE/.test(norm(c.tipo))).length)} cónyuges/convivientes</div></div>
+   <div class="kpi ok"><div class="l">Válidas para utilidades al ${fmtDate(corte)}</div><div class="v">${fmt0(util.length)}</div><div class="d">${fmt0(L.length - util.length)} no cuentan (hijos ≥ 18 sin discapacidad, padres u otros)</div></div>
+   <div class="kpi ${L.filter(c => !c.fNac && norm(c.tipo).startsWith('HIJ')).length ? 'wa' : ''}"><div class="l">Hijos sin fecha de nacimiento</div><div class="v">${fmt0(L.filter(c => !c.fNac && norm(c.tipo).startsWith('HIJ')).length)}</div><div class="d">necesaria para validar la edad</div></div></div>
+  <div class="card"><div class="row" style="margin-bottom:10px"><label class="f w2">Buscar<input type="search" id="cfQ" value="${esc(CU.q)}"></label><label class="f">Tipo<select id="cfTF">${opts(['HIJ', 'CONYUGE', 'CONVIVIENTE', 'PADRE', 'MADRE', 'OTRO'].map(x => ({v: x, l: x === 'HIJ' ? 'HIJOS' : x})), CU.tipo, 'TODOS')}</select></label>
+   <button class="btn" id="cfXls">Exportar cargas</button><label class="btn">Importar cargas (.xlsx)<input type="file" id="cfImp" accept=".xlsx" hidden></label><span class="small muted">Importación: columnas “Número de identificación del trabajador”, “TIPO”, “NOMBRE”, “FECHA DE NACIMIENTO” (formato CARGAS FAMILIARES).</span></div>
+  ${tableHTML([{h: 'Cédula trabajador', k: 'ced'}, {h: 'Trabajador', f: c => c._p?.nombre || c.trabajador}, {h: 'C. costo', f: c => c._p?.cc || ''}, {h: 'Estado', html: c => c._p ? (c._p.estado === 'I' || c._p.fSalida ? '<span class="pill cr">INACTIVO</span>' : '<span class="pill ok">ACTIVO</span>') : '<span class="pill nd">NO EN LISTADO</span>'}, {h: 'Tipo', k: 'tipo'}, {h: 'Nombre carga', k: 'nombre'}, {h: 'Cédula carga', k: 'cedCarga'}, {h: 'F. nacimiento', f: c => fmtDate(c.fNac)}, {h: 'Edad', f: c => edadA(c.fNac), n: 1, d: 0}, {h: 'Discap.', k: 'discapacidad'}, {h: 'Utilidades', html: c => esCargaUtil(c, corte) ? '<span class="pill ok">SÍ</span>' : '<span class="pill nd">NO</span>'}, {h: '', html: c => `<button class="btn sm" data-ec="${esc(c.ced)}">Ficha</button> <button class="btn sm dan" data-dc="${c.id}">✕</button>`}], L, {h: 560})}</div>`;
+  $('#cfW').onchange = () => { const w = pickPersona($('#cfW').value); $('#cfInfo').innerHTML = w ? `Cargas actuales de ${esc(w.nom)}: ${cargasDe(w.ced).map(c => esc(c.tipo + ' ' + c.nombre)).join(' · ') || 'ninguna'}` : ''; };
+  $('#cfAdd').onclick = async () => {
+    const w = pickPersona($('#cfW').value); if (!w || !w.ced) return toast('Seleccione un colaborador del listado'); if (w.p && !conContrato(w.p.contrato) && !await confirmar(w.nom + ' no tiene contrato indefinido ni a tiempo parcial (no es afiliado). Las cargas familiares aplican al personal afiliado. ¿Registrar de todos modos?')) return; if (!$('#cfN').value.trim()) return toast('Ingrese el nombre de la carga');
+    DB.cargas.push({ id: 'C' + Date.now(), ced: w.ced, trabajador: w.nom, tipo: $('#cfT').value, nombre: norm($('#cfN').value), cedCarga: $('#cfC').value.trim(), fNac: $('#cfF').value, genero: $('#cfG').value, discapacidad: $('#cfD').value, pctDiscap: $('#cfP').value, esCarga: 'SI', obs: '' });
+    save(); toast('Carga registrada'); const keep = $('#cfW').value; renderCargas(); $('#cfW').value = keep; $('#cfW').dispatchEvent(new Event('change')); $('#cfN').focus();
+  };
+  $('#cfQ').oninput = e => { CU.q = e.target.value; clearTimeout(CU._t); CU._t = setTimeout(() => { renderCargas(); const q = $('#cfQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 300); };
+  $('#cfTF').onchange = e => { CU.tipo = e.target.value; renderCargas(); };
+  $$('#cuBody [data-dc]').forEach(b => b.onclick = async () => { if (!await confirmar('¿Eliminar esta carga?')) return; DB.cargas = DB.cargas.filter(c => c.id !== b.dataset.dc); save(); renderCargas(); });
+  $$('#cuBody [data-ec]').forEach(b => b.onclick = () => { if (IX.pByCed.get(b.dataset.ec)) editPersona(b.dataset.ec, 'cargas'); else toast('El trabajador no está en el listado de personal'); });
+  $('#cfXls').onclick = () => XL.write('CARGAS FAMILIARES.xlsx', [{ name: 'CARGAS FAMILIARES', rows: [['Número de identificación del trabajador', 'Trabajador', 'Centro de costo', 'TIPO', 'CARGAS FAMILIARES', 'NOMBRE', 'CEDULA CARGA', 'FECHA DE NACIMIENTO', 'EDAD', 'GENERO', 'DISCAPACIDAD', '% DISCAPACIDAD', 'CARGA PARA UTILIDADES'], ...L.map(c => [c.ced, c._p?.nombre || c.trabajador, c._p?.cc || '', c.tipo, c.esCarga, c.nombre, c.cedCarga, fmtDate(c.fNac), edadA(c.fNac), c.genero, c.discapacidad, c.pctDiscap, esCargaUtil(c, corte) ? 'SI' : 'NO'])], widths: [14, 36, 16, 12, 10, 36, 12, 12, 6] }]);
+  $('#cfImp').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const { names } = await XL.read(f, 0); let rows = null;
+      for (let i = 0; i < names.length; i++) { const r = (await XL.read(f, i)).rows; if (r.some(x => x && x.some(c => norm(c) === 'TIPO')) && r.some(x => x && x.some(c => norm(c).startsWith('NOMBRE')))) { rows = r; break; } }
+      if (!rows) throw new Error('No se encontró una hoja con columnas TIPO y NOMBRE');
+      const hi = rows.findIndex(r => r && r.some(c => norm(c) === 'TIPO')), H = rows[hi].map(norm);
+      const ix = pre => H.findIndex(h => h && h.startsWith(pre));
+      const iC = ix('NUMERO DE IDENTIFICACION'), iT = H.indexOf('TIPO'), iN = H.findIndex(h => h === 'NOMBRE' || h === 'NOMBRE CARGA'), iF = ix('FECHA DE NACIMIENTO'), iS = ix('CARGAS FAMILIARES'), iCC = ix('CEDULA CARGA');
+      let n = 0, dup = 0; const ex = new Set(DB.cargas.map(c => c.ced + '|' + norm(c.nombre)));
+      for (const r of rows.slice(hi + 1)) {
+        let ced = String(r[iC] ?? '').trim(); if (/^\d{9}$/.test(ced)) ced = '0' + ced; const nom = norm(r[iN]); if (!ced || !nom || !r[iT]) continue;
+        if (ex.has(ced + '|' + nom)) { dup++; continue; } ex.add(ced + '|' + nom);
+        DB.cargas.push({ id: 'C' + Date.now() + '_' + n, ced, trabajador: IX.pByCed.get(ced)?.nombre || '', tipo: norm(r[iT]), nombre: nom, cedCarga: iCC >= 0 ? String(r[iCC] ?? '') : '', fNac: iF >= 0 ? serialToIso(r[iF]) : '', genero: '', discapacidad: 'NO', pctDiscap: '', esCarga: iS >= 0 ? (norm(r[iS]) || 'SI') : 'SI', obs: '' }); n++;
+      }
+      save(); toast(`Cargas importadas: ${n} · ${dup} ya existían`); renderCargas();
+    } catch (err) { await avisar('No se pudo importar: ' + err.message); }
+  };
+}
+/* días trabajados en el año fiscal */
+function diasUtilidades(anio) {
+  const ini = `${anio}-01-01`, fin = `${anio}-12-31`, out = new Map();
+  // por labores: semanas operativas, días trabajados + días ganados (máx. 7 por semana)
+  const L = DB.labores.filter(l => l.f >= ini && l.f <= fin && !esContratista(l.col) && (l.ced || l.nom));
+  const byW = new Map();
+  for (const l of L) { const o = opInfo(l.f), k = (l.ced || 'N:' + l.nom) + '|' + o.anio + '-' + o.semana; let s = byW.get(k); if (!s) { s = new Set(); byW.set(k, s); } s.add(l.f); }
+  const C = DB.config;
+  for (const [k, s] of byW) { const w = k.split('|')[0], nd = s.size, gan = nd >= 5 ? C.ganados5 : nd === 4 ? C.ganados4 : 0; out.set(w, Math.min(360, (out.get(w) || 0) + Math.min(7, nd + gan))); }
+  return out;
+}
+function diasContrato(p, anio) {
+  const ini = `${anio}-01-01`, fin = `${anio}-12-31`; const a = p.fIess || p.fIngreso; // fecha de afiliación al IESS
+  if (!a || a > fin || (p.fSalida && p.fSalida < ini)) return 0;
+  const d1 = a > ini ? a : ini, d2 = p.fSalida && p.fSalida < fin ? p.fSalida : fin;
+  const [y1, m1, dd1] = d1.split('-').map(Number), [y2, m2, dd2] = d2.split('-').map(Number);
+  return Math.max(0, Math.min(360, (y2 - y1) * 360 + (m2 - m1) * 30 + (Math.min(30, dd2) - Math.min(30, dd1)) + 1));
+}
+function calcUtilidades(anio, emp) {
+  const U = (DB.util[anio] = DB.util[anio] || { monto: 0, dias: {} }); U.montos = U.montos || {}; const corte = `${anio}-12-31`;
+  const dl = diasUtilidades(anio), rows = new Map();
+  const add = (key, p, nom) => { if (!rows.has(key)) rows.set(key, { key, ced: p?.cedula || (key.startsWith('N:') ? '' : key), nom: p?.nombre || nom, p }); return rows.get(key); };
+  for (const p of DB.personal) { const dc = diasContrato(p, anio); if (dc > 0 || dl.has(p.cedula)) add(p.cedula, p); }
+  for (const k of dl.keys()) add(k, IX.pByCed.get(k) || (k.startsWith('N:') ? IX.pByNom.get(norm(k.slice(2))) : null), k.replace(/^N:/, ''));
+  for (const k of Object.keys(U.dias)) add(k, IX.pByCed.get(k), (DB.utilNombres || {})[k] || k);
+  const out = [];
+  for (const r of rows.values()) {
+    const p = r.p, dLab = dl.get(r.key) || (r.ced ? dl.get(r.ced) : 0) || 0, dCon = p ? diasContrato(p, anio) : 0;
+    const admin = p?.nomina === 'ADMINISTRATIVA' || (esAfiliado(p) && !dLab);
+    let dias = admin ? dCon : (dLab || dCon), fuente = admin ? 'CONTRATO' : dLab ? 'LABORES' : 'CONTRATO';
+    if (U.dias[r.key] != null) { dias = N(U.dias[r.key]); fuente = 'MANUAL'; }
+    const cargas = r.ced ? cargasDe(r.ced).filter(c => esCargaUtil(c, corte)).length : 0;
+    if (emp && (p?.empresa || 'VIESFRUT') !== emp) continue;
+    const rl = typeof esRepLegal === 'function' && esRepLegal(p, p?.cargo);
+    if (dias > 0) out.push({ repL: rl, ...r, cc: p?.cc || '', cargo: p?.cargo || '', genero: p?.genero || '', empresa: p?.empresa || '', dLab, dCon, dias: Math.min(360, dias), fuente, cargas, dc: Math.min(360, dias) * cargas });
+  }
+  const T = N(emp ? U.montos[emp] : U.monto), p10 = T * 10 / 15, p5 = T * 5 / 15, part = out.filter(r => !r.repL), sd = sum(part, r => r.dias), sdc = sum(part, r => r.dc);
+  out.forEach(r => { r.u10 = !r.repL && sd ? p10 * r.dias / sd : 0; r.u5 = !r.repL && sdc ? p5 * r.dc / sdc : 0; r.total = r.u10 + r.u5; }); // representante legal / presidente: no participa (solo referencia)
+  return { rows: out.sort((a, b) => a.nom.localeCompare(b.nom)), repL: out.filter(r => r.repL), U, T, p10, p5, sd, sdc, vDia: sd ? p10 / sd : 0, vCarga: sdc ? p5 / sdc : 0 };
+}
+function renderUtilidades() {
+  DB.util = DB.util || {};
+  const R = calcUtilidades(CU.anio, CU.emp), rows = R.rows.filter(r => !r.p || verPersona(r.p)).filter(r => !CU.q || norm(r.nom + ' ' + r.ced).includes(norm(CU.q)));
+  const anios = uniq([2025, ...DB.calendario.map(c => c.anio), new Date().getFullYear()]).sort();
+  $('#cuBody').innerHTML = `<div class="card"><div class="row"><label class="f">Año fiscal<select id="utA">${opts(anios, CU.anio)}</select></label>
+   <label class="f">Empresa<select id="utE">${opts(uniq(DB.personal.map(p => p.empresa)).filter(Boolean).sort(), CU.emp, 'TODAS')}</select></label><label class="f">Valor del 15% a distribuir ($)<input type="number" id="utM" step="0.01" value="${R.T || ''}" style="width:150px"></label>
+   <label class="f w2">Buscar<input type="search" id="utQ" value="${esc(CU.q)}"></label><button class="btn" id="utXls">Exportar cálculo (Excel)</button><button class="btn" id="utClr">Quitar días manuales</button></div>
+   <div class="note">10% (${money(R.p10)}) se reparte por días trabajados: <b>${money(R.vDia)}</b> por día · 5% (${money(R.p5)}) por días × cargas familiares: <b>${money(R.vCarga)}</b> por día-carga. Días: operativos = días con labores + días ganados (máx. 7 por semana); administrativos y afiliados sin labores = días de contrato (año comercial 360). Puede corregir los días de cada persona en la columna “Días” (queda como MANUAL). Cargas válidas al 31/12/${CU.anio}.</div></div>
+  <div class="kpis"><div class="kpi"><div class="l">Trabajadores</div><div class="v">${fmt0(R.rows.length - R.repL.length)}</div>${R.repL.length ? `<div class="d">${R.repL.length} rep. legal / presidente no participa</div>` : ''}</div><div class="kpi"><div class="l">Total días</div><div class="v">${fmt0(R.sd)}</div></div><div class="kpi"><div class="l">Total días × cargas</div><div class="v">${fmt0(R.sdc)}</div><div class="d">${fmt0(R.rows.filter(r => r.cargas).length)} trabajadores con cargas</div></div><div class="kpi"><div class="l">Total a distribuir</div><div class="v">${money(sum(R.rows, r => r.total))}</div></div></div>
+  <div class="card">${tableHTML([{h: 'Cédula', k: 'ced'}, {h: 'Nombre', html: r => esc(r.nom) + (r.repL ? ' <span class="pill" title="Representante legal / presidente: por ley no participa de utilidades; valor 0">no participa</span>' : '')}, {h: 'Género', k: 'genero'}, {h: 'Empresa', k: 'empresa'}, {h: 'C. costo', k: 'cc'}, {h: 'Cargo', k: 'cargo'}, {h: 'Días labores', k: 'dLab', n: 1, d: 0}, {h: 'Días contrato', k: 'dCon', n: 1, d: 0}, {h: 'Días', html: r => `<input type="number" class="utD" data-k="${esc(r.key)}" value="${r.dias}" style="width:70px">`}, {h: 'Fuente', k: 'fuente'}, {h: 'Cargas', html: r => r.ced ? `<a href="#" data-uc="${esc(r.ced)}">${r.cargas}</a>` : '0'}, {h: 'Días × cargas', k: 'dc', n: 1, d: 0}, {h: '10%', k: 'u10', n: 1}, {h: '5%', k: 'u5', n: 1}, {h: 'Total utilidades', k: 'total', n: 1}], rows, {h: 560, foot: ['TOTAL', rows.length + ' trabajadores', '', '', '', '', '', '', fmt0(sum(rows, r => r.dias)), '', fmt0(sum(rows, r => r.cargas)), fmt0(sum(rows, r => r.dc)), fmt(sum(rows, r => r.u10)), fmt(sum(rows, r => r.u5)), fmt(sum(rows, r => r.total))]})}</div>`;
+  $('#utA').onchange = e => { CU.anio = +e.target.value; renderCargas(); };
+  $('#utE').onchange = e => { CU.emp = e.target.value; renderCargas(); };
+  $('#utM').onchange = e => { if (CU.emp) R.U.montos[CU.emp] = N(e.target.value); else R.U.monto = N(e.target.value); save(); renderCargas(); };
+  $('#utQ').onchange = e => { CU.q = e.target.value; renderCargas(); };
+  $$('.utD').forEach(i => i.onchange = () => { R.U.dias[i.dataset.k] = Math.min(360, N(i.value)); save(); renderCargas(); });
+  $$('#cuBody [data-uc]').forEach(a => a.onclick = e => { e.preventDefault(); if (IX.pByCed.get(a.dataset.uc)) editPersona(a.dataset.uc, 'cargas'); });
+  $('#utClr').onclick = async () => { if (!await confirmar('¿Quitar todos los días ingresados manualmente para ' + CU.anio + '?')) return; R.U.dias = {}; save(); renderCargas(); };
+  $('#utXls').onclick = () => XL.write(`UTILIDADES ${CU.anio}.xlsx`, [{ name: 'UTILIDADES', rows: [['CEDULA', 'APELLIDOS Y NOMBRES', 'GENERO', 'EMPRESA', 'CENTRO DE COSTO', 'CARGO', 'DIAS LABORADOS', 'FUENTE', 'CARGAS FAMILIARES', 'DIAS x CARGAS', 'VALOR 10%', 'VALOR 5%', 'TOTAL UTILIDADES'], ...R.rows.map(r => [r.ced, r.nom, r.genero, r.empresa, r.cc, r.cargo, r.dias, r.fuente, r.cargas, r.dc, r2(r.u10), r2(r.u5), r2(r.total)]), [], ['', 'Valor 15%', '', '', '', '', R.sd, '', '', R.sdc, r2(R.p10), r2(R.p5), r2(R.T)]], widths: [12, 36, 7, 11, 16, 22, 9, 10, 9, 10, 11, 11, 12] },
+    { name: 'CARGAS', rows: [['CEDULA TRABAJADOR', 'TRABAJADOR', 'TIPO', 'NOMBRE CARGA', 'FECHA NACIMIENTO', `EDAD AL 31/12/${CU.anio}`, 'DISCAPACIDAD', 'CUENTA'], ...DB.cargas.filter(c => R.rows.some(r => r.ced === c.ced)).map(c => [c.ced, IX.pByCed.get(c.ced)?.nombre || c.trabajador, c.tipo, c.nombre, fmtDate(c.fNac), edadA(c.fNac, `${CU.anio}-12-31`), c.discapacidad, esCargaUtil(c, `${CU.anio}-12-31`) ? 'SI' : 'NO'])], widths: [14, 36, 12, 36, 12, 8] }]);
+}
+/* Registra en el maestro a los colaboradores de contratistas que aparecen en las labores recientes (código único CT-xxxxxx si no tienen cédula) */
+function sincronizarContratistas(semanas = 4) {
+  const desde = addDays(IX.maxFecha || todayIso(), -7 * semanas), key = (e, n) => e + '|' + norm(n), idx = new Map();
+  DB.personal.filter(esContrP).forEach(p => idx.set(key(p.empresa, p.nombre), p));
+  let n = 0;
+  for (const l of DB.labores) {
+    if (l.f < desde || !esContratista(l.col) || norm(l.nom).split(' ').length < 2 || idx.has(key(l.col, l.nom))) continue;
+    const okCed = /^\d{10}$/.test(l.ced || '') && !IX.pByCed.has(l.ced), ced = okCed ? l.ced : codigoContr(), cos = l._a === 'COSECHA';
+    const p = { empresa: l.col, nomina: 'CONTRATISTA', cc: cos ? 'COSECHA' : hacBase(l.hac), cargo: cos ? 'COSECHADOR' : 'TRABAJADOR DE CAMPO', subcargo: '', cargoFinca: '', depto: l._a, contrato: 'CONTRATISTA', horas: 1, cedula: ced, nombre: norm(l.nom), sueldo: 0, genero: '', fIngresoReal: l.f, fIngreso: l.f, fSalida: '', d13: 'NO', d14: 'NO', fr: 'NO', tipoPago: '', cuenta: '', estado: 'A', origen: 'LABORES CONTRATISTA', docTipo: okCed ? 'CEDULA' : 'CODIGO', regPor: USR?.usuario || '', regTs: new Date().toISOString() };
+    DB.personal.push(p); IX.pByCed.set(ced, p); idx.set(key(l.col, l.nom), p); n++;
+  }
+  if (n) { reindex(); audit('Colaboradores de contratistas registrados desde labores', n + ' personas'); }
+  return n;
+}
