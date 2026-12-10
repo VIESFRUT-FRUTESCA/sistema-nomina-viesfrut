@@ -5,17 +5,14 @@ Sistema de labores, cumplimiento y nómina del grupo VIESHOLD (VIESFRUT, FRUTESC
 Este repositorio contiene **solo el programa**. No incluye datos del personal.
 
 ## Dónde se guardan los datos
-La base de datos es un archivo (`NOMINA_VIESFRUT_BASE.json.gz`) que vive en una carpeta de **Dropbox** de la empresa
-(por ejemplo `VIESFRUT SA Dropbox/RECURSOS HUMANO`). Dropbox lo sincroniza entre las computadoras.
-Cada día, antes del primer cambio, el sistema guarda una copia en la subcarpeta `RESPALDOS BASE` (se conservan los últimos 30 días).
 
-## Cómo usarlo
-1. Abra la página publicada en **Google Chrome** o **Microsoft Edge** en una computadora con Dropbox instalado.
-2. La primera vez pulse **Elegir la carpeta de Dropbox** y seleccione la carpeta de la base. El navegador pedirá permiso para ver y guardar archivos.
-3. Si la carpeta aún no tiene la base, cargue el respaldo (`.zip`) descargado del sistema anterior (Datos → Descargar respaldo de la base).
-4. Las siguientes veces solo pulse **Abrir la carpeta** e inicie sesión.
+La base de datos vive en la **nube de Dropbox** de la empresa, en la carpeta de la aplicación `Aplicaciones/Nomina VIESFRUT` (archivo `NOMINA_VIESFRUT_BASE.json.gz`). Cada día, antes del primer cambio, se guarda una copia en `RESPALDOS BASE` (últimos 30 días).
 
-Si dos personas guardan a la vez desde equipos distintos, el sistema avisa y permite recargar la versión de la carpeta o sobrescribirla.
+## Cómo entrar
+
+- **Equipo ya conectado:** abre directo en la pantalla de usuario y clave.
+- **Equipo nuevo:** escriba una sola vez la **clave de empresa** (la define el superusuario en *Accesos y seguridad → 🔑 Llave de empresa*). El archivo `llave.json` de este sitio contiene el acceso a Dropbox **cifrado** con esa clave.
+- **Propietario de la cuenta de Dropbox:** puede usar «Conectar con la cuenta de Dropbox».
 
 ## Usuarios
 
