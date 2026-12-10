@@ -1517,13 +1517,20 @@ async function dbfCargarInicial() {
     if (lsGet(DBX_LS)) { try { await dbxAT(); DBF.dir = true; break; } catch (e) { if (!e.sinToken && !/invalid_grant/.test(e.message)) { dbfPantalla(`<div class="errbox">No hay conexión con Dropbox: ${esc(e.message || e)}</div><button class="btn pri" style="width:100%;margin-top:10px" onclick="location.reload()">Reintentar</button>`); return new Promise(() => { }); } lsSet(DBX_LS, ''); } }
     const L = await llaveSitio();
     await new Promise(res => {
-      dbfPantalla(`<p class="small">Este equipo todavía no está conectado a la base de la empresa. Se hace <b>una sola vez</b> por equipo.</p>
-        ${L ? `<label class="f">Clave de empresa<input type="password" id="dbxClave" autocomplete="off"></label><button class="btn pri" id="dbxEntrar" style="width:100%;margin:8px 0">🔓 Conectar este equipo</button><div id="dbxMsg"></div><p class="small muted" style="margin:10px 0 4px">¿Es el propietario de la cuenta de Dropbox?</p>` : ''}
-        <button class="btn ${L ? '' : 'pri'}" id="dbxOauth" style="width:100%;margin:4px 0">☁️ Conectar con la cuenta de Dropbox</button>`);
       if (L) {
-        const go = async () => { const b = $('#dbxEntrar'); b.disabled = true; b.textContent = 'Verificando…'; try { const rt = await llaveAbrir(L, $('#dbxClave').value); lsSet(DBX_LS, rt); res(); } catch (e) { $('#dbxMsg').innerHTML = '<div class="errbox">Clave de empresa incorrecta.</div>'; b.disabled = false; b.textContent = '🔓 Conectar este equipo'; } };
-        $('#dbxEntrar').onclick = go; $('#dbxClave').onkeydown = e => { if (e.key === 'Enter') go(); }; setTimeout(() => $('#dbxClave')?.focus(), 50);
+        dbfPantalla(`<h3>Iniciar sesión</h3>
+          <label class="f">Usuario<input type="text" id="dbxU" autocomplete="username"></label>
+          <label class="f">Contraseña<input type="password" id="dbxW" autocomplete="current-password"></label>
+          <label class="f">Clave de empresa <span class="small muted">(solo la primera vez en este equipo)</span><input type="password" id="dbxClave" autocomplete="off"></label>
+          <button class="btn pri" id="dbxEntrar" style="width:100%;margin:8px 0">Ingresar</button><div id="dbxMsg"></div>
+          <p class="small muted" style="margin-top:14px">¿Propietario de la cuenta de Dropbox? <a href="#" id="dbxOauth">Conectar con Dropbox</a></p>`);
+        const go = async () => { const b = $('#dbxEntrar'); b.disabled = true; b.textContent = 'Verificando…'; try { const rt = await llaveAbrir(L, $('#dbxClave').value); lsSet(DBX_LS, rt); window.__preLogin = { u: $('#dbxU').value.trim().toLowerCase(), w: $('#dbxW').value }; res(); } catch (e) { $('#dbxMsg').innerHTML = '<div class="errbox">Clave de empresa incorrecta.</div>'; b.disabled = false; b.textContent = 'Ingresar'; } };
+        $('#dbxEntrar').onclick = go; ['#dbxU', '#dbxW', '#dbxClave'].forEach(k => $(k).onkeydown = e => { if (e.key === 'Enter') go(); }); setTimeout(() => $('#dbxU')?.focus(), 50);
+        $('#dbxOauth').onclick = e => { e.preventDefault(); dbxConectar(); };
+        return;
       }
+      dbfPantalla(`<p class="small">Para activar el sistema, el propietario de la cuenta de Dropbox de la empresa debe conectarlo <b>una sola vez</b>.</p>
+        <button class="btn pri" id="dbxOauth" style="width:100%;margin:4px 0">☁️ Conectar con la cuenta de Dropbox</button>`);
       $('#dbxOauth').onclick = () => dbxConectar();
     });
   }
@@ -6478,6 +6485,7 @@ function loginScreen(msg) {
   const err = m => $('#lgMsg').innerHTML = `<div class="errbox">${esc(m)}</div>`;
   if (CLOUD.on && CLOUD.owner) { const b = document.createElement('button'); b.className = 'btn'; b.style.cssText = 'width:100%;margin-top:8px'; b.textContent = '🔑 Entrar como propietario (sin clave)'; b.onclick = () => { try { sessionStorage.removeItem('vf_noauto'); } catch (e) { } const ad = adminPropietario(); if (ad) { iniciarSesion(ad); audit('Ingreso directo del propietario', 'sin contraseña'); } }; $('#lgGo').after(b); }
   $('#lgW').onkeydown = e => { if (e.key === 'Enter') $('#lgGo').click(); }; if ($('#lgW2')) $('#lgW2').onkeydown = $('#lgW').onkeydown;
+  if (window.__preLogin && !first) { const P = window.__preLogin; window.__preLogin = null; setTimeout(() => { if (!$('#lgU')) return; $('#lgU').value = P.u; $('#lgW').value = P.w; if (P.u && P.w) $('#lgGo').click(); }, 30); }
   $('#lgGo').onclick = () => {
     if (first) {
       const w = pickPersona($('#lgP').value), usr = $('#lgU').value.trim().toLowerCase(), pw = $('#lgW').value;
