@@ -249,9 +249,10 @@ function renderAccesos() {
     B.innerHTML = `<div class="note small">💾 Los usuarios y datos de este sistema están guardados en <b>${esc(navegador())}</b> de esta computadora (${DB.usuarios.length} usuario(s) registrados). Otra computadora, otro navegador o una ventana privada/incógnito tienen su propia información: para llevarla use Datos y reportes → Descargar respaldo y, en el otro equipo, Restaurar respaldo.</div>
     <div class="kpis"><div class="kpi ok"><div class="l">Usuarios activos</div><div class="v">${DB.usuarios.filter(u => estadoUsuario(u).ok).length}</div></div><div class="kpi ${DB.usuarios.filter(u => estadoUsuario(u).txt.startsWith('BLOQUEADO POR SALIDA')).length ? 'cr' : ''}"><div class="l">Bloqueados por salida</div><div class="v">${DB.usuarios.filter(u => estadoUsuario(u).txt.startsWith('BLOQUEADO POR SALIDA')).length}</div></div><div class="kpi"><div class="l">Perfiles</div><div class="v">${DB.perfiles.length}</div></div></div>
     <div class="card"><div class="row" style="margin-bottom:10px">${ed ? `<label class="f w2">Link de ingreso al sistema (carpeta compartida o dirección web)<input type="text" id="uUrl" value="${esc(DB.config.urlSistema || '')}" placeholder="${esc(location.href.split('#')[0])}"></label>` : ''}</div><div class="row" style="margin-bottom:10px">${ed ? '<button class="btn pri" id="uNew">+ Nuevo usuario</button>' : ''}<label class="f w2">Buscar<input type="search" id="uQ" value="${esc(AC.q)}"></label></div>
-    ${tableHTML([{h: 'Usuario', k: 'usuario'}, {h: 'Colaborador', k: 'nombre'}, {h: 'Cédula', k: 'cedula'}, {h: 'Cargo en nómina', f: u => { const p = personaUsuario(u); return p ? (p.cargo || '') + ' · ' + (p.cc || '') : '—'; }}, {h: 'Perfil', f: u => perfilDe(u)?.nombre || u.perfil}, {h: 'Alcance', f: alc, wrap: 1}, {h: 'Estado', html: u => { const s = estadoUsuario(u); return `<span class="pill ${s.cls}">${s.txt}</span>`; }}, {h: 'Último acceso', f: u => u.ultimo ? new Date(u.ultimo).toLocaleString('es-EC') : 'nunca'}, {h: '', html: u => ed ? `<button class="btn sm" data-uc="${u.id}" title="Copiar accesos y link de ingreso">📋 Accesos</button> <button class="btn sm" data-ue="${u.id}">Editar</button> <button class="btn sm" data-ur="${u.id}">Restablecer clave</button>` : ''}], L)}</div>`;
+    ${tableHTML([{h: 'Usuario', k: 'usuario'}, {h: 'Colaborador', k: 'nombre'}, {h: 'Cédula', k: 'cedula'}, {h: 'Cargo en nómina', f: u => { const p = personaUsuario(u); return p ? (p.cargo || '') + ' · ' + (p.cc || '') : '—'; }}, {h: 'Perfil', f: u => (u.superusuario ? '★ SUPERUSUARIO · ' : '') + (perfilDe(u)?.nombre || u.perfil)}, {h: 'Alcance', f: alc, wrap: 1}, {h: 'Estado', html: u => { const s = estadoUsuario(u); return `<span class="pill ${s.cls}">${s.txt}</span>`; }}, {h: 'Último acceso', f: u => u.ultimo ? new Date(u.ultimo).toLocaleString('es-EC') : 'nunca'}, {h: '', html: u => ed ? `<button class="btn sm" data-uc="${u.id}" title="Copiar accesos y link de ingreso">📋 Accesos</button> <button class="btn sm" data-ue="${u.id}">Editar</button> <button class="btn sm" data-ur="${u.id}">Restablecer clave</button>${u.id !== USR.id ? ` <button class="btn sm dan" data-ux="${u.id}" title="Eliminar usuario">🗑 Eliminar</button>` : ''}` : ''}], L)}</div>`;
     $('#uQ').onchange = e => { AC.q = e.target.value; renderAccesos(); };
     if ($('#uNew')) $('#uNew').onclick = () => editUsuario(null);
+    $$('[data-ux]').forEach(b => b.onclick = () => eliminarUsuario(DB.usuarios.find(u => u.id === b.dataset.ux)));
     $$('[data-ue]').forEach(b => b.onclick = () => editUsuario(DB.usuarios.find(u => u.id === b.dataset.ue)));
     $$('[data-uc]').forEach(b => b.onclick = () => mostrarCredenciales(DB.usuarios.find(u => u.id === b.dataset.uc), null));
     if ($('#uUrl')) $('#uUrl').onchange = e => { DB.config.urlSistema = e.target.value.trim(); audit('Link de ingreso modificado', DB.config.urlSistema); save(); toast('Link de ingreso guardado'); };
@@ -316,6 +317,13 @@ function mostrarCredenciales(u, temp) {
     $('#crPrint').onclick = () => imprimirRoles([`<div class="rol"><div class="rh"><b>${esc(DB.config.empresa)}</b> · Credenciales de acceso al Sistema de Nómina</div><pre style="font:13px system-ui;white-space:pre-wrap">${esc($('#crTxt').value)}</pre><div class="firma">______________________<br>Recibí conforme · ${esc(u.nombre)}</div></div>`], 'Accesos ' + u.usuario);
   });
 }
+async function eliminarUsuario(u) {
+  if (!u) return false;
+  if (u.id === USR.id) { avisar('No puede eliminar el usuario con el que está conectado.'); return false; }
+  if (u.superusuario && !DB.usuarios.some(x => x.id !== u.id && x.superusuario && x.activo !== false)) { avisar('Debe quedar al menos un SUPERUSUARIO activo.'); return false; }
+  if (!await confirmar(`¿Eliminar el usuario «${u.usuario}» (${u.nombre || ''})${u.superusuario ? ' — SUPERUSUARIO' : ''}? Ya no podrá ingresar. Su historial se conserva en la auditoría.`)) return false;
+  DB.usuarios = DB.usuarios.filter(x => x.id !== u.id); audit('Usuario eliminado', u.usuario + (u.superusuario ? ' (superusuario)' : '')); save(); renderAccesos(); toast('Usuario eliminado: ' + u.usuario); return true;
+}
 function editUsuario(u) {
   const nuevo = !u; u = u || { id: 'U' + Date.now(), usuario: '', cedula: '', nombre: '', perfil: '', sectores: [], haciendas: [], ccEmp: [], activo: true };
   const activos = DB.personal.filter(p => !esPasivo(p));
@@ -369,7 +377,7 @@ function editUsuario(u) {
       audit(nuevo ? 'Usuario creado' : 'Usuario modificado', `${u.usuario} · ${pf.nombre}`); saveNow(); closeModal(); renderAccesos();
       if (temp) mostrarCredenciales(u, temp);
     };
-    if ($('#uDel')) $('#uDel').onclick = async () => { if (!await confirmar('¿Eliminar el usuario? Se conserva su historial en la auditoría.')) return; DB.usuarios = DB.usuarios.filter(x => x.id !== u.id); audit('Usuario eliminado', u.usuario); save(); closeModal(); renderAccesos(); };
+    if ($('#uDel')) $('#uDel').onclick = async () => { if (await eliminarUsuario(u)) closeModal(); };
   });
 }
 function editPerfil(p) {
