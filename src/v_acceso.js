@@ -428,7 +428,7 @@ function loginScreen(msg) {
 }
 function iniciarSesion(u) {
   USR = u; u.ultimo = new Date().toISOString(); try { sessionStorage.setItem('vf_sess', u.id + '|' + Date.now()); } catch (e) { }
-  audit('Inicio de sesión'); save(); $('#login').classList.remove('on'); $('#login').innerHTML = '';
+  audit('Inicio de sesión'); save(); if (GH_MODE) llaveUsuario(); $('#login').classList.remove('on'); $('#login').innerHTML = '';
   applyNav(); const h = (location.hash || '').slice(1); go(VIEWS[h] && can(h) ? h : primeraVista());
   if (u.debeCambiar) cambiarClave(true);
 }
