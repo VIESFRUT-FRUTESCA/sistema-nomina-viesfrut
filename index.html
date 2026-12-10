@@ -1448,7 +1448,7 @@ async function dbfCargarInicial() {
   return await new Promise(res => {
     dbfPantalla(`<p>La carpeta <b>${esc(DBF.dir.name)}</b> todavía no tiene la base del sistema.</p>
       <p class="small">Para pasar la información del sistema actual: en el sistema de Claude vaya a <b>Datos → Descargar respaldo de la base</b> y luego cárguelo aquí.</p>
-      <label class="btn pri" style="width:100%;margin:8px 0;text-align:center">⬆ Cargar respaldo (.json.gz)<input type="file" id="dbfImp" accept=".json,.gz" hidden></label>
+      <label class="btn pri" style="width:100%;margin:8px 0;text-align:center">⬆ Cargar respaldo (.zip)<input type="file" id="dbfImp" accept=".zip,.json,.gz" hidden></label>
       <button class="btn" id="dbfNew" style="width:100%">Empezar con una base vacía</button><div id="dbfMsg"></div>`);
     $('#dbfImp').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const o = JSON.parse(await leerArchivoTexto(f)); if (!o.labores || !o.personal) throw new Error('El archivo no es un respaldo del sistema'); DB = o; await dbfEscribir(true); $('#login').classList.remove('on'); res(o); } catch (x) { $('#dbfMsg').innerHTML = `<div class="errbox">${esc(x.message || x)}</div>`; } };
     $('#dbfNew').onclick = async () => { if (!await confirmar('¿Crear una base nueva vacía en esta carpeta?')) return; $('#login').classList.remove('on'); res(null); };
@@ -6595,9 +6595,9 @@ function renderDatos() {
    <p class="sub"><b>Importar labores</b>: archivo Excel con el formato de los ingresos por sector (Fecha, Columna, Cédula, Nombre Trabajador, Código, … Hacienda, Estatus, Lote). Se omiten filas idénticas ya existentes.</p>
    <label class="btn">Seleccionar archivo de labores (.xlsx)<input type="file" id="dtImp" accept=".xlsx" hidden multiple></label>
    <p class="sub" style="margin-top:14px"><b>Base 2026 desde Dropbox</b>: carga las labores de campo, empaque y contratistas de las carpetas semanales 2026 (RECURSOS HUMANO › ANALISTA DE NOMINA › 2026). Reemplaza las semanas que vienen en el paquete y agrega al personal nuevo. Antes de cargar se descarga un respaldo.</p>
-   <div class="row"><button class="btn pri" id="dtDbx">Cargar base 2026 (Dropbox)</button><label class="btn">Cargar paquete de datos (.json / .gz)<input type="file" id="dtPk" accept=".json,.gz" hidden></label></div>
-   <p class="sub" style="margin-top:14px"><b>Respaldo completo</b>: descarga toda la base (personal, labores, parámetros, descuentos, cierres, usuarios) en un archivo comprimido .json.gz. Descárguelo cuando quiera; para recuperar use «Restaurar respaldo».</p>
-   <div class="row"><button class="btn pri" id="dtBk">⬇ Descargar respaldo de la base</button><label class="btn">Restaurar respaldo<input type="file" id="dtRs" accept=".json,.gz" hidden></label><button class="btn dan" id="dtReset">Restablecer datos originales</button></div>
+   <div class="row"><button class="btn pri" id="dtDbx">Cargar base 2026 (Dropbox)</button><label class="btn">Cargar paquete de datos (.json / .gz)<input type="file" id="dtPk" accept=".zip,.json,.gz" hidden></label></div>
+   <p class="sub" style="margin-top:14px"><b>Respaldo completo</b>: descarga toda la base (personal, labores, parámetros, descuentos, cierres, usuarios) en un archivo comprimido .zip. Descárguelo cuando quiera; para recuperar use «Restaurar respaldo».</p>
+   <div class="row"><button class="btn pri" id="dtBk">⬇ Descargar respaldo de la base</button><label class="btn">Restaurar respaldo<input type="file" id="dtRs" accept=".zip,.json,.gz" hidden></label><button class="btn dan" id="dtReset">Restablecer datos originales</button></div>
    ${(DB.config.importaciones || []).length ? `<p class="small muted" style="margin-top:8px">Últimas cargas: ${DB.config.importaciones.slice(-3).reverse().map(x => esc(fmtDate(x.fecha.slice(0, 10)) + ' · ' + x.nombre + ' · ' + fmt0(x.n) + ' reg.')).join(' — ')}</p>` : ''}
    ${DB.config.ultRespaldo ? `<p class="small muted">Último respaldo descargado: ${esc(fmtDate(DB.config.ultRespaldo.slice(0, 10)))} ${esc(DB.config.ultRespaldo.slice(11, 16))}</p>` : ''}
    <h3 style="margin-top:14px">Origen de los datos</h3>${tableHTML([{h: 'Archivo / origen', k: 's'}, {h: 'Registros', k: 'n', n: 1, d: 0}, {h: 'Desde', f: x => fmtDate(x.ini)}, {h: 'Hasta', f: x => fmtDate(x.fin)}], srcs, {h: 260})}</div></div>
@@ -6637,17 +6637,19 @@ function renderDatos() {
 
 /* ---------------- RESPALDOS Y PAQUETES DE DATOS ---------------- */
 async function bytesATexto(u) {
+  if (u[0] === 0x50 && u[1] === 0x4b && typeof JSZip !== 'undefined') { const z = await JSZip.loadAsync(u); const f = Object.values(z.files).find(x => !x.dir && /\.json$/i.test(x.name)) || Object.values(z.files).find(x => !x.dir); if (!f) throw new Error('El .zip no contiene el respaldo'); return f.async('string'); }
   if (u[0] === 0x1f && u[1] === 0x8b) { const ds = new DecompressionStream('gzip'), w = ds.writable.getWriter(); w.write(u); w.close(); return new TextDecoder().decode(await new Response(ds.readable).arrayBuffer()); }
   return new TextDecoder().decode(u);
 }
 async function leerArchivoTexto(f) { return bytesATexto(new Uint8Array(await f.arrayBuffer())); }
 async function descargarRespaldo(motivo) {
   const o = { ...DB, labores: DB.labores.map(({ _a, ...l }) => l) };
-  const cs = new CompressionStream('gzip'), w = cs.writable.getWriter(); w.write(new TextEncoder().encode(JSON.stringify(o))); w.close();
-  const blob = new Blob([await new Response(cs.readable).arrayBuffer()], { type: 'application/gzip' });
+  const t0 = new Date(), nb = `RESPALDO NOMINA VIESFRUT ${todayIso()} ${String(t0.getHours()).padStart(2, '0') + String(t0.getMinutes()).padStart(2, '0')}`;
+  const z = new JSZip(); z.file(nb + '.json', JSON.stringify(o));
+  const blob = await z.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
   const t = new Date(), hh = String(t.getHours()).padStart(2, '0') + String(t.getMinutes()).padStart(2, '0');
   DB.config.ultRespaldo = t.toISOString(); audit('Respaldo descargado' + (motivo ? ' (' + motivo + ')' : '')); save();
-  return download(blob, `RESPALDO NOMINA VIESFRUT ${todayIso()} ${hh}.json.gz`);
+  return download(blob, nb + '.zip');
 }
 const tipoCarga = l => esContratista(l.col) ? 'CON' : (areaDe(l.cod) === 'EMPAQUE' ? 'EMP' : 'CAM');
 async function cargarBaseDropbox() { try { toast('Descargando base Dropbox 2026…', 3000); const r = await fetch('dropbox2026.txt', { cache: 'no-store' }); if (!r.ok) throw new Error('paquete no disponible (' + r.status + ')'); const b = (await r.text()).trim(), bin = atob(b), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); await cargarPaquete(await bytesATexto(u)); } catch (err) { avisar('No se pudo cargar: ' + err.message); } }
