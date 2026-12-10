@@ -1,65 +1,149 @@
 /* =====================================================================
-   BASE EN CARPETA (versión GitHub): la base de datos se guarda como archivo
-   en una carpeta del computador (Dropbox) usando el acceso a archivos del
-   navegador (Chrome / Edge). Dropbox sincroniza el archivo entre equipos.
+   BASE EN DROPBOX (NUBE) — versión GitHub
+   La base se guarda en la nube de Dropbox (carpeta de la aplicación
+   "Aplicaciones/Nomina VIESFRUT") usando la API de Dropbox. No usa carpetas
+   locales: abre en cualquier equipo con internet.
+   Acceso al Dropbox:
+     · Equipo ya conectado  → token guardado en este navegador (abre directo).
+     · "Clave de empresa"   → descifra la llave de la empresa (llave.json del
+                              sitio) y conecta el equipo una sola vez.
+     · "Conectar Dropbox"   → inicio con la cuenta de Dropbox (propietario).
    ===================================================================== */
 const GH_MODE = true;
-const DBF = { dir: null, name: 'NOMINA_VIESFRUT_BASE.json.gz', lastMod: 0, timer: null, busy: false, bkDia: '' };
-const dbfSoportado = () => 'showDirectoryPicker' in window;
-async function dbfPermiso(h, pedir) { const o = { mode: 'readwrite' }; if (await h.queryPermission(o) === 'granted') return true; return pedir ? (await h.requestPermission(o)) === 'granted' : false; }
+const DBX_KEY = '4nt3uedmnifoixc';
+const DBX_LS = 'vf_dbx_rt';
+const DBF = { dir: null, name: '/NOMINA_VIESFRUT_BASE.json.gz', rev: '', timer: null, busy: false, bkDia: '', at: '', atExp: 0 };
+const dbxRedirect = () => location.origin + location.pathname;
+const b64u = u8 => btoa(String.fromCharCode(...u8)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64e = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
+const b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 async function gzBytes(str) { const cs = new CompressionStream('gzip'), w = cs.writable.getWriter(); w.write(new TextEncoder().encode(str)); w.close(); return new Uint8Array(await new Response(cs.readable).arrayBuffer()); }
-async function dbfLeer() {
-  try { const fh = await DBF.dir.getFileHandle(DBF.name); const f = await fh.getFile(); DBF.lastMod = f.lastModified; const o = JSON.parse(await leerArchivoTexto(f)); return o; }
-  catch (e) { if (e.name === 'NotFoundError') return null; throw e; }
+function lsGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+function lsSet(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) { } }
+
+/* ---------- OAuth (PKCE) ---------- */
+async function dbxConectar() {
+  const ver = b64u(crypto.getRandomValues(new Uint8Array(48)));
+  const ch = b64u(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ver))));
+  try { sessionStorage.setItem('vf_pkce', ver); } catch (e) { }
+  location.href = 'https://www.dropbox.com/oauth2/authorize?' + new URLSearchParams({ client_id: DBX_KEY, response_type: 'code', code_challenge: ch, code_challenge_method: 'S256', token_access_type: 'offline', redirect_uri: dbxRedirect() });
 }
+async function dbxTokenPost(params) {
+  const r = await fetch('https://api.dropboxapi.com/oauth2/token', { method: 'POST', body: new URLSearchParams({ client_id: DBX_KEY, ...params }) });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error_description || j.error || ('Dropbox ' + r.status)); return j;
+}
+async function dbxVolverDeOAuth() {
+  const q = new URLSearchParams(location.search), code = q.get('code'); if (!code && !q.get('error')) return false;
+  history.replaceState(null, '', dbxRedirect() + location.hash);
+  if (!code) return false;
+  let ver = ''; try { ver = sessionStorage.getItem('vf_pkce') || ''; sessionStorage.removeItem('vf_pkce'); } catch (e) { }
+  const j = await dbxTokenPost({ grant_type: 'authorization_code', code, code_verifier: ver, redirect_uri: dbxRedirect() });
+  if (j.refresh_token) lsSet(DBX_LS, j.refresh_token); DBF.at = j.access_token; DBF.atExp = Date.now() + (j.expires_in || 3600) * 1000 - 60000;
+  return true;
+}
+async function dbxAT() {
+  if (DBF.at && Date.now() < DBF.atExp) return DBF.at;
+  const rt = lsGet(DBX_LS); if (!rt) throw Object.assign(new Error('Equipo no conectado a Dropbox'), { sinToken: true });
+  const j = await dbxTokenPost({ grant_type: 'refresh_token', refresh_token: rt });
+  DBF.at = j.access_token; DBF.atExp = Date.now() + (j.expires_in || 3600) * 1000 - 60000; return DBF.at;
+}
+async function dbxApi(url, args, body, json = true) {
+  const at = await dbxAT();
+  const h = { Authorization: 'Bearer ' + at };
+  if (json) { h['Content-Type'] = 'application/json'; } else { h['Dropbox-API-Arg'] = JSON.stringify(args).replace(/[\u007f-￿]/g, c => '\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4)); if (body) h['Content-Type'] = 'application/octet-stream'; }
+  const r = await fetch(url, { method: 'POST', headers: h, body: json ? JSON.stringify(args) : body });
+  if (r.status === 401) { DBF.at = ''; const j = await r.json().catch(() => ({})); if (/invalid_access_token|expired/.test(JSON.stringify(j))) { lsSet(DBX_LS, ''); } throw Object.assign(new Error('Sesión de Dropbox vencida'), { sinToken: true }); }
+  return r;
+}
+
+/* ---------- llave de empresa (token cifrado con la clave de empresa) ---------- */
+async function llaveDerivar(clave, salt) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(clave), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' }, k, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function llaveCrear(clave) {
+  const rt = lsGet(DBX_LS); if (!rt) throw new Error('Este equipo no está conectado a Dropbox');
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await llaveDerivar(clave, salt), new TextEncoder().encode(rt)));
+  return { v: 1, app: DBX_KEY, s: b64e(salt), iv: b64e(iv), c: b64e(c), creada: new Date().toISOString() };
+}
+async function llaveAbrir(L, clave) {
+  const p = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(L.iv) }, await llaveDerivar(clave, b64d(L.s)), b64d(L.c));
+  return new TextDecoder().decode(p);
+}
+async function llaveSitio() { try { const r = await fetch('llave.json?' + Date.now(), { cache: 'no-store' }); if (r.ok) { const j = await r.json(); if (j && j.c) return j; } } catch (e) { } return null; }
+async function generarLlaveEmpresa() {
+  const c1 = await pedir('Clave de empresa nueva (mínimo 12 caracteres). Se escribe una sola vez en cada equipo nuevo:', ''); if (c1 == null) return;
+  if (c1.length < 12) return avisar('La clave de empresa debe tener al menos 12 caracteres.');
+  const c2 = await pedir('Repita la clave de empresa:', ''); if (c2 !== c1) return avisar('Las claves no coinciden.');
+  const L = await llaveCrear(c1);
+  download(new Blob([JSON.stringify(L)], { type: 'application/json' }), 'llave.json');
+  try { await dbxApi('https://content.dropboxapi.com/2/files/upload', { path: '/llave.json', mode: 'overwrite', mute: true }, new Blob([JSON.stringify(L)]), false); } catch (e) { }
+  audit('Llave de empresa generada'); avisar('Se descargó «llave.json» (va cifrada con la clave de empresa). Publíquela en el sitio (GitHub) junto a index.html para que los demás equipos entren solo con la clave de empresa.');
+}
+
+/* ---------- lectura / escritura de la base ---------- */
+async function dbfLeer() {
+  const r = await dbxApi('https://content.dropboxapi.com/2/files/download', { path: DBF.name }, null, false);
+  if (r.status === 409) { const j = await r.json().catch(() => ({})); if (/not_found/.test(JSON.stringify(j))) return null; throw new Error('Dropbox: ' + JSON.stringify(j.error_summary || j)); }
+  if (!r.ok) throw new Error('Dropbox ' + r.status);
+  try { DBF.rev = JSON.parse(r.headers.get('Dropbox-API-Result') || '{}').rev || ''; } catch (e) { }
+  return JSON.parse(await bytesATexto(new Uint8Array(await r.arrayBuffer())));
+}
+async function dbfRevActual() { const r = await dbxApi('https://api.dropboxapi.com/2/files/get_metadata', { path: DBF.name }); if (!r.ok) return ''; return (await r.json()).rev || ''; }
 async function dbfEscribir(forzar) {
   if (!DBF.dir || DBF.busy) { if (DBF.busy) dbfProgramar(800); return; } DBF.busy = true;
   try {
-    let fh = null; try { fh = await DBF.dir.getFileHandle(DBF.name); } catch (e) { }
-    if (fh && !forzar) { const f = await fh.getFile(); if (DBF.lastMod && f.lastModified > DBF.lastMod + 1500) { DBF.busy = false; return dbfConflicto(f); } }
     const hoy = todayIso();
-    if (fh && DBF.bkDia !== hoy) { try { const bd = await DBF.dir.getDirectoryHandle('RESPALDOS BASE', { create: true }), src = await (await fh.getFile()).arrayBuffer(), bf = await bd.getFileHandle(`BASE ${hoy}.json.gz`, { create: true }), w0 = await bf.createWritable(); await w0.write(src); await w0.close(); DBF.bkDia = hoy;
-      const L = []; for await (const [n] of bd.entries()) if (/^BASE \d{4}-\d{2}-\d{2}\.json\.gz$/.test(n)) L.push(n); L.sort(); for (const n of L.slice(0, Math.max(0, L.length - 30))) await bd.removeEntry(n); } catch (e) { console.warn('respaldo diario', e); } }
+    if (DBF.rev && DBF.bkDia !== hoy) { try { await dbxApi('https://api.dropboxapi.com/2/files/copy_v2', { from_path: DBF.name, to_path: `/RESPALDOS BASE/BASE ${hoy}.json.gz`, autorename: false }); } catch (e) { } DBF.bkDia = hoy;
+      try { const r = await dbxApi('https://api.dropboxapi.com/2/files/list_folder', { path: '/RESPALDOS BASE' }); if (r.ok) { const L = (await r.json()).entries.map(e => e.name).filter(n => /^BASE \d{4}-\d{2}-\d{2}\.json\.gz$/.test(n)).sort(); for (const n of L.slice(0, Math.max(0, L.length - 30))) await dbxApi('https://api.dropboxapi.com/2/files/delete_v2', { path: '/RESPALDOS BASE/' + n }); } } catch (e) { } }
     const o = { ...DB, labores: DB.labores.map(({ _a, ...l }) => l), _guardadoPor: USR?.usuario || '', _equipo: navegador() };
-    const bytes = await gzBytes(JSON.stringify(o)); if (!fh) fh = await DBF.dir.getFileHandle(DBF.name, { create: true });
-    const w = await fh.createWritable(); await w.write(bytes); await w.close(); DBF.lastMod = (await fh.getFile()).lastModified; _pend = false;
+    const bytes = await gzBytes(JSON.stringify(o));
+    const mode = forzar || !DBF.rev ? 'overwrite' : { '.tag': 'update', update: DBF.rev };
+    const r = await dbxApi('https://content.dropboxapi.com/2/files/upload', { path: DBF.name, mode, mute: true, strict_conflict: true }, new Blob([bytes]), false);
+    if (r.status === 409) { DBF.busy = false; return dbfConflicto(); }
+    if (!r.ok) throw new Error('Dropbox ' + r.status + ' ' + (await r.text()).slice(0, 120));
+    DBF.rev = (await r.json()).rev || ''; _pend = false;
     $('#saveState').textContent = 'Guardado en Dropbox ' + new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' });
-  } catch (e) { console.error(e); $('#saveState').innerHTML = '<b style="color:#ffb4b4">No se pudo guardar en la carpeta.</b> ' + esc(e.message || e); }
+  } catch (e) { console.error(e); $('#saveState').innerHTML = '<b style="color:#ffb4b4">No se pudo guardar en Dropbox.</b> ' + esc(e.message || e); if (navigator.onLine) dbfProgramar(15000); }
   finally { DBF.busy = false; }
 }
 function dbfProgramar(ms = 1500) { clearTimeout(DBF.timer); DBF.timer = setTimeout(() => dbfEscribir(), ms); }
-async function dbfConflicto(f) {
-  const o = await dialogo({ msg: `La base de la carpeta fue modificada desde otro equipo (${new Date(f.lastModified).toLocaleString('es-EC')}).\n\n• Recargar: trae la versión de la carpeta (se pierden sus cambios no guardados).\n• Sobrescribir: guarda su versión encima.`, ok: 'Recargar', cancel: 'Sobrescribir' });
+async function dbfConflicto() {
+  const o = await dialogo({ msg: 'La base en Dropbox fue modificada desde otro equipo.\n\n• Recargar: trae la versión de Dropbox (se pierden sus cambios no guardados).\n• Sobrescribir: guarda su versión encima.', ok: 'Recargar', cancel: 'Sobrescribir' });
   if (o) { location.reload(); } else { await dbfEscribir(true); }
 }
 async function dbfCambiosExternos() { // al volver a la ventana, revisa si otro equipo guardó
-  if (!DBF.dir || _pend) return; try { const f = await (await DBF.dir.getFileHandle(DBF.name)).getFile(); if (DBF.lastMod && f.lastModified > DBF.lastMod + 1500) { if (await confirmar('Hay cambios guardados desde otro equipo en la base de Dropbox. ¿Recargar para verlos?')) location.reload(); else DBF.lastMod = f.lastModified; } } catch (e) { }
+  if (!DBF.dir || _pend || DBF.busy) return; try { const rv = await dbfRevActual(); if (rv && DBF.rev && rv !== DBF.rev) { if (await confirmar('Hay cambios guardados desde otro equipo en Dropbox. ¿Recargar para verlos?')) location.reload(); else DBF.rev = rv; } } catch (e) { }
 }
-function dbfPantalla(html) { const L = $('#login'); L.classList.add('on'); L.innerHTML = `<div class="lbox" style="max-width:520px"><div class="lbrand"><b>VIESFRUT · Nómina</b><span>Base de datos en su carpeta de Dropbox</span></div>${html}</div>`; return L; }
+function dbfPantalla(html) { const L = $('#login'); L.classList.add('on'); L.innerHTML = `<div class="lbox" style="max-width:520px"><div class="lbrand"><b>VIESFRUT · Nómina</b><span>Base de datos en Dropbox (nube)</span></div>${html}</div>`; return L; }
+
+/* ---------- arranque ---------- */
 async function dbfCargarInicial() {
-  if (!dbfSoportado()) { dbfPantalla(`<div class="errbox">Este navegador no permite trabajar con carpetas. Abra el sistema en <b>Google Chrome</b> o <b>Microsoft Edge</b> en una computadora con Dropbox instalado.</div>`); return new Promise(() => { }); }
-  let h = null; try { h = await idbGet('dbDir'); } catch (e) { }
+  try { await dbxVolverDeOAuth(); } catch (e) { toast('No se pudo conectar Dropbox: ' + e.message, 5000); }
   for (;;) {
-    if (h && await dbfPermiso(h, false)) { DBF.dir = h; break; }
+    if (lsGet(DBX_LS)) { try { await dbxAT(); DBF.dir = true; break; } catch (e) { if (!e.sinToken && !/invalid_grant/.test(e.message)) { dbfPantalla(`<div class="errbox">No hay conexión con Dropbox: ${esc(e.message || e)}</div><button class="btn pri" style="width:100%;margin-top:10px" onclick="location.reload()">Reintentar</button>`); return new Promise(() => { }); } lsSet(DBX_LS, ''); } }
+    const L = await llaveSitio();
     await new Promise(res => {
-      const L = dbfPantalla(`<p class="small">La base de datos del sistema se guarda en un archivo dentro de su carpeta de Dropbox (por ejemplo <b>VIESFRUT SA Dropbox › RECURSOS HUMANO</b>) y Dropbox la sincroniza con los demás equipos.</p>
-        ${h ? `<button class="btn pri" id="dbfRe" style="width:100%;margin:8px 0">🔓 Abrir la carpeta «${esc(h.name)}»</button>` : ''}
-        <button class="btn ${h ? '' : 'pri'}" id="dbfSel" style="width:100%;margin:4px 0">📁 ${h ? 'Elegir otra carpeta' : 'Elegir la carpeta de Dropbox'}</button>
-        <p class="small muted" style="margin-top:8px">El navegador pedirá permiso para ver y guardar archivos en esa carpeta. Use Chrome o Edge.</p>`);
-      if ($('#dbfRe')) $('#dbfRe').onclick = async () => { if (await dbfPermiso(h, true)) { DBF.dir = h; res(); } };
-      $('#dbfSel').onclick = async () => { try { const d = await window.showDirectoryPicker({ id: 'vfnomina', mode: 'readwrite' }); h = d; await idbSet('dbDir', d); DBF.dir = d; res(); } catch (e) { if (e.name !== 'AbortError') toast(e.message); } };
+      dbfPantalla(`<p class="small">Este equipo todavía no está conectado a la base de la empresa. Se hace <b>una sola vez</b> por equipo.</p>
+        ${L ? `<label class="f">Clave de empresa<input type="password" id="dbxClave" autocomplete="off"></label><button class="btn pri" id="dbxEntrar" style="width:100%;margin:8px 0">🔓 Conectar este equipo</button><div id="dbxMsg"></div><p class="small muted" style="margin:10px 0 4px">¿Es el propietario de la cuenta de Dropbox?</p>` : ''}
+        <button class="btn ${L ? '' : 'pri'}" id="dbxOauth" style="width:100%;margin:4px 0">☁️ Conectar con la cuenta de Dropbox</button>`);
+      if (L) {
+        const go = async () => { const b = $('#dbxEntrar'); b.disabled = true; b.textContent = 'Verificando…'; try { const rt = await llaveAbrir(L, $('#dbxClave').value); lsSet(DBX_LS, rt); res(); } catch (e) { $('#dbxMsg').innerHTML = '<div class="errbox">Clave de empresa incorrecta.</div>'; b.disabled = false; b.textContent = '🔓 Conectar este equipo'; } };
+        $('#dbxEntrar').onclick = go; $('#dbxClave').onkeydown = e => { if (e.key === 'Enter') go(); }; setTimeout(() => $('#dbxClave')?.focus(), 50);
+      }
+      $('#dbxOauth').onclick = () => dbxConectar();
     });
-    if (DBF.dir) break;
   }
-  let st = null; try { st = await dbfLeer(); } catch (e) { dbfPantalla(`<div class="errbox">No se pudo leer la base: ${esc(e.message || e)}</div>`); return new Promise(() => { }); }
+  dbfPantalla('<p>Abriendo la base desde Dropbox…</p>');
+  let st = null; try { st = await dbfLeer(); } catch (e) { dbfPantalla(`<div class="errbox">No se pudo leer la base: ${esc(e.message || e)}</div><button class="btn pri" style="width:100%;margin-top:10px" onclick="location.reload()">Reintentar</button>`); return new Promise(() => { }); }
   if (st) { $('#login').classList.remove('on'); return st; }
   return await new Promise(res => {
-    dbfPantalla(`<p>La carpeta <b>${esc(DBF.dir.name)}</b> todavía no tiene la base del sistema.</p>
-      <p class="small">Para pasar la información del sistema actual: use un respaldo descargado desde <b>Datos → Descargar respaldo de la base</b> y cárguelo aquí.</p>
+    dbfPantalla(`<p>La base todavía no existe en Dropbox. Cárguela una sola vez desde un respaldo del sistema anterior (<b>Datos → Descargar respaldo de la base</b>).</p>
       <label class="btn pri" style="width:100%;margin:8px 0;text-align:center">⬆ Cargar respaldo (.zip)<input type="file" id="dbfImp" accept=".zip,.json,.gz" hidden></label>
       <button class="btn" id="dbfNew" style="width:100%">Empezar con una base vacía</button><div id="dbfMsg"></div>`);
-    $('#dbfImp').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const o = JSON.parse(await leerArchivoTexto(f)); if (!o.labores || !o.personal) throw new Error('El archivo no es un respaldo del sistema'); DB = o; await dbfEscribir(true); $('#login').classList.remove('on'); res(o); } catch (x) { $('#dbfMsg').innerHTML = `<div class="errbox">${esc(x.message || x)}</div>`; } };
-    $('#dbfNew').onclick = async () => { if (!await confirmar('¿Crear una base nueva vacía en esta carpeta?')) return; $('#login').classList.remove('on'); res(null); };
+    $('#dbfImp').onchange = async e => { const f = e.target.files[0]; if (!f) return; $('#dbfMsg').innerHTML = '<p class="small">Subiendo a Dropbox…</p>'; try { const o = JSON.parse(await leerArchivoTexto(f)); if (!o.labores || !o.personal) throw new Error('El archivo no es un respaldo del sistema'); DB = o; await dbfEscribir(true); if (!DBF.rev) throw new Error('No se pudo guardar en Dropbox'); $('#login').classList.remove('on'); res(o); } catch (x) { $('#dbfMsg').innerHTML = `<div class="errbox">${esc(x.message || x)}</div>`; } };
+    $('#dbfNew').onclick = async () => { if (!await confirmar('¿Crear una base nueva vacía en Dropbox?')) return; $('#login').classList.remove('on'); res(null); };
   });
 }
 if (GH_MODE) { window.addEventListener('focus', () => setTimeout(dbfCambiosExternos, 400)); }
