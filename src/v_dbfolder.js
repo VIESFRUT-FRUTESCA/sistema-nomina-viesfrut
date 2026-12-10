@@ -71,15 +71,46 @@ async function llaveAbrir(L, clave) {
   const p = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(L.iv) }, await llaveDerivar(clave, b64d(L.s)), b64d(L.c));
   return new TextDecoder().decode(p);
 }
-async function llaveSitio() { try { const r = await fetch('llave.json?' + Date.now(), { cache: 'no-store' }); if (r.ok) { const j = await r.json(); if (j && j.c) return j; } } catch (e) { } return null; }
+async function idUsuario(usr) { const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('vf:' + String(usr).trim().toLowerCase()))); return [...h.slice(0, 10)].map(b => b.toString(16).padStart(2, '0')).join(''); }
+async function llaveCifrar(texto, clave) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await llaveDerivar(clave, salt), new TextEncoder().encode(texto)));
+  return { s: b64e(salt), iv: b64e(iv), c: b64e(c) };
+}
+const claveUsuario = (usr, pw) => String(usr).trim().toLowerCase() + '\n' + pw;
+/* Al iniciar sesión o asignar contraseña en un equipo conectado, guarda la llave del usuario (acceso a Dropbox cifrado con SU usuario y contraseña)
+   para que pueda entrar desde cualquier otro equipo solo con usuario y contraseña. */
+async function llaveUsuario(usr, pw) {
+  if (!GH_MODE || !usr || !pw) return; const rt = lsGet(DBX_LS); if (!rt) return;
+  try {
+    DB.llaves = DB.llaves || {}; const id = await idUsuario(usr), ya = DB.llaves[id];
+    if (ya) { try { if (await llaveAbrir(ya, claveUsuario(usr, pw)) === rt) return; } catch (e) { } }
+    DB.llaves[id] = await llaveCifrar(rt, claveUsuario(usr, pw)); save(); await llavesPublicar();
+  } catch (e) { console.warn('llave usuario', e); }
+}
+function llavesQuitar(usr) { if (!GH_MODE || !DB.llaves) return; idUsuario(usr).then(id => { if (DB.llaves[id]) { delete DB.llaves[id]; save(); llavesPublicar(); } }); }
+const GH_REPO = 'VIESFRUT-FRUTESCA/sistema-nomina-viesfrut';
+async function llavesPublicar(forzar) {
+  const doc = JSON.stringify({ v: 2, app: DBX_KEY, u: DB.llaves || {}, ...(DB.llaveEmpresa ? { s: DB.llaveEmpresa.s, iv: DB.llaveEmpresa.iv, c: DB.llaveEmpresa.c } : {}), act: new Date().toISOString() });
+  try { await dbxApi('https://content.dropboxapi.com/2/files/upload', { path: '/llave.json', mode: 'overwrite', mute: true }, new Blob([doc]), false); } catch (e) { }
+  const pat = lsGet('vf_gh_pat'); if (!pat) { if (forzar) download(new Blob([doc], { type: 'application/json' }), 'llave.json'); return false; }
+  const api = `https://api.github.com/repos/${GH_REPO}/contents/llave.json`, H = { Authorization: 'Bearer ' + pat, Accept: 'application/vnd.github+json' };
+  let sha; try { const r = await fetch(api, { headers: H }); if (r.ok) sha = (await r.json()).sha; } catch (e) { }
+  const r = await fetch(api, { method: 'PUT', headers: H, body: JSON.stringify({ message: 'Actualiza llaves de acceso', content: b64e(new TextEncoder().encode(doc)), sha }) });
+  if (!r.ok) { console.warn('GitHub', r.status); if (forzar) avisar('No se pudo publicar en GitHub (' + r.status + '). Revise el token.'); return false; }
+  if (forzar) toast('Llaves publicadas en el sitio'); return true;
+}
+async function configurarPublicacion() {
+  const t = await pedir('Pegue el token de GitHub (permiso Contents: escritura sobre el repositorio del sistema). Se guarda solo en este equipo:', ''); if (t == null) return;
+  lsSet('vf_gh_pat', t.trim()); if (await llavesPublicar(true)) avisar('Listo: las llaves de acceso se publicarán solas cada vez que un usuario entre o cambie su contraseña.');
+}
+async function llaveSitio() { try { const r = await fetch('llave.json?' + Date.now(), { cache: 'no-store' }); if (r.ok) { const j = await r.json(); if (j && (j.c || j.u)) return j; } } catch (e) { } return null; }
 async function generarLlaveEmpresa() {
   const c1 = await pedir('Clave de empresa nueva (mínimo 12 caracteres). Se escribe una sola vez en cada equipo nuevo:', ''); if (c1 == null) return;
   if (c1.length < 12) return avisar('La clave de empresa debe tener al menos 12 caracteres.');
   const c2 = await pedir('Repita la clave de empresa:', ''); if (c2 !== c1) return avisar('Las claves no coinciden.');
-  const L = await llaveCrear(c1);
-  download(new Blob([JSON.stringify(L)], { type: 'application/json' }), 'llave.json');
-  try { await dbxApi('https://content.dropboxapi.com/2/files/upload', { path: '/llave.json', mode: 'overwrite', mute: true }, new Blob([JSON.stringify(L)]), false); } catch (e) { }
-  audit('Llave de empresa generada'); avisar('Se descargó «llave.json» (va cifrada con la clave de empresa). Publíquela en el sitio (GitHub) junto a index.html para que los demás equipos entren solo con la clave de empresa.');
+  const L = await llaveCrear(c1); DB.llaveEmpresa = L; save(); await llavesPublicar(true);
+  audit('Llave de empresa generada');
 }
 
 /* ---------- lectura / escritura de la base ---------- */
@@ -126,14 +157,22 @@ async function dbfCargarInicial() {
     const L = await llaveSitio();
     await new Promise(res => {
       if (L) {
+        const conEmpresa = !!L.c;
         dbfPantalla(`<h3>Iniciar sesión</h3>
           <label class="f">Usuario<input type="text" id="dbxU" autocomplete="username"></label>
           <label class="f">Contraseña<input type="password" id="dbxW" autocomplete="current-password"></label>
-          <label class="f">Clave de empresa <span class="small muted">(solo la primera vez en este equipo)</span><input type="password" id="dbxClave" autocomplete="off"></label>
+          ${conEmpresa ? `<details class="small" style="margin:4px 0"><summary>¿Usuario nuevo en este equipo? Clave de empresa</summary><label class="f">Clave de empresa<input type="password" id="dbxClave" autocomplete="off"></label></details>` : ''}
           <button class="btn pri" id="dbxEntrar" style="width:100%;margin:8px 0">Ingresar</button><div id="dbxMsg"></div>
           <p class="small muted" style="margin-top:14px">¿Propietario de la cuenta de Dropbox? <a href="#" id="dbxOauth">Conectar con Dropbox</a></p>`);
-        const go = async () => { const b = $('#dbxEntrar'); b.disabled = true; b.textContent = 'Verificando…'; try { const rt = await llaveAbrir(L, $('#dbxClave').value); lsSet(DBX_LS, rt); window.__preLogin = { u: $('#dbxU').value.trim().toLowerCase(), w: $('#dbxW').value }; res(); } catch (e) { $('#dbxMsg').innerHTML = '<div class="errbox">Clave de empresa incorrecta.</div>'; b.disabled = false; b.textContent = 'Ingresar'; } };
-        $('#dbxEntrar').onclick = go; ['#dbxU', '#dbxW', '#dbxClave'].forEach(k => $(k).onkeydown = e => { if (e.key === 'Enter') go(); }); setTimeout(() => $('#dbxU')?.focus(), 50);
+        const go = async () => {
+          const b = $('#dbxEntrar'), usr = $('#dbxU').value.trim().toLowerCase(), pw = $('#dbxW').value; b.disabled = true; b.textContent = 'Verificando…';
+          let rt = null;
+          try { const e = (L.u || {})[await idUsuario(usr)]; if (e) rt = await llaveAbrir(e, claveUsuario(usr, pw)); } catch (e) { }
+          if (!rt && conEmpresa && $('#dbxClave')?.value) { try { rt = await llaveAbrir(L, $('#dbxClave').value); } catch (e) { } }
+          if (rt) { lsSet(DBX_LS, rt); window.__preLogin = { u: usr, w: pw }; res(); return; }
+          $('#dbxMsg').innerHTML = '<div class="errbox">Usuario o contraseña incorrectos. Si es la primera vez que entra desde un equipo, primero ingrese una vez en un equipo ya conectado (o use la clave de empresa).</div>'; b.disabled = false; b.textContent = 'Ingresar';
+        };
+        $('#dbxEntrar').onclick = go; ['#dbxU', '#dbxW', '#dbxClave'].forEach(k => { if ($(k)) $(k).onkeydown = e => { if (e.key === 'Enter') go(); }; }); setTimeout(() => $('#dbxU')?.focus(), 50);
         $('#dbxOauth').onclick = e => { e.preventDefault(); dbxConectar(); };
         return;
       }

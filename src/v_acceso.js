@@ -248,16 +248,17 @@ function renderAccesos() {
     const alc = u => { const p = perfilDe(u); return !p ? '' : p.alcance === 'SECTOR' ? (u.sectores || []).join(', ') : p.alcance === 'HACIENDA' ? (u.haciendas || []).join(', ') : p.alcance === 'EMPAQUE' ? (u.ccEmp || []).join(', ') : 'Toda la empresa'; };
     B.innerHTML = `<div class="note small">💾 Los usuarios y datos de este sistema están guardados en <b>${esc(navegador())}</b> de esta computadora (${DB.usuarios.length} usuario(s) registrados). Otra computadora, otro navegador o una ventana privada/incógnito tienen su propia información: para llevarla use Datos y reportes → Descargar respaldo y, en el otro equipo, Restaurar respaldo.</div>
     <div class="kpis"><div class="kpi ok"><div class="l">Usuarios activos</div><div class="v">${DB.usuarios.filter(u => estadoUsuario(u).ok).length}</div></div><div class="kpi ${DB.usuarios.filter(u => estadoUsuario(u).txt.startsWith('BLOQUEADO POR SALIDA')).length ? 'cr' : ''}"><div class="l">Bloqueados por salida</div><div class="v">${DB.usuarios.filter(u => estadoUsuario(u).txt.startsWith('BLOQUEADO POR SALIDA')).length}</div></div><div class="kpi"><div class="l">Perfiles</div><div class="v">${DB.perfiles.length}</div></div></div>
-    <div class="card"><div class="row" style="margin-bottom:10px">${ed ? `<label class="f w2">Link de ingreso al sistema (carpeta compartida o dirección web)<input type="text" id="uUrl" value="${esc(DB.config.urlSistema || '')}" placeholder="${esc(location.href.split('#')[0])}"></label>` : ''}</div><div class="row" style="margin-bottom:10px">${ed ? '<button class="btn pri" id="uNew">+ Nuevo usuario</button>' : ''}${GH_MODE && USR?.superusuario ? ' <button class="btn" id="uLlave" title="Genera la llave cifrada para conectar equipos nuevos con la clave de empresa">🔑 Llave de empresa</button>' : ''}<label class="f w2">Buscar<input type="search" id="uQ" value="${esc(AC.q)}"></label></div>
+    <div class="card"><div class="row" style="margin-bottom:10px">${ed ? `<label class="f w2">Link de ingreso al sistema (carpeta compartida o dirección web)<input type="text" id="uUrl" value="${esc(DB.config.urlSistema || '')}" placeholder="${esc(location.href.split('#')[0])}"></label>` : ''}</div><div class="row" style="margin-bottom:10px">${ed ? '<button class="btn pri" id="uNew">+ Nuevo usuario</button>' : ''}${GH_MODE && USR?.superusuario ? ' <button class="btn" id="uLlave" title="Genera la llave cifrada para conectar equipos nuevos con la clave de empresa">🔑 Llave de empresa</button> <button class="btn" id="uPub" title="Publica solo las llaves de acceso en el sitio">🌐 Publicar accesos</button>' : ''}<label class="f w2">Buscar<input type="search" id="uQ" value="${esc(AC.q)}"></label></div>
     ${tableHTML([{h: 'Usuario', k: 'usuario'}, {h: 'Colaborador', k: 'nombre'}, {h: 'Cédula', k: 'cedula'}, {h: 'Cargo en nómina', f: u => { const p = personaUsuario(u); return p ? (p.cargo || '') + ' · ' + (p.cc || '') : '—'; }}, {h: 'Perfil', f: u => (u.superusuario ? '★ SUPERUSUARIO · ' : '') + (perfilDe(u)?.nombre || u.perfil)}, {h: 'Alcance', f: alc, wrap: 1}, {h: 'Estado', html: u => { const s = estadoUsuario(u); return `<span class="pill ${s.cls}">${s.txt}</span>`; }}, {h: 'Último acceso', f: u => u.ultimo ? new Date(u.ultimo).toLocaleString('es-EC') : 'nunca'}, {h: '', html: u => ed ? `<button class="btn sm" data-uc="${u.id}" title="Copiar accesos y link de ingreso">📋 Accesos</button> <button class="btn sm" data-ue="${u.id}">Editar</button> <button class="btn sm" data-ur="${u.id}">Restablecer clave</button>${u.id !== USR.id ? ` <button class="btn sm dan" data-ux="${u.id}" title="Eliminar usuario">🗑 Eliminar</button>` : ''}` : ''}], L)}</div>`;
     $('#uQ').onchange = e => { AC.q = e.target.value; renderAccesos(); };
     if ($('#uNew')) $('#uNew').onclick = () => editUsuario(null);
+    if ($('#uPub')) $('#uPub').onclick = () => (lsGet('vf_gh_pat') ? llavesPublicar(true) : configurarPublicacion()).catch(e => avisar(e.message || e));
     if ($('#uLlave')) $('#uLlave').onclick = () => generarLlaveEmpresa().catch(e => avisar(e.message || e));
     $$('[data-ux]').forEach(b => b.onclick = () => eliminarUsuario(DB.usuarios.find(u => u.id === b.dataset.ux)));
     $$('[data-ue]').forEach(b => b.onclick = () => editUsuario(DB.usuarios.find(u => u.id === b.dataset.ue)));
     $$('[data-uc]').forEach(b => b.onclick = () => mostrarCredenciales(DB.usuarios.find(u => u.id === b.dataset.uc), null));
     if ($('#uUrl')) $('#uUrl').onchange = e => { DB.config.urlSistema = e.target.value.trim(); audit('Link de ingreso modificado', DB.config.urlSistema); save(); toast('Link de ingreso guardado'); };
-    $$('[data-ur]').forEach(b => b.onclick = () => { const u = DB.usuarios.find(x => x.id === b.dataset.ur); const t = randStr(8); u.salt = randStr(12); u.hash = hashPwd(t, u.salt); u.debeCambiar = true; u.intentos = 0; u.bloqueoHasta = 0; audit('Clave restablecida', u.usuario); save(); renderAccesos(); mostrarCredenciales(u, t); });
+    $$('[data-ur]').forEach(b => b.onclick = () => { const u = DB.usuarios.find(x => x.id === b.dataset.ur); const t = randStr(8); u.salt = randStr(12); u.hash = hashPwd(t, u.salt); llaveUsuario(u.usuario, t); u.debeCambiar = true; u.intentos = 0; u.bloqueoHasta = 0; audit('Clave restablecida', u.usuario); save(); renderAccesos(); mostrarCredenciales(u, t); });
   } else if (AC.tab === 'perf') {
     const P = DB.perfiles;
     B.innerHTML = `<div class="card"><h3>Matriz de permisos por perfil</h3><p class="sub">✔ = permitido. Personal administrativo: solo lo ven los perfiles marcados en “Ve personal administrativo”. Los demás solo ven nómina operativa (campo, cosecha y empaque).</p>
@@ -323,7 +324,7 @@ async function eliminarUsuario(u) {
   if (u.id === USR.id) { avisar('No puede eliminar el usuario con el que está conectado.'); return false; }
   if (u.superusuario && !DB.usuarios.some(x => x.id !== u.id && x.superusuario && x.activo !== false)) { avisar('Debe quedar al menos un SUPERUSUARIO activo.'); return false; }
   if (!await confirmar(`¿Eliminar el usuario «${u.usuario}» (${u.nombre || ''})${u.superusuario ? ' — SUPERUSUARIO' : ''}? Ya no podrá ingresar. Su historial se conserva en la auditoría.`)) return false;
-  DB.usuarios = DB.usuarios.filter(x => x.id !== u.id); audit('Usuario eliminado', u.usuario + (u.superusuario ? ' (superusuario)' : '')); save(); renderAccesos(); toast('Usuario eliminado: ' + u.usuario); return true;
+  llavesQuitar(u.usuario); DB.usuarios = DB.usuarios.filter(x => x.id !== u.id); audit('Usuario eliminado', u.usuario + (u.superusuario ? ' (superusuario)' : '')); save(); renderAccesos(); toast('Usuario eliminado: ' + u.usuario); return true;
 }
 function editUsuario(u) {
   const nuevo = !u; u = u || { id: 'U' + Date.now(), usuario: '', cedula: '', nombre: '', perfil: '', sectores: [], haciendas: [], ccEmp: [], activo: true };
@@ -373,7 +374,7 @@ function editUsuario(u) {
       if (pf.alcance === 'EMPAQUE' && !sel.ccEmp.size) return err('Asigne al menos un empaque.');
       if (u.id === USR.id && pf.id !== 'ADMIN' && !DB.usuarios.some(x => x.id !== USR.id && x.perfil === 'ADMIN' && estadoUsuario(x).ok)) return err('Debe existir al menos otro Administrador activo antes de cambiar su propio perfil.');
       Object.assign(u, { usuario: usr, cedula: p.cedula, nombre: p.nombre, perfil: pf.id, sectores: [...sel.sectores], haciendas: [...sel.haciendas], ccEmp: [...sel.ccEmp], activo: $('#uA').value === '1' });
-      let temp = null; if (pw) { temp = pw; u.salt = randStr(12); u.hash = hashPwd(pw, u.salt); u.debeCambiar = $('#uWc').checked; u.intentos = 0; u.bloqueoHasta = 0; if (!nuevo) audit('Contraseña asignada por administrador', u.usuario); }
+      let temp = null; if (pw) { temp = pw; u.salt = randStr(12); u.hash = hashPwd(pw, u.salt); llaveUsuario(usr || u.usuario, pw); u.debeCambiar = $('#uWc').checked; u.intentos = 0; u.bloqueoHasta = 0; if (!nuevo) audit('Contraseña asignada por administrador', u.usuario); }
       if (nuevo) { u.creado = new Date().toISOString(); u.creadoPor = USR.usuario; DB.usuarios.push(u); }
       audit(nuevo ? 'Usuario creado' : 'Usuario modificado', `${u.usuario} · ${pf.nombre}`); saveNow(); closeModal(); renderAccesos();
       if (temp) mostrarCredenciales(u, temp);
@@ -415,13 +416,13 @@ function loginScreen(msg) {
       if (pw.length < 8) return err('La contraseña debe tener al menos 8 caracteres.'); if (pw !== $('#lgW2').value) return err('Las contraseñas no coinciden.');
       if (DB.usuarios.some(x => x.usuario === usr)) return err('Ese usuario ya existe en la base: elija otro nombre de usuario.');
       const u = { id: 'U' + Date.now(), usuario: usr, cedula: w?.p ? w.p.cedula : '', nombre: w?.p ? w.p.nombre : nomL.toUpperCase(), perfil: 'ADMIN', superusuario: GH_MODE || undefined, sectores: [], haciendas: [], ccEmp: [], activo: true, salt: randStr(12), creado: new Date().toISOString() }; u.hash = hashPwd(pw, u.salt);
-      DB.usuarios.push(u); iniciarSesion(u); audit(GH_MODE ? 'Superusuario creado' : 'Administrador inicial creado', usr); save(); return;
+      DB.usuarios.push(u); iniciarSesion(u); llaveUsuario(usr, pw); audit(GH_MODE ? 'Superusuario creado' : 'Administrador inicial creado', usr); save(); return;
     }
     const u = DB.usuarios.find(x => x.usuario === $('#lgU').value.trim().toLowerCase());
     if (!u) return err('Usuario o contraseña incorrectos. Si su usuario fue creado en otra computadora o en otro navegador, pida al administrador que restaure aquí el respaldo o le cree el usuario en este equipo.');
     const s = estadoUsuario(u); if (!s.ok) { audit('Ingreso rechazado', `${u.usuario}: ${s.txt}`); save(); return err(`Acceso bloqueado: ${s.txt.toLowerCase()}.`); }
     if (hashPwd($('#lgW').value, u.salt) !== u.hash) { u.intentos = (u.intentos || 0) + 1; if (u.intentos >= 5) { u.bloqueoHasta = Date.now() + 15 * 60e3; u.intentos = 0; audit('Usuario bloqueado por intentos', u.usuario); } save(); return err(u.bloqueoHasta > Date.now() ? 'Demasiados intentos: usuario bloqueado 15 minutos.' : 'Usuario o contraseña incorrectos.'); }
-    u.intentos = 0; iniciarSesion(u);
+    u.intentos = 0; const pwOk = $('#lgW').value; iniciarSesion(u); llaveUsuario(u.usuario, pwOk);
   };
   const mU = (location.hash || '').match(/u=([^&]+)/); if (mU && $('#lgU') && !first) { $('#lgU').value = decodeURIComponent(mU[1]); setTimeout(() => $('#lgW').focus(), 60); } else setTimeout(() => ($('#lgP') || $('#lgU')).focus(), 50);
 }
@@ -439,7 +440,7 @@ function cambiarClave(oblig) {
       const e = m => $('#ccM').innerHTML = `<div class="errbox">${m}</div>`, n = $('#ccN').value;
       if (!oblig && hashPwd($('#ccA').value, USR.salt) !== USR.hash) return e('La contraseña actual no es correcta.');
       if (n.length < 8) return e('Mínimo 8 caracteres.'); if (n !== $('#ccR').value) return e('No coinciden.');
-      USR.salt = randStr(12); USR.hash = hashPwd(n, USR.salt); USR.debeCambiar = false; audit('Cambio de contraseña'); save(); closeModal(); toast('Contraseña actualizada');
+      USR.salt = randStr(12); USR.hash = hashPwd(n, USR.salt); llaveUsuario(USR.usuario, n); USR.debeCambiar = false; audit('Cambio de contraseña'); save(); closeModal(); toast('Contraseña actualizada');
     };
   });
   if (oblig) $('#modal').onclick = null;
