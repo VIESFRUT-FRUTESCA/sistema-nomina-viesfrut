@@ -404,6 +404,7 @@ function loginScreen(msg) {
   const err = m => $('#lgMsg').innerHTML = `<div class="errbox">${esc(m)}</div>`;
   if (CLOUD.on && CLOUD.owner) { const b = document.createElement('button'); b.className = 'btn'; b.style.cssText = 'width:100%;margin-top:8px'; b.textContent = '🔑 Entrar como propietario (sin clave)'; b.onclick = () => { try { sessionStorage.removeItem('vf_noauto'); } catch (e) { } const ad = adminPropietario(); if (ad) { iniciarSesion(ad); audit('Ingreso directo del propietario', 'sin contraseña'); } }; $('#lgGo').after(b); }
   $('#lgW').onkeydown = e => { if (e.key === 'Enter') $('#lgGo').click(); }; if ($('#lgW2')) $('#lgW2').onkeydown = $('#lgW').onkeydown;
+  if (window.__preLogin && !first) { const P = window.__preLogin; window.__preLogin = null; setTimeout(() => { if (!$('#lgU')) return; $('#lgU').value = P.u; $('#lgW').value = P.w; if (P.u && P.w) $('#lgGo').click(); }, 30); }
   $('#lgGo').onclick = () => {
     if (first) {
       const w = pickPersona($('#lgP').value), usr = $('#lgU').value.trim().toLowerCase(), pw = $('#lgW').value;
