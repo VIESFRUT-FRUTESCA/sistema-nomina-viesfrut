@@ -55,7 +55,7 @@ async function dbfCargarInicial() {
   if (st) { $('#login').classList.remove('on'); return st; }
   return await new Promise(res => {
     dbfPantalla(`<p>La carpeta <b>${esc(DBF.dir.name)}</b> todavía no tiene la base del sistema.</p>
-      <p class="small">Para pasar la información del sistema actual: en el sistema de Claude vaya a <b>Datos → Descargar respaldo de la base</b> y luego cárguelo aquí.</p>
+      <p class="small">Para pasar la información del sistema actual: use un respaldo descargado desde <b>Datos → Descargar respaldo de la base</b> y cárguelo aquí.</p>
       <label class="btn pri" style="width:100%;margin:8px 0;text-align:center">⬆ Cargar respaldo (.zip)<input type="file" id="dbfImp" accept=".zip,.json,.gz" hidden></label>
       <button class="btn" id="dbfNew" style="width:100%">Empezar con una base vacía</button><div id="dbfMsg"></div>`);
     $('#dbfImp').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const o = JSON.parse(await leerArchivoTexto(f)); if (!o.labores || !o.personal) throw new Error('El archivo no es un respaldo del sistema'); DB = o; await dbfEscribir(true); $('#login').classList.remove('on'); res(o); } catch (x) { $('#dbfMsg').innerHTML = `<div class="errbox">${esc(x.message || x)}</div>`; } };

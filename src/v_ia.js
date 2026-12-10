@@ -91,7 +91,7 @@ async function iaEnviar() {
 }
 function iaMontar() {
   let w = $('#iaW');
-  if (!iaPuede()) { if (w) w.remove(); IA.msgs = []; return; }
+  if (GH_MODE || !iaPuede()) { if (w) w.remove(); IA.msgs = []; return; }
   if (w) return;
   w = document.createElement('div'); w.id = 'iaW'; w.className = 'noprint';
   w.innerHTML = `<button id="iaBtn" title="Asistente IA · consultas rápidas" aria-label="Asistente IA"><svg viewBox="0 0 64 44" width="34" height="24" aria-hidden="true"><path d="M50 40H16A12 12 0 0 1 14.6 16 17 17 0 0 1 47 13.5 13.5 13.5 0 0 1 50 40Z" fill="currentColor"/><circle cx="25" cy="27" r="2.6" fill="#1b4f8a"/><circle cx="35" cy="27" r="2.6" fill="#1b4f8a"/><circle cx="45" cy="27" r="2.6" fill="#1b4f8a"/></svg></button>
