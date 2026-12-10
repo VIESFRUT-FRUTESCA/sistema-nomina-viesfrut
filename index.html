@@ -1447,7 +1447,7 @@ async function dbfCargarInicial() {
   if (st) { $('#login').classList.remove('on'); return st; }
   return await new Promise(res => {
     dbfPantalla(`<p>La carpeta <b>${esc(DBF.dir.name)}</b> todavía no tiene la base del sistema.</p>
-      <p class="small">Para pasar la información del sistema actual: en el sistema de Claude vaya a <b>Datos → Descargar respaldo de la base</b> y luego cárguelo aquí.</p>
+      <p class="small">Para pasar la información del sistema actual: use un respaldo descargado desde <b>Datos → Descargar respaldo de la base</b> y cárguelo aquí.</p>
       <label class="btn pri" style="width:100%;margin:8px 0;text-align:center">⬆ Cargar respaldo (.zip)<input type="file" id="dbfImp" accept=".zip,.json,.gz" hidden></label>
       <button class="btn" id="dbfNew" style="width:100%">Empezar con una base vacía</button><div id="dbfMsg"></div>`);
     $('#dbfImp').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const o = JSON.parse(await leerArchivoTexto(f)); if (!o.labores || !o.personal) throw new Error('El archivo no es un respaldo del sistema'); DB = o; await dbfEscribir(true); $('#login').classList.remove('on'); res(o); } catch (x) { $('#dbfMsg').innerHTML = `<div class="errbox">${esc(x.message || x)}</div>`; } };
@@ -5974,7 +5974,7 @@ async function iaEnviar() {
 }
 function iaMontar() {
   let w = $('#iaW');
-  if (!iaPuede()) { if (w) w.remove(); IA.msgs = []; return; }
+  if (GH_MODE || !iaPuede()) { if (w) w.remove(); IA.msgs = []; return; }
   if (w) return;
   w = document.createElement('div'); w.id = 'iaW'; w.className = 'noprint';
   w.innerHTML = `<button id="iaBtn" title="Asistente IA · consultas rápidas" aria-label="Asistente IA"><svg viewBox="0 0 64 44" width="34" height="24" aria-hidden="true"><path d="M50 40H16A12 12 0 0 1 14.6 16 17 17 0 0 1 47 13.5 13.5 13.5 0 0 1 50 40Z" fill="currentColor"/><circle cx="25" cy="27" r="2.6" fill="#1b4f8a"/><circle cx="35" cy="27" r="2.6" fill="#1b4f8a"/><circle cx="45" cy="27" r="2.6" fill="#1b4f8a"/></svg></button>
@@ -6783,10 +6783,10 @@ function mostrarApp() {
   modal(`<div class="appM"><h3>📲 Instalar el sistema en el celular</h3><p class="sub">Funciona en Android y iPhone. Queda un ícono en la pantalla de inicio que abre el sistema como una aplicación.</p>
    <div class="row" style="align-items:center;gap:16px">${cel ? '' : `<div class="qr">${QR_SVG}</div>`}<div style="flex:1;min-width:220px">${cel ? '' : '<p style="margin-top:0"><b>Escanee el código con la cámara del celular</b> o envíe el link:</p>'}
      <div class="lnk">${esc(url)}</div><div class="row" style="margin-top:8px;gap:6px"><button class="btn pri" id="apCopy">Copiar link</button><a class="btn" href="${esc(url)}" target="_blank" rel="noopener">Abrir</a><a class="btn" href="${esc(wa)}" target="_blank" rel="noopener">Enviar por WhatsApp</a></div></div></div>
-   <div class="pl ${and ? 'on' : ''}"><b>🤖 Android (Chrome)</b><ol class="pasos"><li>Abra el link en <b>Chrome</b> e inicie sesión en Claude (la primera vez).</li><li>Toque el menú <b>⋮</b> (arriba a la derecha).</li><li>Elija <b>“Agregar a la pantalla principal”</b> o <b>“Instalar app”</b> y confirme.</li><li>Abra el sistema desde el nuevo ícono e ingrese con su usuario y contraseña.</li></ol></div>
-   <div class="pl ${ios ? 'on' : ''}"><b>🍎 iPhone (Safari)</b><ol class="pasos"><li>Abra el link en <b>Safari</b> e inicie sesión en Claude (la primera vez).</li><li>Toque el botón <b>Compartir</b> (cuadro con flecha hacia arriba).</li><li>Deslice y elija <b>“Agregar a inicio”</b>, luego <b>Agregar</b>.</li><li>Abra el sistema desde el nuevo ícono e ingrese con su usuario y contraseña.</li></ol></div>
-   <div class="pl"><b>💬 Opción con la app de Claude</b><p class="small" style="margin:4px 0 0">También puede instalar la app <b>Claude</b> (Google Play o App Store), iniciar sesión y abrir el link desde ahí.</p></div>
-   <div class="note" style="margin-top:10px">Para entrar, cada persona necesita: <b>1)</b> su cuenta de Claude con la página compartida por el administrador (nivel Colaborador) y <b>2)</b> su usuario y contraseña del sistema (Accesos y seguridad).</div>
+   <div class="pl ${and ? 'on' : ''}"><b>🤖 Android (Chrome)</b><ol class="pasos"><li>Abra el link en <b>Chrome</b>${GH_MODE ? '' : ' e inicie sesión en Claude (la primera vez)'}.</li><li>Toque el menú <b>⋮</b> (arriba a la derecha).</li><li>Elija <b>“Agregar a la pantalla principal”</b> o <b>“Instalar app”</b> y confirme.</li><li>Abra el sistema desde el nuevo ícono e ingrese con su usuario y contraseña.</li></ol></div>
+   <div class="pl ${ios ? 'on' : ''}"><b>🍎 iPhone (Safari)</b><ol class="pasos"><li>Abra el link en <b>Safari</b>${GH_MODE ? '' : ' e inicie sesión en Claude (la primera vez)'}.</li><li>Toque el botón <b>Compartir</b> (cuadro con flecha hacia arriba).</li><li>Deslice y elija <b>“Agregar a inicio”</b>, luego <b>Agregar</b>.</li><li>Abra el sistema desde el nuevo ícono e ingrese con su usuario y contraseña.</li></ol></div>
+   ${GH_MODE ? '' : `<div class="pl"><b>💬 Opción con la app de Claude</b><p class="small" style="margin:4px 0 0">También puede instalar la app <b>Claude</b> (Google Play o App Store), iniciar sesión y abrir el link desde ahí.</p></div>
+   <div class="note" style="margin-top:10px">Para entrar, cada persona necesita: <b>1)</b> su cuenta de Claude con la página compartida por el administrador (nivel Colaborador) y <b>2)</b> su usuario y contraseña del sistema (Accesos y seguridad).</div>`}
    <div class="row" style="margin-top:10px"><button class="btn" onclick="closeModal()">Cerrar</button></div></div>`, () => {
     $('#apCopy').onclick = async () => { try { await navigator.clipboard.writeText(url); toast('Link copiado'); } catch (e) { copiarTexto ? copiarTexto(url) : avisar(url); } };
   });
