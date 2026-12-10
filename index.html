@@ -1470,17 +1470,27 @@ async function llaveCifrar(texto, clave) {
   return { s: b64e(salt), iv: b64e(iv), c: b64e(c) };
 }
 const claveUsuario = (usr, pw) => String(usr).trim().toLowerCase() + '\n' + pw;
-/* Al iniciar sesión o asignar contraseña en un equipo conectado, guarda la llave del usuario (acceso a Dropbox cifrado con SU usuario y contraseña)
-   para que pueda entrar desde cualquier otro equipo solo con usuario y contraseña. */
-async function llaveUsuario(usr, pw) {
-  if (!GH_MODE || !usr || !pw) return; const rt = lsGet(DBX_LS); if (!rt) return;
+/* Llaves de acceso por usuario: el acceso a Dropbox va cifrado con una clave derivada del usuario y de la
+   huella de su contraseña (la misma que guarda el sistema). Así TODOS los usuarios activos pueden entrar desde
+   cualquier equipo solo con su usuario y contraseña. Un equipo conectado las regenera solo cuando cambian. */
+let _llSync = false;
+async function llavesSincronizar(publicar = true) {
+  if (!GH_MODE || _llSync || !DB?.usuarios) return; const rt = lsGet(DBX_LS); if (!rt) return; _llSync = true;
   try {
-    DB.llaves = DB.llaves || {}; const id = await idUsuario(usr), ya = DB.llaves[id];
-    if (ya) { try { if (await llaveAbrir(ya, claveUsuario(usr, pw)) === rt) return; } catch (e) { } }
-    DB.llaves[id] = await llaveCifrar(rt, claveUsuario(usr, pw)); save(); await llavesPublicar();
-  } catch (e) { console.warn('llave usuario', e); }
+    DB.llaves = DB.llaves || {}; DB.llavesH = DB.llavesH || {}; let cambio = false; const vivos = new Set();
+    for (const u of DB.usuarios) {
+      if (!u.usuario || !u.hash || !u.salt || !estadoUsuario(u).ok) continue;
+      const id = await idUsuario(u.usuario); vivos.add(id);
+      const firma = u.hash + '|' + rt.slice(-8);
+      if (DB.llavesH[id] === firma && DB.llaves[id]?.p) continue;
+      DB.llaves[id] = { p: u.salt, ...(await llaveCifrar(rt, claveUsuario(u.usuario, u.hash))) }; DB.llavesH[id] = firma; cambio = true;
+    }
+    for (const id of Object.keys(DB.llaves)) if (!vivos.has(id)) { delete DB.llaves[id]; delete DB.llavesH[id]; cambio = true; }
+    if (cambio) { save(); if (publicar) await llavesPublicar(); }
+  } catch (e) { console.warn('llaves', e); } finally { _llSync = false; }
 }
-function llavesQuitar(usr) { if (!GH_MODE || !DB.llaves) return; idUsuario(usr).then(id => { if (DB.llaves[id]) { delete DB.llaves[id]; save(); llavesPublicar(); } }); }
+function llaveUsuario() { setTimeout(() => llavesSincronizar(), 1500); }
+function llavesQuitar() { setTimeout(() => llavesSincronizar(), 1500); }
 const GH_REPO = 'VIESFRUT-FRUTESCA/sistema-nomina-viesfrut';
 async function llavesPublicar(forzar) {
   const doc = JSON.stringify({ v: 2, app: DBX_KEY, u: DB.llaves || {}, ...(DB.llaveEmpresa ? { s: DB.llaveEmpresa.s, iv: DB.llaveEmpresa.iv, c: DB.llaveEmpresa.c } : {}), act: new Date().toISOString() });
@@ -1559,7 +1569,7 @@ async function dbfCargarInicial() {
         const go = async () => {
           const b = $('#dbxEntrar'), usr = $('#dbxU').value.trim().toLowerCase(), pw = $('#dbxW').value; b.disabled = true; b.textContent = 'Verificando…';
           let rt = null;
-          try { const e = (L.u || {})[await idUsuario(usr)]; if (e) rt = await llaveAbrir(e, claveUsuario(usr, pw)); } catch (e) { }
+          try { const e = (L.u || {})[await idUsuario(usr)]; if (e) rt = await llaveAbrir(e, claveUsuario(usr, e.p ? hashPwd(pw, e.p) : pw)); } catch (e) { }
           if (!rt && conEmpresa && $('#dbxClave')?.value) { try { rt = await llaveAbrir(L, $('#dbxClave').value); } catch (e) { } }
           if (rt) { lsSet(DBX_LS, rt); window.__preLogin = { u: usr, w: pw }; res(); return; }
           $('#dbxMsg').innerHTML = '<div class="errbox">Usuario o contraseña incorrectos. Si es la primera vez que entra desde un equipo, primero ingrese una vez en un equipo ya conectado (o use la clave de empresa).</div>'; b.disabled = false; b.textContent = 'Ingresar';
@@ -1585,6 +1595,7 @@ async function dbfCargarInicial() {
   });
 }
 if (GH_MODE) { window.addEventListener('focus', () => setTimeout(dbfCambiosExternos, 400)); }
+if (GH_MODE) setInterval(() => { if (DBF.dir && typeof USR !== 'undefined' && USR) llavesSincronizar(); }, 60000);
 
 /* =====================================================================
    Motor de cumplimiento de esquemas + Dashboard + Registro diario
@@ -6548,7 +6559,7 @@ function loginScreen(msg) {
 }
 function iniciarSesion(u) {
   USR = u; u.ultimo = new Date().toISOString(); try { sessionStorage.setItem('vf_sess', u.id + '|' + Date.now()); } catch (e) { }
-  audit('Inicio de sesión'); save(); $('#login').classList.remove('on'); $('#login').innerHTML = '';
+  audit('Inicio de sesión'); save(); if (GH_MODE) llaveUsuario(); $('#login').classList.remove('on'); $('#login').innerHTML = '';
   applyNav(); const h = (location.hash || '').slice(1); go(VIEWS[h] && can(h) ? h : primeraVista());
   if (u.debeCambiar) cambiarClave(true);
 }
