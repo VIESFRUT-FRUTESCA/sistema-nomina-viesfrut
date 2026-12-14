@@ -872,7 +872,7 @@ async function idbSet(k, v) { const db = await idbOpen(); return new Promise((re
 let _saveH = null, persistOK = true;
 let _pend = false;
 function navegador() { const u = navigator.userAgent; return /Edg\//.test(u) ? 'Microsoft Edge' : /OPR\//.test(u) ? 'Opera' : /Firefox\//.test(u) ? 'Firefox' : /Chrome\//.test(u) ? 'Google Chrome' : /Safari\//.test(u) ? 'Safari' : 'este navegador'; }
-async function saveNow() { if (typeof GH_MODE !== 'undefined' && GH_MODE && DBF.dir) { clearTimeout(DBF.timer); try { await idbSet('db', DB); } catch (e) { } return dbfEscribir(); } if (typeof CLOUD !== 'undefined' && CLOUD.on) return nubeGuardar(); clearTimeout(_saveH); _pend = false; try { await idbSet('db', DB); persistOK = true; $('#saveState').textContent = 'Guardado ' + new Date().toLocaleTimeString('es-EC', {hour:'2-digit', minute:'2-digit'}); } catch (e) { persistOK = false; $('#saveState').innerHTML = '<b style="color:#ffb4b4">No se pudo guardar en el navegador.</b> Use Datos → Respaldo.'; console.error(e); } }
+async function saveNow() { if (typeof GH_MODE !== 'undefined' && GH_MODE && DBF.dir) { clearTimeout(DBF.timer); DB.modificado = new Date().toISOString(); _pend = true; /* avisa si se cierra o recarga antes de terminar de subir a Dropbox */ try { await idbSet('db', DB); } catch (e) { } return dbfEscribir(); } if (typeof CLOUD !== 'undefined' && CLOUD.on) return nubeGuardar(); clearTimeout(_saveH); _pend = false; try { await idbSet('db', DB); persistOK = true; $('#saveState').textContent = 'Guardado ' + new Date().toLocaleTimeString('es-EC', {hour:'2-digit', minute:'2-digit'}); } catch (e) { persistOK = false; $('#saveState').innerHTML = '<b style="color:#ffb4b4">No se pudo guardar en el navegador.</b> Use Datos → Respaldo.'; console.error(e); } }
 window.addEventListener('beforeunload', e => { if (_pend) { saveNow(); e.preventDefault(); e.returnValue = ''; } });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && _pend) saveNow(); });
 function save() {
@@ -3067,6 +3067,7 @@ async function importListado(f) {
 function editPersona(ced, tab) {
   const nuevo = !ced, p0 = ced ? IX.pByCed.get(ced) : null;
   const p = p0 ? { ...p0 } : { nacionalidad: 'ECUATORIANA', empresa: 'VIESFRUT', nomina: 'OPERATIVA', horas: 1, sueldo: DB.config.sbu, d13: 'NO', d14: 'NO', fr: 'NO', estado: 'A', contrato: 'CONTRATO EVENTUAL', fIngresoReal: todayIso() };
+  if (p0 && !p.fIngresoReal && p.fIngreso) p.fIngresoReal = p.fIngreso; // fichas antiguas sin fecha de ingreso real: se toma la del sistema
   const [ape, nom] = partirNombre(p);
   const fromData = k => uniq(DB.personal.map(x => x[k]).filter(Boolean)).sort();
   const ccEmpresa = uniq([...IX.haciendas, ...EMP_CC, ...fromData('cc').filter(c => !esContrCC(c))]).filter(c => verAdmin() || c !== 'ADMINISTRATIVO');
