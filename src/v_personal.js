@@ -168,6 +168,7 @@ async function importListado(f) {
 function editPersona(ced, tab) {
   const nuevo = !ced, p0 = ced ? IX.pByCed.get(ced) : null;
   const p = p0 ? { ...p0 } : { nacionalidad: 'ECUATORIANA', empresa: 'VIESFRUT', nomina: 'OPERATIVA', horas: 1, sueldo: DB.config.sbu, d13: 'NO', d14: 'NO', fr: 'NO', estado: 'A', contrato: 'CONTRATO EVENTUAL', fIngresoReal: todayIso() };
+  if (p0 && !p.fIngresoReal && p.fIngreso) p.fIngresoReal = p.fIngreso; // fichas antiguas sin fecha de ingreso real: se toma la del sistema
   const [ape, nom] = partirNombre(p);
   const fromData = k => uniq(DB.personal.map(x => x[k]).filter(Boolean)).sort();
   const ccEmpresa = uniq([...IX.haciendas, ...EMP_CC, ...fromData('cc').filter(c => !esContrCC(c))]).filter(c => verAdmin() || c !== 'ADMINISTRATIVO');
