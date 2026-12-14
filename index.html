@@ -3117,7 +3117,7 @@ function editPersona(ced, tab) {
    <div id="pMsg"></div><div class="row sticky-actions"><button class="btn pri" type="submit" id="pSave">Guardar</button><button class="btn" type="button" onclick="closeModal()">Cancelar</button>
    ${!nuevo ? (esPasivo(p) ? '<button class="btn right" type="button" id="pRe">↩ Reingresar</button>' : '<button class="btn right" type="button" id="pBaja">Dar de baja</button>') + '<button class="btn dan" type="button" id="pDel">Eliminar</button>' : ''}</div></form>`, () => {
     const form = $('#pForm'), g = n => form.elements[n];
-    const setPaso = (id, on, estado) => { const el = $('#' + id); if (!el) return; el.classList.toggle('off', !on); $$('input,select,textarea', el).forEach(i => { if (i.dataset.ro) return; i.disabled = !on; }); if (estado !== undefined) el.querySelector('.pasoE').innerHTML = estado; };
+    const setPaso = (id, on, estado) => { const el = $('#' + id); if (!el) return; if (!nuevo) on = true; /* ficha registrada: todos los pasos editables */ el.classList.toggle('off', !on); $$('input,select,textarea', el).forEach(i => { if (i.dataset.ro) return; i.disabled = !on; }); if (estado !== undefined) el.querySelector('.pasoE').innerHTML = estado; };
     const validaId = () => {
       const ext = g('nacionalidad').value === 'EXTRANJERA', v = g('cedula').value.trim().toUpperCase(); g('cedula').value = v;
       if (g('condicion').value === 'CONTRATISTA') { $('#lblId').textContent = 'Cédula, pasaporte o código (vacío = código automático)'; let ok = !v || /^[A-Z0-9-]{5,20}$/.test(v), msg = !v ? '<span class="muted">Se generará un código único</span>' : ok ? '<span class="c-ok">✔</span>' : '<span class="c-cr">5 a 20 letras o números</span>'; if (v && ok && nuevo && IX.pByCed.has(v)) { ok = false; msg = '<span class="c-cr">Ya existe un colaborador con este documento</span>'; } $('#idMsg').innerHTML = msg; return ok || !nuevo; }
@@ -3161,27 +3161,31 @@ function editPersona(ced, tab) {
     form.onsubmit = async e => {
       e.preventDefault(); flujo();
       const err = (m, paso) => { $('#pMsg').innerHTML = `<div class="errbox">${m}</div>`; if (paso) $('#' + paso).scrollIntoView({ behavior: 'smooth' }); };
+      const avisos = []; // ficha registrada: los datos faltantes no impiden actualizar (se advierten)
+      const falta = (m, paso) => { if (nuevo) { err(m, paso); return true; } avisos.push(m); return false; };
       if (!validaId()) return err('Revise la cédula, el pasaporte o el código.', 'p1');
       const fd = {}; [...form.elements].forEach(i => { if (i.name && !i.name.startsWith('c_') && !i.disabled) fd[i.name] = i.value.trim(); });
       fd.apellidos = norm(fd.apellidos); fd.nombres = norm(fd.nombres); fd.nombre = (fd.apellidos + ' ' + fd.nombres).trim();
-      if (!fd.apellidos || !fd.nombres || !fd.genero || !fd.cargo || !fd.cc) return err('Paso 1: complete apellidos, nombres, género, cargo y centro de costo.', 'p1');
+      if (!fd.apellidos || !fd.nombres) return err('Registre apellidos y nombres.', 'p1');
+      if ((!fd.genero || !fd.cargo || !fd.cc) && falta('Paso 1: falta género, cargo o centro de costo.', 'p1')) return;
       fd.cargo = norm(fd.cargo);
       const contr = fd.condicion === 'CONTRATISTA', contrN = fd.contratista; delete fd.condicion; delete fd.contratista;
       if (contr) { if (!contrN) return err('Seleccione el contratista con el que se registran sus pagos.', 'p1'); if (nuevo && !fd.cedula) fd.cedula = codigoContr();
         Object.assign(fd, { empresa: contrN, nomina: 'CONTRATISTA', contrato: 'CONTRATISTA', horas: 1, sueldo: 0, d13: 'NO', d14: 'NO', fr: 'NO', docTipo: /^CT-/.test(fd.cedula) ? 'CODIGO' : /^\d{10}$/.test(fd.cedula) ? 'CEDULA' : 'PASAPORTE' }); }
       else {
-        if (!fd.fNac || !fd.fIngresoReal || !fd.contrato || !fd.empresa || !fd.nomina) return err('Paso 2: registre fecha de nacimiento, fecha de ingreso, empresa, nómina y tipo de contrato.', 'p2');
-        const ed = edadA(fd.fNac, fd.fIngresoReal); if (ed != null && ed < 15) return err('La edad al ingreso es menor a 15 años: revise la fecha de nacimiento.', 'p2');
+        if ((!fd.fNac || !fd.fIngresoReal || !fd.contrato || !fd.empresa || !fd.nomina) && falta('Paso 2: falta fecha de nacimiento, fecha de ingreso, empresa, nómina o tipo de contrato.', 'p2')) return;
+        const ed = fd.fNac && fd.fIngresoReal ? edadA(fd.fNac, fd.fIngresoReal) : null; if (ed != null && ed < 15 && falta('La edad al ingreso es menor a 15 años: revise la fecha de nacimiento.', 'p2')) return;
         if (fd.nomina === 'ADMINISTRATIVA' && !verAdmin()) return err('Su perfil no puede registrar personal administrativo.', 'p2');
-        if (conContrato(fd.contrato)) { fd.horas = N(fd.horas) || 1; fd.sueldo = N(fd.sueldo); fd.vacTomados = fd.vacTomados === '' ? '' : N(fd.vacTomados); fd.vacSaldoIni = fd.vacSaldoIni === '' ? '' : N(fd.vacSaldoIni); if (!(fd.sueldo > 0) || !fd.fIess) return err('Paso 3: registre sueldo y fecha de aviso de entrada al IESS.', 'p3'); }
+        if (conContrato(fd.contrato)) { fd.horas = N(fd.horas) || 1; fd.sueldo = N(fd.sueldo); fd.vacTomados = fd.vacTomados === '' ? '' : N(fd.vacTomados); fd.vacSaldoIni = fd.vacSaldoIni === '' ? '' : N(fd.vacSaldoIni); if ((!(fd.sueldo > 0) || !fd.fIess) && falta('Paso 3: falta el sueldo o la fecha de aviso de entrada al IESS (los beneficios se calculan con esos datos).', 'p3')) return; }
         else Object.assign(fd, { horas: N(p.horas) || 1, sueldo: N(fd.sueldo) || N(p.sueldo) || DB.config.sbu, d13: 'NO', d14: 'NO', fr: 'NO', fIess: '' });
         fd.fIngreso = fd.fIngreso || p.fIngreso || fd.fIngresoReal;
         fd.pctDiscap = fd.pctDiscap === '' || fd.pctDiscap == null ? '' : N(fd.pctDiscap);
         ['estadoCivil', 'nivelEstudios', 'tipoVivienda', 'provincia', 'canton', 'parroquia', 'lugarNac', 'subcargo'].forEach(k => { if (fd[k]) fd[k] = norm(fd[k]); });
       }
-      if (fd.fSalida && !fd.motivoSalida) return err('Seleccione la causa de salida.', 'pSal');
-      if (fd.fSalida && conContrato(fd.contrato) && !CAUSAS_MDT.some(([x]) => x === fd.motivoSalida) && (!p0 || fd.motivoSalida !== p0.motivoSalida)) return err('Para contrato indefinido o a tiempo parcial la causa de salida debe ser una de las causales legales del MDT.', 'pSal');
+      if (fd.fSalida && !fd.motivoSalida && falta('Falta la causa de salida.', 'pSal')) return;
+      if (fd.fSalida && fd.motivoSalida && conContrato(fd.contrato) && !CAUSAS_MDT.some(([x]) => x === fd.motivoSalida) && (!p0 || fd.motivoSalida !== p0.motivoSalida)) return err('Para contrato indefinido o a tiempo parcial la causa de salida debe ser una de las causales legales del MDT.', 'pSal');
       if (fd.fSalida) fd.estado = 'I'; else if (!nuevo && fd.estado === 'I' && !fd.fSalida) fd.estado = 'I';
+      if (avisos.length && !await confirmar('La ficha tiene datos incompletos:\n\n• ' + avisos.join('\n• ') + '\n\n¿Guardar los cambios de todos modos? Los cálculos usarán los datos que haya.')) return;
       if (!nuevo && !contr && p0.contrato && norm(p0.contrato) !== norm(fd.contrato)) { // cambio de contrato: se guarda el tramo anterior con sus condiciones
         const desde = (conContrato(fd.contrato) ? fd.fIess : '') || todayIso(), ini0 = p0.contDesde || p0.fIngreso || p0.fIngresoReal || desde;
         if (desde <= ini0) return err(`El nuevo contrato debe iniciar después del ${fmtDate(ini0)} (inicio del contrato anterior).`, 'p3');
@@ -3194,7 +3198,7 @@ function editPersona(ced, tab) {
       if (salida) { const us = DB.usuarios.filter(u => u.cedula === ced); if (us.length) audit('Acceso bloqueado por salida', us.map(u => u.usuario).join(', ')); }
       if (nuevo) DB.personal.push({ estado: 'A', ...fd }); else Object.assign(p0, fd);
       reindex(); saveNow(); closeModal(); toast(nuevo ? 'Colaborador registrado' : 'Ficha actualizada');
-      if (CUR === 'personal') renderPersonal();
+      if (CUR === 'personal') renderPersonal(); else if (typeof go === 'function' && CUR) go(CUR); // recalcula la vista abierta con la ficha actualizada
       if (nuevo && !contr && conContrato(fd.contrato)) setTimeout(async () => { if (await confirmar('Colaborador afiliado registrado. ¿Desea registrar ahora sus cargas familiares?')) editPersona(fd.cedula, 'cargas'); }, 150);
     };
   });
