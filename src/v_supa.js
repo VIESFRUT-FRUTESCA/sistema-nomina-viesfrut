@@ -197,34 +197,47 @@ async function sbRespaldoDropbox() {
 /* ---------- arranque ---------- */
 function sbPantalla(html) { const L = $('#login'); L.classList.add('on'); L.innerHTML = `<div class="lbox" style="max-width:520px"><div class="lbrand"><b>VIESFRUT · Nómina</b><span>Base de datos en tiempo real</span></div>${html}</div>`; return L; }
 function sbError(msg) { sbPantalla(`<div class="errbox">${esc(msg)}</div><button class="btn pri" style="width:100%;margin-top:10px" onclick="location.reload()">Reintentar</button>`); return new Promise(() => { }); }
+async function sbTabla(tabla, filtro = '', aviso) { // lectura por páginas (rápida y sin límite de tiempo)
+  const col = tabla === 'docs' ? 'k,v' : 'v', orden = { docs: 'k', personal: 'cedula', labores: 'id' }[tabla], PAG = 1000;
+  const pagina = async off => { const r = await sbFetch(`/rest/v1/${tabla}?select=${col}${filtro}&order=${orden}&limit=${PAG}&offset=${off}`); if (!r.ok) throw new Error('Base en la nube (' + r.status + '): ' + (await r.text()).slice(0, 160)); return r.json(); };
+  const out = []; let off = 0, fin = false;
+  while (!fin) {
+    const offs = Array.from({ length: 6 }, (_, i) => off + i * PAG); off += 6 * PAG;
+    const res = await Promise.all(offs.map(pagina));
+    for (const x of res) { out.push(...x); if (x.length < PAG) fin = true; }
+    if (aviso) aviso(out.length);
+  }
+  return out;
+}
 async function sbCargar() {
+  const ahora = new Date().toISOString();
   let c = null; try { c = await idbGet('sbcache'); } catch (e) { }
   if (c && c.url === SB.url && c.ahora && c.st && c.st.labores) {
     sbPantalla('<p>Trayendo los últimos cambios…</p>');
     try {
-      const j = await sbRpc('cambios_desde', { p_desde: new Date(new Date(c.ahora).getTime() - 120000).toISOString() }), st = c.st;
-      const ip = new Map(st.personal.map((p, i) => [String(p.cedula), i])), il = new Map(st.labores.map((l, i) => [String(l.id), i]));
+      const desde = new Date(new Date(c.ahora).getTime() - 300000).toISOString(), f = '&upd=gt.' + encodeURIComponent(desde), st = c.st;
+      const [dd, pp, ll] = await Promise.all([sbTabla('docs', f), sbTabla('personal', f), sbTabla('labores', f)]);
+      const rb = await sbFetch('/rest/v1/borrados?select=tabla,pk&ts=gt.' + encodeURIComponent(desde) + '&limit=100000'); const bor = rb.ok ? await rb.json() : [];
       const fuera = { docs: new Set(), personal: new Set(), labores: new Set() };
-      for (const b of j.borrados || []) fuera[b.t]?.add(String(b.k));
-      for (const k of Object.keys(j.docs || {})) fuera.docs.delete(k);
-      for (const p of j.personal || []) fuera.personal.delete(String(p.cedula));
-      for (const l of j.labores || []) fuera.labores.delete(String(l.id));
+      for (const x of bor) fuera[x.tabla]?.add(String(x.pk));
+      dd.forEach(x => fuera.docs.delete(x.k)); pp.forEach(x => fuera.personal.delete(String(x.v.cedula))); ll.forEach(x => fuera.labores.delete(String(x.v.id)));
       for (const k of fuera.docs) delete st[k];
       if (fuera.personal.size) st.personal = st.personal.filter(p => !fuera.personal.has(String(p.cedula)));
       if (fuera.labores.size) st.labores = st.labores.filter(l => !fuera.labores.has(String(l.id)));
-      if (fuera.personal.size) { ip.clear(); st.personal.forEach((p, i) => ip.set(String(p.cedula), i)); }
-      if (fuera.labores.size) { il.clear(); st.labores.forEach((l, i) => il.set(String(l.id), i)); }
-      Object.assign(st, j.docs || {});
-      for (const p of j.personal || []) { const i = ip.get(String(p.cedula)); if (i != null) st.personal[i] = p; else st.personal.push(p); }
-      for (const l of j.labores || []) { const i = il.get(String(l.id)); if (i != null) st.labores[i] = l; else st.labores.push(l); }
+      const ip = new Map(st.personal.map((p, i) => [String(p.cedula), i])), il = new Map(st.labores.map((l, i) => [String(l.id), i]));
+      for (const x of dd) st[x.k] = x.v;
+      for (const { v } of pp) { const i = ip.get(String(v.cedula)); if (i != null) st.personal[i] = v; else st.personal.push(v); }
+      for (const { v } of ll) { const i = il.get(String(v.id)); if (i != null) st.labores[i] = v; else st.labores.push(v); }
       st.labores.forEach(l => { delete l._a; });
-      sbFoto(st); SB.ultimo = j.ahora; sbGuardarCache(st, j.ahora); return st;
+      sbFoto(st); SB.ultimo = ahora; sbGuardarCache(st, ahora); return st;
     } catch (e) { console.warn('caché', e); }
   }
-  sbPantalla('<p>Cargando la información en tiempo real…</p>');
-  const j = await sbRpc('cargar_todo');
-  const st = { ...(j.docs || {}), personal: j.personal || [], labores: j.labores || [] };
-  sbFoto(st); SB.ultimo = j.ahora || new Date(Date.now() - 120000).toISOString(); sbGuardarCache(st, SB.ultimo);
+  sbPantalla('<p>Cargando la información en tiempo real…</p><p class="small" id="sbProg"></p>');
+  const [dd, pp] = await Promise.all([sbTabla('docs'), sbTabla('personal')]);
+  const ll = await sbTabla('labores', '', n => { const e = $('#sbProg'); if (e) e.textContent = 'Labores: ' + fmt0(n) + '…'; });
+  const st = {}; for (const x of dd) st[x.k] = x.v;
+  st.personal = pp.map(x => x.v); st.labores = ll.map(x => x.v).sort((a, b) => (+a.id || 0) - (+b.id || 0));
+  sbFoto(st); SB.ultimo = ahora; sbGuardarCache(st, ahora);
   return st;
 }
 function sbGuardarCache(st, ahora) { try { idbSet('sbcache', { url: SB.url, ahora, st }).catch(() => { }); } catch (e) { } }
