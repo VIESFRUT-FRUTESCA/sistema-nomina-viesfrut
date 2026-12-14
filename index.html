@@ -1860,6 +1860,10 @@ async function supaCargarInicial() {
 async function sbMigrar() { // primera vez: pasa la base de Dropbox a la base en tiempo real
   let st = null;
   if (lsGet(DBX_LS)) { try { await dbxAT(); sbPantalla('<p>Leyendo la base actual desde Dropbox…</p>'); st = await dbfLeer(); } catch (e) { console.warn(e); } }
+  if (st && st.labores && st.personal) { // equipo con Dropbox conectado: el traspaso se hace solo, sin pedir contraseña
+    try { await sbMigrarAuto(st); } catch (e) { return sbError('No se pudo pasar la información a la base en tiempo real: ' + (e.message || e)); }
+    return supaCargarInicial();
+  }
   if (!st) st = await new Promise(res => {
     sbPantalla(`<p>Para activar la base en tiempo real se necesita la base actual.</p>
       <button class="btn pri" id="sbDbx" style="width:100%;margin:6px 0">☁️ Traerla desde Dropbox</button>
@@ -1894,6 +1898,26 @@ async function sbMigrar() { // primera vez: pasa la base de Dropbox a la base en
   });
   try { const st2 = await sbCargar(); $('#login').classList.remove('on'); setTimeout(() => toast('✔ Base en tiempo real activada: ' + fmt0(st2.personal.length) + ' colaboradores y ' + fmt0(st2.labores.length) + ' labores', 6000), 1500); return st2; }
   catch (e) { return sbError('La información se pasó pero no se pudo abrir: ' + (e.message || e)); }
+}
+async function sbMigrarAuto(st) {
+  const paso = t => sbPantalla(`<h3>Pasando la información a la base en tiempo real</h3><p class="small">No cierre esta ventana.</p><p>${t}</p>`);
+  const lote = async (tabla, filas) => {
+    let i = 0;
+    while (i < filas.length) {
+      let n = 0, tam = 0; while (i + n < filas.length && n < 1000 && tam < 2.5e6) { tam += filas[i + n].length; n++; }
+      const r = await sbFetch('/rest/v1/rpc/migrar_lote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: `{"p_tabla":${JSON.stringify(tabla)},"p_filas":[${filas.slice(i, i + n).join(',')}]}` }, true);
+      if (!r.ok) throw new Error(tabla + ' ' + r.status + ' ' + (await r.text()).slice(0, 160));
+      i += n; paso(`${tabla === 'labores' ? 'Labores' : tabla === 'personal' ? 'Colaboradores' : 'Parámetros y registros'}: ${fmt0(i)} de ${fmt0(filas.length)}…`);
+    }
+  };
+  const docs = Object.keys(st).filter(k => !SB_SKIP.has(k) && k !== 'usuarios').map(k => `{"k":${JSON.stringify(k)},"v":${JSON.stringify(st[k] ?? null)}}`);
+  paso('Preparando…');
+  await lote('docs', docs);
+  await lote('personal', st.personal.map(p => `{"cedula":${JSON.stringify(String(p.cedula))},"v":${JSON.stringify(p)}}`));
+  await lote('labores', st.labores.map(l => `{"id":${JSON.stringify(String(l.id))},"v":${JSON.stringify(sbLab(l))}}`));
+  await lote('docs', [`{"k":"usuarios","v":${JSON.stringify(st.usuarios || [])}}`]);
+  const f = await sbRpc('migrar_fin', {}, true); if (!f?.ok) throw new Error('No se pudo cerrar el traspaso');
+  setTimeout(() => toast('✔ Toda la información quedó en la base en tiempo real (' + fmt0(st.personal.length) + ' colaboradores, ' + fmt0(st.labores.length) + ' labores)', 7000), 2500);
 }
 function sbActivar() { // se llama cuando la información ya está en pantalla
   if (!SB.on || SB.listo) return;
