@@ -1,0 +1,300 @@
+/* =====================================================================
+   BASE EN TIEMPO REAL (Supabase) — versión GitHub
+   · Cada cambio se guarda al instante, registro por registro (colaborador,
+     labor o documento), no el archivo completo.
+   · Todos los equipos abiertos reciben los cambios de los demás en vivo.
+   · El acceso usa el mismo usuario y contraseña del sistema: la base valida
+     la contraseña y entrega una sesión protegida (nadie sin usuario puede
+     leer cédulas ni sueldos).
+   · Respaldo diario automático en Dropbox desde el equipo que esté conectado.
+   ===================================================================== */
+const SB = {
+  url: 'https://bsdrmywyipjbazcpwldr.supabase.co', key: 'sb_publishable_LQF94ufFR9GbSLRp3aqTvw_HvNjbeIF',
+  on: GH_MODE && !/[?&]dropbox=1/.test(location.search), listo: false, ses: null, refreshing: null,
+  dev: Math.random().toString(36).slice(2, 10) + Date.now().toString(36), timer: null, busy: false, again: false,
+  ws: null, hb: null, ref: 0, primero: true, ultimo: '', rtTimer: null, rtPend: false, cambiosDe: new Set(),
+  snap: { d: new Map(), p: new Map(), l: new Map() }
+};
+const SB_LS = 'vf_sb_ses';
+const SB_SKIP = new Set(['personal', 'labores', '_equipo', '_guardadoPor', 'llaves', 'llavesH', 'modificado']);
+const sbLab = l => { const { _a, ...x } = l; return x; };
+
+/* ---------- sesión ---------- */
+async function sbAuth(path, body) {
+  const r = await fetch(SB.url + '/auth/v1/' + path, { method: 'POST', headers: { apikey: SB.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error_description || j.msg || j.message || ('Acceso ' + r.status)), { status: r.status }); return j;
+}
+function sbGuardarSes(j) {
+  SB.ses = { at: j.access_token, rt: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000 - 120000 };
+  lsSet(SB_LS, JSON.stringify({ rt: j.refresh_token }));
+  if (SB.ws && SB.ws.readyState === 1) SB.ws.send(JSON.stringify({ topic: 'realtime:nomina', event: 'access_token', payload: { access_token: j.access_token }, ref: String(++SB.ref) }));
+}
+async function sbToken() {
+  if (SB.ses && Date.now() < SB.ses.exp) return SB.ses.at;
+  if (SB.refreshing) return SB.refreshing;
+  SB.refreshing = (async () => {
+    let rt = SB.ses?.rt; if (!rt) { try { rt = JSON.parse(lsGet(SB_LS) || '{}').rt; } catch (e) { } }
+    if (!rt) throw Object.assign(new Error('Sin sesión'), { sinSes: true });
+    try { sbGuardarSes(await sbAuth('token?grant_type=refresh_token', { refresh_token: rt })); return SB.ses.at; }
+    catch (e) { if (e.status >= 400 && e.status < 500) { lsSet(SB_LS, ''); SB.ses = null; e.sinSes = true; } throw e; }
+  })();
+  try { return await SB.refreshing; } finally { SB.refreshing = null; }
+}
+async function sbFetch(path, opt = {}, anon = false) {
+  const go = async () => { const h = { apikey: SB.key, ...(opt.headers || {}) }; if (!anon) h.Authorization = 'Bearer ' + await sbToken(); return fetch(SB.url + path, { ...opt, headers: h }); };
+  let r = await go(); if (r.status === 401 && !anon && SB.ses) { SB.ses.exp = 0; r = await go(); } return r;
+}
+async function sbRpc(fn, args, anon) {
+  const r = await sbFetch('/rest/v1/rpc/' + fn, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(args || {}) }, anon);
+  const t = await r.text(); if (!r.ok) { let m = t; try { m = JSON.parse(t).message || t; } catch (e) { } throw new Error('Base en la nube (' + r.status + '): ' + String(m).slice(0, 200)); }
+  return t ? JSON.parse(t) : null;
+}
+async function sbEnviar(tabla, filasTxt) { // filasTxt: arreglo de JSON ya armados
+  let i = 0;
+  while (i < filasTxt.length) {
+    let n = 0, tam = 0; while (i + n < filasTxt.length && n < 1000 && tam < 3e6) { tam += filasTxt[i + n].length; n++; }
+    const r = await sbFetch('/rest/v1/' + tabla, { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: '[' + filasTxt.slice(i, i + n).join(',') + ']' });
+    if (!r.ok) throw new Error('No se pudo guardar (' + tabla + ' ' + r.status + '): ' + (await r.text()).slice(0, 160));
+    i += n; if (SB.progreso) SB.progreso(tabla, i, filasTxt.length);
+  }
+}
+async function sbBorrar(tabla, col, ids) {
+  for (let i = 0; i < ids.length; i += 150) {
+    const lista = ids.slice(i, i + 150).map(x => '"' + String(x).replace(/["\\]/g, '\\$&') + '"').join(',');
+    const r = await sbFetch(`/rest/v1/${tabla}?${col}=in.(${encodeURIComponent(lista)})`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+    if (!r.ok) throw new Error('No se pudo eliminar (' + tabla + ' ' + r.status + ')');
+  }
+}
+
+/* ---------- guardado inmediato por registro ---------- */
+function sbFoto(st) {
+  SB.snap.d = new Map(); for (const k of Object.keys(st)) if (!SB_SKIP.has(k)) SB.snap.d.set(k, JSON.stringify(st[k] ?? null));
+  SB.snap.p = new Map((st.personal || []).map(p => [String(p.cedula), JSON.stringify(p)]));
+  SB.snap.l = new Map((st.labores || []).map(l => [String(l.id), JSON.stringify(sbLab(l))]));
+}
+function sbProgramar(ms = 350) { clearTimeout(SB.timer); SB.timer = setTimeout(() => sbSync(), ms); }
+function sbEstado(t, err) { const e = $('#saveState'); if (e) e.innerHTML = err ? `<b style="color:#ffb4b4">${esc(t)}</b>` : esc(t); }
+async function sbSync() {
+  if (!SB.on || !SB.listo) return;
+  if (SB.busy) { SB.again = true; return; }
+  SB.busy = true; clearTimeout(SB.timer);
+  try {
+    const meta = `,"dev":${JSON.stringify(SB.dev)},"por":${JSON.stringify(USR?.usuario || '')}`;
+    const dUp = [], dS = [], dDel = [], vis = new Set();
+    for (const k of Object.keys(DB)) { if (SB_SKIP.has(k)) continue; vis.add(k); const s = JSON.stringify(DB[k] ?? null); if (SB.snap.d.get(k) !== s) { dUp.push(`{"k":${JSON.stringify(k)},"v":${s}${meta}}`); dS.push([k, s]); } }
+    for (const k of SB.snap.d.keys()) if (!vis.has(k)) dDel.push(k);
+    const pUp = [], pS = [], pDel = [], pv = new Set();
+    for (const p of DB.personal) { const c = String(p.cedula); pv.add(c); const s = JSON.stringify(p); if (SB.snap.p.get(c) !== s) { pUp.push(`{"cedula":${JSON.stringify(c)},"v":${s}${meta}}`); pS.push([c, s]); } }
+    for (const c of SB.snap.p.keys()) if (!pv.has(c)) pDel.push(c);
+    const lUp = [], lS = [], lDel = [], lv = new Set();
+    for (const l of DB.labores) { const id = String(l.id); lv.add(id); const s = JSON.stringify(sbLab(l)); if (SB.snap.l.get(id) !== s) { lUp.push(`{"id":${JSON.stringify(id)},"v":${s}${meta}}`); lS.push([id, s]); } }
+    for (const id of SB.snap.l.keys()) if (!lv.has(id)) lDel.push(id);
+    const n = dUp.length + dDel.length + pUp.length + pDel.length + lUp.length + lDel.length;
+    if (n) {
+      sbEstado('Guardando en la nube…');
+      if (dUp.length) { await sbEnviar('docs', dUp); dS.forEach(([k, s]) => SB.snap.d.set(k, s)); }
+      if (dDel.length) { await sbBorrar('docs', 'k', dDel); dDel.forEach(k => SB.snap.d.delete(k)); }
+      if (pUp.length) { await sbEnviar('personal', pUp); pS.forEach(([c, s]) => SB.snap.p.set(c, s)); }
+      if (pDel.length) { await sbBorrar('personal', 'cedula', pDel); pDel.forEach(c => SB.snap.p.delete(c)); }
+      if (lUp.length) { await sbEnviar('labores', lUp); lS.forEach(([id, s]) => SB.snap.l.set(id, s)); }
+      if (lDel.length) { await sbBorrar('labores', 'id', lDel); lDel.forEach(id => SB.snap.l.delete(id)); }
+    }
+    if (!SB.again) { _pend = false; sbEstado('Guardado en la nube ' + new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit' })); }
+  } catch (e) {
+    console.error(e); sbEstado(e.sinSes ? 'Sesión vencida: vuelva a ingresar' : 'Sin conexión: se reintentará', true);
+    if (!e.sinSes) setTimeout(() => sbSync(), 5000);
+    throw e;
+  } finally {
+    SB.busy = false; if (SB.again) { SB.again = false; setTimeout(() => sbSync().catch(() => { }), 50); }
+  }
+}
+
+/* ---------- tiempo real ---------- */
+function sbRealtime() {
+  if (!SB.on) return;
+  try { SB.ws && SB.ws.close(); } catch (e) { }
+  const ws = new WebSocket(SB.url.replace(/^http/, 'ws') + '/realtime/v1/websocket?apikey=' + encodeURIComponent(SB.key) + '&vsn=1.0.0'); SB.ws = ws;
+  const send = (topic, event, payload) => { if (ws.readyState === 1) ws.send(JSON.stringify({ topic, event, payload, ref: String(++SB.ref) })); };
+  ws.onopen = async () => {
+    let at = ''; try { at = await sbToken(); } catch (e) { }
+    send('realtime:nomina', 'phx_join', { config: { broadcast: { self: false }, presence: { key: '' }, postgres_changes: ['docs', 'personal', 'labores'].map(table => ({ event: '*', schema: 'public', table })) }, access_token: at });
+    clearInterval(SB.hb); SB.hb = setInterval(() => send('phoenix', 'heartbeat', {}), 25000);
+    if (!SB.primero) sbPonerseAlDia(); SB.primero = false;
+  };
+  ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m.event === 'postgres_changes' && m.payload?.data) sbCambio(m.payload.data); };
+  ws.onclose = () => { clearInterval(SB.hb); if (SB.ws === ws) setTimeout(sbRealtime, 3000); };
+  ws.onerror = () => { try { ws.close(); } catch (e) { } };
+}
+function sbFijar(dest, src) { for (const k of Object.keys(dest)) if (!(k in src)) delete dest[k]; Object.assign(dest, src); }
+async function sbCambio(d) {
+  const rec = d.record || {}, old = d.old_record || {}, tipo = d.type || d.eventType;
+  if (d.commit_timestamp && d.commit_timestamp > SB.ultimo) SB.ultimo = d.commit_timestamp;
+  if (tipo !== 'DELETE' && rec.dev === SB.dev) return;            // eco de un cambio propio
+  if (rec.por) SB.cambiosDe.add(rec.por);
+  if (d.table === 'docs') {
+    const k = rec.k || old.k; if (!k || SB_SKIP.has(k)) return;
+    if (tipo === 'DELETE') { delete DB[k]; SB.snap.d.delete(k); }
+    else {
+      if (SB.snap.d.get(k) !== JSON.stringify(DB[k] ?? null)) return; // hay cambios locales sin subir de este dato: prevalecen
+      let v = rec.v; if (v === undefined || d.errors) { const r = await sbFetch('/rest/v1/docs?select=v&k=eq.' + encodeURIComponent(k)); const j = r.ok ? await r.json() : []; if (!j.length) return; v = j[0].v; }
+      DB[k] = v; SB.snap.d.set(k, JSON.stringify(v ?? null));
+    }
+  } else if (d.table === 'personal') {
+    const c = String(rec.cedula || old.cedula || ''); if (!c) return; const i = DB.personal.findIndex(p => String(p.cedula) === c);
+    if (tipo === 'DELETE') { if (i >= 0) DB.personal.splice(i, 1); SB.snap.p.delete(c); }
+    else {
+      if (i >= 0 && SB.snap.p.get(c) !== JSON.stringify(DB.personal[i])) return;
+      let v = rec.v; if (v === undefined || d.errors) { const r = await sbFetch('/rest/v1/personal?select=v&cedula=eq.' + encodeURIComponent(c)); const j = r.ok ? await r.json() : []; if (!j.length) return; v = j[0].v; }
+      if (i >= 0) sbFijar(DB.personal[i], v); else DB.personal.push(v); SB.snap.p.set(c, JSON.stringify(v));
+    }
+  } else if (d.table === 'labores') {
+    const id = String(rec.id || old.id || ''); if (!id) return; const i = DB.labores.findIndex(l => String(l.id) === id);
+    if (tipo === 'DELETE') { if (i >= 0) DB.labores.splice(i, 1); SB.snap.l.delete(id); }
+    else {
+      if (i >= 0 && SB.snap.l.get(id) !== JSON.stringify(sbLab(DB.labores[i]))) return;
+      let v = rec.v; if (v === undefined || d.errors) { const r = await sbFetch('/rest/v1/labores?select=v&id=eq.' + encodeURIComponent(id)); const j = r.ok ? await r.json() : []; if (!j.length) return; v = j[0].v; }
+      if (i >= 0) sbFijar(DB.labores[i], v); else DB.labores.push(v); SB.snap.l.set(id, JSON.stringify(v));
+    }
+  } else return;
+  sbRefrescar();
+}
+function sbRefrescar() {
+  clearTimeout(SB.rtTimer);
+  SB.rtTimer = setTimeout(() => {
+    try { reindex(); } catch (e) { console.warn(e); }
+    const quien = [...SB.cambiosDe].join(', '); SB.cambiosDe.clear();
+    sbEstado('Actualizado en vivo ' + new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + (quien ? ' · ' + quien : ''));
+    const ae = document.activeElement, escribiendo = ae && /INPUT|SELECT|TEXTAREA/.test(ae.tagName) && ae.closest('main');
+    if ($('#modal')?.classList.contains('on') || $('#dlg')?.classList.contains('on') || escribiendo) { SB.rtPend = true; return; }
+    SB.rtPend = false; if (typeof USR !== 'undefined' && USR && typeof go === 'function') { const y = scrollY; try { NAVH.mov = true; go(CUR); } catch (e) { console.warn(e); } finally { NAVH.mov = false; } scrollTo(0, y); }
+  }, 400);
+}
+setInterval(() => { if (SB.rtPend) sbRefrescar(); }, 2500);
+async function sbPonerseAlDia() { // tras una desconexión: trae lo modificado mientras tanto
+  if (!SB.ultimo) return;
+  const desde = new Date(new Date(SB.ultimo).getTime() - 60000).toISOString();
+  try {
+    for (const [t, col] of [['docs', 'k'], ['personal', 'cedula'], ['labores', 'id']]) {
+      const r = await sbFetch(`/rest/v1/${t}?select=${col},v,dev,por,upd&upd=gt.${encodeURIComponent(desde)}`); if (!r.ok) continue;
+      for (const rec of await r.json()) await sbCambio({ type: 'UPDATE', table: t, record: rec, commit_timestamp: rec.upd });
+    }
+  } catch (e) { console.warn('al día', e); }
+}
+
+/* ---------- respaldo diario en Dropbox (si el equipo tiene Dropbox conectado) ---------- */
+async function sbRespaldoDropbox() {
+  if (!lsGet(DBX_LS)) return; const hoy = todayIso(); if (lsGet('vf_sb_bk') === hoy) return;
+  try {
+    const o = { ...DB, labores: DB.labores.map(sbLab), _guardadoPor: USR?.usuario || '', _equipo: navegador() }; delete o.llaves; delete o.llavesH;
+    const bytes = await gzBytes(JSON.stringify(o));
+    for (const path of [`/RESPALDOS BASE/BASE ${hoy}.json.gz`, DBF.name]) {
+      const r = await dbxApi('https://content.dropboxapi.com/2/files/upload', { path, mode: 'overwrite', mute: true }, new Blob([bytes]), false); if (!r.ok) throw new Error('Dropbox ' + r.status);
+    }
+    lsSet('vf_sb_bk', hoy);
+  } catch (e) { console.warn('respaldo Dropbox', e); }
+}
+
+/* ---------- arranque ---------- */
+function sbPantalla(html) { const L = $('#login'); L.classList.add('on'); L.innerHTML = `<div class="lbox" style="max-width:520px"><div class="lbrand"><b>VIESFRUT · Nómina</b><span>Base de datos en tiempo real</span></div>${html}</div>`; return L; }
+function sbError(msg) { sbPantalla(`<div class="errbox">${esc(msg)}</div><button class="btn pri" style="width:100%;margin-top:10px" onclick="location.reload()">Reintentar</button>`); return new Promise(() => { }); }
+async function sbCargar() {
+  let c = null; try { c = await idbGet('sbcache'); } catch (e) { }
+  if (c && c.url === SB.url && c.ahora && c.st && c.st.labores) {
+    sbPantalla('<p>Trayendo los últimos cambios…</p>');
+    try {
+      const j = await sbRpc('cambios_desde', { p_desde: new Date(new Date(c.ahora).getTime() - 120000).toISOString() }), st = c.st;
+      const ip = new Map(st.personal.map((p, i) => [String(p.cedula), i])), il = new Map(st.labores.map((l, i) => [String(l.id), i]));
+      const fuera = { docs: new Set(), personal: new Set(), labores: new Set() };
+      for (const b of j.borrados || []) fuera[b.t]?.add(String(b.k));
+      for (const k of Object.keys(j.docs || {})) fuera.docs.delete(k);
+      for (const p of j.personal || []) fuera.personal.delete(String(p.cedula));
+      for (const l of j.labores || []) fuera.labores.delete(String(l.id));
+      for (const k of fuera.docs) delete st[k];
+      if (fuera.personal.size) st.personal = st.personal.filter(p => !fuera.personal.has(String(p.cedula)));
+      if (fuera.labores.size) st.labores = st.labores.filter(l => !fuera.labores.has(String(l.id)));
+      if (fuera.personal.size) { ip.clear(); st.personal.forEach((p, i) => ip.set(String(p.cedula), i)); }
+      if (fuera.labores.size) { il.clear(); st.labores.forEach((l, i) => il.set(String(l.id), i)); }
+      Object.assign(st, j.docs || {});
+      for (const p of j.personal || []) { const i = ip.get(String(p.cedula)); if (i != null) st.personal[i] = p; else st.personal.push(p); }
+      for (const l of j.labores || []) { const i = il.get(String(l.id)); if (i != null) st.labores[i] = l; else st.labores.push(l); }
+      st.labores.forEach(l => { delete l._a; });
+      sbFoto(st); SB.ultimo = j.ahora; sbGuardarCache(st, j.ahora); return st;
+    } catch (e) { console.warn('caché', e); }
+  }
+  sbPantalla('<p>Cargando la información en tiempo real…</p>');
+  const j = await sbRpc('cargar_todo');
+  const st = { ...(j.docs || {}), personal: j.personal || [], labores: j.labores || [] };
+  sbFoto(st); SB.ultimo = j.ahora || new Date(Date.now() - 120000).toISOString(); sbGuardarCache(st, SB.ultimo);
+  return st;
+}
+function sbGuardarCache(st, ahora) { try { idbSet('sbcache', { url: SB.url, ahora, st }).catch(() => { }); } catch (e) { } }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && SB.on && SB.listo && !_pend && DB) sbGuardarCache(DB, SB.ultimo); });
+async function supaCargarInicial() {
+  try { await dbxVolverDeOAuth(); } catch (e) { }
+  let est; try { est = await sbRpc('estado', {}, true); } catch (e) { return sbError('No hay conexión con la base de datos: ' + (e.message || e)); }
+  if (!est?.init) return sbMigrar();
+  if (lsGet(SB_LS)) { try { await sbToken(); } catch (e) { if (!e.sinSes) return sbError('No hay conexión con la base de datos: ' + (e.message || e)); } }
+  if (!SB.ses) await new Promise(res => {
+    sbPantalla(`<h3>Iniciar sesión</h3>
+      <label class="f">Usuario<input type="text" id="sbU" autocomplete="username"></label>
+      <label class="f">Contraseña<input type="password" id="sbW" autocomplete="current-password"></label>
+      <button class="btn pri" id="sbGo" style="width:100%;margin:8px 0">Ingresar</button><div id="sbMsg"></div>`);
+    const go = async () => {
+      const b = $('#sbGo'), usr = $('#sbU').value.trim().toLowerCase(), pw = $('#sbW').value; if (!usr || !pw) return; b.disabled = true; b.textContent = 'Verificando…';
+      try {
+        const r = await sbRpc('login_sistema', { p_usuario: usr, p_pwd: pw }, true);
+        if (!r?.ok) throw new Error(r?.error === 'bloqueado' ? 'Demasiados intentos fallidos. Espere 15 minutos.' : 'Usuario o contraseña incorrectos.');
+        sbGuardarSes(await sbAuth('token?grant_type=password', { email: r.email, password: pw }));
+        window.__preLogin = { u: usr, w: pw }; res();
+      } catch (e) { $('#sbMsg').innerHTML = `<div class="errbox">${esc(e.message || e)}</div>`; b.disabled = false; b.textContent = 'Ingresar'; }
+    };
+    $('#sbGo').onclick = go; ['#sbU', '#sbW'].forEach(k => $(k).onkeydown = e => { if (e.key === 'Enter') go(); }); setTimeout(() => $('#sbU')?.focus(), 50);
+  });
+  try { const st = await sbCargar(); $('#login').classList.remove('on'); return st; }
+  catch (e) { return sbError('No se pudo cargar la información: ' + (e.message || e)); }
+}
+async function sbMigrar() { // primera vez: pasa la base de Dropbox a la base en tiempo real
+  let st = null;
+  if (lsGet(DBX_LS)) { try { await dbxAT(); sbPantalla('<p>Leyendo la base actual desde Dropbox…</p>'); st = await dbfLeer(); } catch (e) { console.warn(e); } }
+  if (!st) st = await new Promise(res => {
+    sbPantalla(`<p>Para activar la base en tiempo real se necesita la base actual.</p>
+      <button class="btn pri" id="sbDbx" style="width:100%;margin:6px 0">☁️ Traerla desde Dropbox</button>
+      <label class="btn" style="width:100%;margin:6px 0;text-align:center">⬆ Cargar respaldo (.zip)<input type="file" id="sbImp" accept=".zip,.json,.gz" hidden></label><div id="sbMsg"></div>`);
+    $('#sbDbx').onclick = () => dbxConectar();
+    $('#sbImp').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const o = JSON.parse(await leerArchivoTexto(f)); if (!o.labores || !o.personal) throw new Error('El archivo no es un respaldo del sistema'); res(o); } catch (x) { $('#sbMsg').innerHTML = `<div class="errbox">${esc(x.message || x)}</div>`; } };
+  });
+  await new Promise(res => {
+    sbPantalla(`<h3>Activar base en tiempo real</h3><p class="small">Base encontrada: <b>${fmt0(st.personal.length)}</b> colaboradores y <b>${fmt0(st.labores.length)}</b> labores. Ingrese con un <b>superusuario</b> para pasarla a la base en tiempo real (se hace una sola vez).</p>
+      <label class="f">Usuario<input type="text" id="sbU" autocomplete="username"></label>
+      <label class="f">Contraseña<input type="password" id="sbW" autocomplete="current-password"></label>
+      <button class="btn pri" id="sbGo" style="width:100%;margin:8px 0">Activar y pasar la información</button><div id="sbMsg"></div>`);
+    const go = async () => {
+      const b = $('#sbGo'), usr = $('#sbU').value.trim().toLowerCase(), pw = $('#sbW').value, msg = t => $('#sbMsg').innerHTML = t;
+      const u = (st.usuarios || []).find(x => (x.usuario || '').toLowerCase() === usr);
+      if (!u || !u.hash || hashPwd(pw, u.salt) !== u.hash) return msg('<div class="errbox">Usuario o contraseña incorrectos.</div>');
+      if (!u.superusuario) return msg('<div class="errbox">Solo un superusuario puede activar la base.</div>');
+      b.disabled = true;
+      try {
+        msg('<p class="small">Creando acceso seguro…</p>');
+        const r = await sbRpc('inicializar', { p_usuarios: st.usuarios, p_usuario: usr, p_pwd: pw }, true);
+        if (!r?.ok) throw new Error(r?.error === 'ya_inicializada' ? 'La base ya fue activada desde otro equipo. Recargue la página.' : 'No se pudo crear el acceso (' + (r?.error || '?') + ')');
+        sbGuardarSes(await sbAuth('token?grant_type=password', { email: r.email, password: pw }));
+        SB.progreso = (t, i, n) => msg(`<p class="small">Pasando ${t === 'labores' ? 'labores' : t === 'personal' ? 'colaboradores' : 'parámetros y registros'}: ${fmt0(i)} de ${fmt0(n)}…</p>`);
+        SB.snap = { d: new Map([['usuarios', JSON.stringify(st.usuarios)]]), p: new Map(), l: new Map() }; SB.listo = true;
+        const prevDB = typeof DB !== 'undefined' ? DB : null; DB = st; USR = u;
+        await sbSync(); SB.progreso = null; SB.listo = false; DB = prevDB; USR = null;
+        window.__preLogin = { u: usr, w: pw }; res();
+      } catch (e) { SB.progreso = null; msg(`<div class="errbox">${esc(e.message || e)}</div>`); b.disabled = false; }
+    };
+    $('#sbGo').onclick = go; ['#sbU', '#sbW'].forEach(k => $(k).onkeydown = e => { if (e.key === 'Enter') go(); });
+  });
+  try { const st2 = await sbCargar(); $('#login').classList.remove('on'); setTimeout(() => toast('✔ Base en tiempo real activada: ' + fmt0(st2.personal.length) + ' colaboradores y ' + fmt0(st2.labores.length) + ' labores', 6000), 1500); return st2; }
+  catch (e) { return sbError('La información se pasó pero no se pudo abrir: ' + (e.message || e)); }
+}
+function sbActivar() { // se llama cuando la información ya está en pantalla
+  if (!SB.on || SB.listo) return;
+  SB.listo = true; sbRealtime();
+  setTimeout(() => sbSync().catch(() => { }), 800);
+  setTimeout(sbRespaldoDropbox, 60000); setInterval(sbRespaldoDropbox, 3600000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && SB.ws && SB.ws.readyState !== 1) sbRealtime(); });
+}

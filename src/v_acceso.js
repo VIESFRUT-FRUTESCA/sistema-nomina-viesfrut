@@ -424,7 +424,7 @@ function loginScreen(msg) {
     if (hashPwd($('#lgW').value, u.salt) !== u.hash) { u.intentos = (u.intentos || 0) + 1; if (u.intentos >= 5) { u.bloqueoHasta = Date.now() + 15 * 60e3; u.intentos = 0; audit('Usuario bloqueado por intentos', u.usuario); } save(); return err(u.bloqueoHasta > Date.now() ? 'Demasiados intentos: usuario bloqueado 15 minutos.' : 'Usuario o contraseña incorrectos.'); }
     u.intentos = 0; const pwOk = $('#lgW').value; iniciarSesion(u); llaveUsuario(u.usuario, pwOk);
   };
-  const mU = (location.hash || '').match(/u=([^&]+)/); if (mU && $('#lgU') && !first) { $('#lgU').value = decodeURIComponent(mU[1]); setTimeout(() => $('#lgW').focus(), 60); } else setTimeout(() => ($('#lgP') || $('#lgU')).focus(), 50);
+  const mU = (location.hash || '').match(/u=([^&]+)/); if (mU && $('#lgU') && !first) { $('#lgU').value = decodeURIComponent(mU[1]); setTimeout(() => $('#lgW')?.focus(), 60); } else setTimeout(() => ($('#lgP') || $('#lgU'))?.focus(), 50);
 }
 function iniciarSesion(u) {
   USR = u; u.ultimo = new Date().toISOString(); try { sessionStorage.setItem('vf_sess', u.id + '|' + Date.now()); } catch (e) { }

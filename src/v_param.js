@@ -259,7 +259,7 @@ async function init() {
   $('#saveState').textContent = 'Cargando…';
   let st = null;
   const enNube = DEMO || GH_MODE ? false : await nubeDetectar();
-  if (GH_MODE) { st = await dbfCargarInicial(); if (st && st.labores) st = migrar(st); }
+  if (GH_MODE) { st = SB.on ? await supaCargarInicial() : await dbfCargarInicial(); if (st && st.labores) st = migrar(st); }
   if (enNube) {
     try { st = await nubeCargar(); } catch (e) { console.warn(e); $('#login').classList.add('on'); $('#login').innerHTML = `<div class="lbox"><div class="lbrand"><b>VIESFRUT · Nómina</b><span>Sistema de labores, cumplimiento y nómina</span></div><div class="errbox">No se pudo conectar con la base de datos compartida (${esc(e.message || e)}). Revise su conexión y vuelva a abrir el sistema.</div></div>`; return; }
     if (!st && !CLOUD.owner) { $('#login').classList.add('on'); $('#login').innerHTML = `<div class="lbox"><div class="lbrand"><b>VIESFRUT · Nómina</b><span>Sistema de labores, cumplimiento y nómina</span></div><div class="note">El administrador todavía no ha inicializado el sistema en línea. Intente más tarde.</div></div>`; return; }
@@ -269,8 +269,9 @@ async function init() {
   } else if (!GH_MODE) { try { st = await idbGet('db'); } catch (e) { persistOK = false; console.warn(e); } }
   if (st && st.labores && !GH_MODE) st = migrar(st);
   if (st && st.version === VERSION && st.labores) { DB = st; DB.config = { ...DEF_CONFIG, ...DB.config }; if (CLOUD.on && URL_PUBLICADA && !DB.config.urlSistema) DB.config.urlSistema = URL_PUBLICADA; if (CLOUD.on) estadoNube('Conectado · datos compartidos'); else $('#saveState').textContent = 'Datos guardados ' + (DB.modificado ? new Date(DB.modificado).toLocaleString('es-EC') : ''); }
-  else { DB = buildFromBase(); if (GH_MODE) { dbfEscribir(true); } else try { await idbSet('db', DB); $('#saveState').textContent = 'Datos iniciales cargados'; } catch (e) { persistOK = false; $('#saveState').innerHTML = '<b style="color:#ffb4b4">El navegador no permite guardar.</b> Use Datos → Respaldo.'; } }
+  else { DB = buildFromBase(); if (GH_MODE) { if (!SB.on) dbfEscribir(true); } else try { await idbSet('db', DB); $('#saveState').textContent = 'Datos iniciales cargados'; } catch (e) { persistOK = false; $('#saveState').innerHTML = '<b style="color:#ffb4b4">El navegador no permite guardar.</b> Use Datos → Respaldo.'; } }
   reindex();
+  if (GH_MODE && SB.on) sbActivar();
   if (!(CLOUD.on && CLOUD.ro)) { try { if (enteroEmpAut() | fixCal2027(DB) | migrarFIess(DB)) save(); setTimeout(() => { try { if (migrarHistCont()) save(); } catch (e) { console.warn(e); } }, 1500); } catch (e) { console.warn(e); } }
   if (!GH_MODE && !(CLOUD.on && CLOUD.ro)) { try { const nh = await asegurarNominasEntregadas(); if (nh) { setTimeout(() => toast(`Nóminas entregadas incorporadas: ${nh} meses (base SUBTOTAL APORTABLE)`, 5000), 2500); if (CLOUD.on) nubeProgramar(900); else save(); } } catch (e) { console.warn('nomHist', e); } }
   if (!GH_MODE && !(CLOUD.on && CLOUD.ro)) { const mz = aplicarMatriz(false); if (mz) reindex(); try { if (aplicarAltas()) { reindex(); save(); } } catch (e) { console.warn(e); } const nc = sincronizarCategoria(!!mz); if (nc) { reindex(); setTimeout(() => toast(`Fichas actualizadas con la categorización de la última nómina: ${nc}`, 5000), 3500); if (CLOUD.on) nubeProgramar(900); else save(); } if (mz) { reindex(); setTimeout(() => toast(`Listado de personal actualizado con la matriz de RRHH: ${mz.act} actualizados · ${mz.nue} nuevos · ${mz.mant} mantenidos activos`, 5000), 1200); if (CLOUD.on) nubeProgramar(800); else save(); } }

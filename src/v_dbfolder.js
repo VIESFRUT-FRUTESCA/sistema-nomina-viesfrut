@@ -83,7 +83,7 @@ const claveUsuario = (usr, pw) => String(usr).trim().toLowerCase() + '\n' + pw;
    cualquier equipo solo con su usuario y contraseña. Un equipo conectado las regenera solo cuando cambian. */
 let _llSync = false;
 async function llavesSincronizar(publicar = true) {
-  if (!GH_MODE || _llSync || !DB?.usuarios) return; const rt = lsGet(DBX_LS); if (!rt) return; _llSync = true;
+  if (!GH_MODE || _llSync || !DB?.usuarios || (typeof SB !== 'undefined' && SB.on)) return; const rt = lsGet(DBX_LS); if (!rt) return; _llSync = true;
   try {
     DB.llaves = DB.llaves || {}; DB.llavesH = DB.llavesH || {}; let cambio = false; const vivos = new Set();
     for (const u of DB.usuarios) {
@@ -155,7 +155,7 @@ async function dbfConflicto() {
   if (o) { await dbfEscribir(true); } else { _pend = false; location.reload(); }
 }
 async function dbfCambiosExternos() { // al volver a la ventana, revisa si otro equipo guardó
-  if (!DBF.dir || _pend || DBF.busy) return; try { const rv = await dbfRevActual(); if (rv && DBF.rev && rv !== DBF.rev) { if (await confirmar('Hay cambios guardados desde otro equipo en Dropbox. ¿Recargar para verlos?')) location.reload(); else DBF.rev = rv; } } catch (e) { }
+  if (!DBF.dir || _pend || DBF.busy || (typeof SB !== 'undefined' && SB.on)) return; try { const rv = await dbfRevActual(); if (rv && DBF.rev && rv !== DBF.rev) { if (await confirmar('Hay cambios guardados desde otro equipo en Dropbox. ¿Recargar para verlos?')) location.reload(); else DBF.rev = rv; } } catch (e) { }
 }
 function dbfPantalla(html) { const L = $('#login'); L.classList.add('on'); L.innerHTML = `<div class="lbox" style="max-width:520px"><div class="lbrand"><b>VIESFRUT · Nómina</b><span>Base de datos en Dropbox (nube)</span></div>${html}</div>`; return L; }
 
@@ -204,7 +204,7 @@ async function dbfCargarInicial() {
 }
 if (GH_MODE) { window.addEventListener('focus', () => setTimeout(dbfCambiosExternos, 400)); }
 if (GH_MODE) setInterval(() => { if (DBF.dir && typeof USR !== 'undefined' && USR) llavesSincronizar(); }, 60000);
-if (GH_MODE) try { // aviso si el sistema está abierto en otra pestaña del mismo navegador (evita guardar versiones distintas)
+if (GH_MODE && !/[?&]dropbox=1/.test(location.search) ? false : GH_MODE) try { // aviso si el sistema está abierto en otra pestaña del mismo navegador (evita guardar versiones distintas)
   const bc = new BroadcastChannel('vf_nomina'); bc.onmessage = e => { if (e.data === 'hola') bc.postMessage('aqui'); else if (e.data === 'aqui' && !window.__vfAviso) { window.__vfAviso = 1; toast('⚠ El sistema ya está abierto en otra pestaña. Trabaje en una sola para no perder cambios.', 8000); } };
   bc.postMessage('hola');
 } catch (e) { }
