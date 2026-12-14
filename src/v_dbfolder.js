@@ -151,8 +151,8 @@ async function dbfEscribir(forzar) {
 }
 function dbfProgramar(ms = 1500) { clearTimeout(DBF.timer); DBF.timer = setTimeout(() => dbfEscribir(), ms); }
 async function dbfConflicto() {
-  const o = await dialogo({ msg: 'La base en Dropbox fue modificada desde otro equipo.\n\n• Recargar: trae la versión de Dropbox (se pierden sus cambios no guardados).\n• Sobrescribir: guarda su versión encima.', ok: 'Recargar', cancel: 'Sobrescribir' });
-  if (o) { location.reload(); } else { await dbfEscribir(true); }
+  const o = await dialogo({ msg: 'La base en Dropbox fue guardada también desde otra ventana o equipo.\n\n• Guardar mis cambios: guarda lo que usted acaba de hacer (recomendado si solo trabaja usted).\n• Descartar y recargar: trae la versión de Dropbox y se pierden sus cambios recientes.', ok: 'Guardar mis cambios', cancel: 'Descartar y recargar' });
+  if (o) { await dbfEscribir(true); } else { _pend = false; location.reload(); }
 }
 async function dbfCambiosExternos() { // al volver a la ventana, revisa si otro equipo guardó
   if (!DBF.dir || _pend || DBF.busy) return; try { const rv = await dbfRevActual(); if (rv && DBF.rev && rv !== DBF.rev) { if (await confirmar('Hay cambios guardados desde otro equipo en Dropbox. ¿Recargar para verlos?')) location.reload(); else DBF.rev = rv; } } catch (e) { }
@@ -204,3 +204,7 @@ async function dbfCargarInicial() {
 }
 if (GH_MODE) { window.addEventListener('focus', () => setTimeout(dbfCambiosExternos, 400)); }
 if (GH_MODE) setInterval(() => { if (DBF.dir && typeof USR !== 'undefined' && USR) llavesSincronizar(); }, 60000);
+if (GH_MODE) try { // aviso si el sistema está abierto en otra pestaña del mismo navegador (evita guardar versiones distintas)
+  const bc = new BroadcastChannel('vf_nomina'); bc.onmessage = e => { if (e.data === 'hola') bc.postMessage('aqui'); else if (e.data === 'aqui' && !window.__vfAviso) { window.__vfAviso = 1; toast('⚠ El sistema ya está abierto en otra pestaña. Trabaje en una sola para no perder cambios.', 8000); } };
+  bc.postMessage('hola');
+} catch (e) { }

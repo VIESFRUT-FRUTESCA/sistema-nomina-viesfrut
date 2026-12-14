@@ -262,7 +262,7 @@ function editPersona(ced, tab) {
     if ($('#pDel')) $('#pDel').onclick = async () => { if (!await confirmar('¿Eliminar este colaborador del maestro? Sus labores registradas se conservan.')) return; audit('Colaborador eliminado', ced); DB.personal = DB.personal.filter(x => x.cedula !== ced); reindex(); save(); closeModal(); renderPersonal(); };
     form.onsubmit = async e => {
       e.preventDefault(); flujo();
-      const err = (m, paso) => { $('#pMsg').innerHTML = `<div class="errbox">${m}</div>`; if (paso) $('#' + paso).scrollIntoView({ behavior: 'smooth' }); };
+      const err = (m, paso) => { $('#pMsg').innerHTML = `<div class="errbox">${m}</div>`; if (paso) $('#' + paso)?.scrollIntoView({ behavior: 'smooth' }); avisar('No se guardó la ficha:\n\n' + String(m).replace(/<[^>]+>/g, '')); };
       const avisos = []; // ficha registrada: los datos faltantes no impiden actualizar (se advierten)
       const falta = (m, paso) => { if (nuevo) { err(m, paso); return true; } avisos.push(m); return false; };
       if (!validaId()) return err('Revise la cédula, el pasaporte o el código.', 'p1');
@@ -299,7 +299,8 @@ function editPersona(ced, tab) {
       audit(nuevo ? 'Colaborador creado' : (salida ? 'Salida procesada' : 'Colaborador modificado'), `${fd.cedula || ced} ${fd.nombre}${salida ? ' · ' + fd.fSalida + ' ' + (fd.motivoSalida || '') + (fd.obsSalida ? ' · obs: ' + fd.obsSalida : '') : ''}`);
       if (salida) { const us = DB.usuarios.filter(u => u.cedula === ced); if (us.length) audit('Acceso bloqueado por salida', us.map(u => u.usuario).join(', ')); }
       if (nuevo) DB.personal.push({ estado: 'A', ...fd }); else Object.assign(p0, fd);
-      reindex(); saveNow(); closeModal(); toast(nuevo ? 'Colaborador registrado' : 'Ficha actualizada');
+      reindex(); closeModal(); toast((nuevo ? 'Colaborador registrado' : 'Ficha actualizada') + ' · guardando en Dropbox…', 2500);
+      (async () => { try { await saveNow(); if (typeof GH_MODE !== 'undefined' && GH_MODE && _pend) avisar('La ficha se actualizó en pantalla pero NO se pudo guardar en Dropbox todavía. ' + ($('#saveState')?.innerText || '') + '\n\nNo cierre ni recargue: el sistema reintentará. Revise la conexión a internet.'); else toast('✔ ' + (fd.nombre || '') + ': cambios guardados en Dropbox', 3500); } catch (x) { avisar('No se pudo guardar en Dropbox: ' + (x.message || x)); } })();
       if (CUR === 'personal') renderPersonal(); else if (typeof go === 'function' && CUR) go(CUR); // recalcula la vista abierta con la ficha actualizada
       if (nuevo && !contr && conContrato(fd.contrato)) setTimeout(async () => { if (await confirmar('Colaborador afiliado registrado. ¿Desea registrar ahora sus cargas familiares?')) editPersona(fd.cedula, 'cargas'); }, 150);
     };
