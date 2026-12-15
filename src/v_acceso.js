@@ -446,7 +446,7 @@ function cambiarClave(oblig) {
   if (oblig) $('#modal').onclick = null;
 }
 /* Restricciones por perfil: módulos ocultos y reportes permitidos (el superusuario no tiene restricciones) */
-const RESTR_PERFIL = { ASIST_NOM: { ocultar: ['nomina', 'beneficios', 'cierres'], reportes: ['rpRS', 'rpRM', 'rpOP'] } };
+const RESTR_PERFIL = { ASIST_NOM: { ocultar: ['nomina', 'beneficios', 'cierres'], reportes: ['rpRS', 'rpRM', 'rpOP'], asignar: true } };
 function restrPerfil() { const p = PERF(); if (!p || USR?.superusuario) return {}; const n = String(p.nombre || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase(); return p.restric || RESTR_PERFIL[p.id] || (/ASISTENTE DE NOMINA/.test(n) ? RESTR_PERFIL.ASIST_NOM : {}); }
 const oculto = v => (restrPerfil().ocultar || []).includes(v);
 function recortarReportes(root) { const ok = restrPerfil().reportes; if (!ok || !root) return; [...root.querySelectorAll('.card')].slice(1).forEach(c => { if (!ok.some(id => c.querySelector('#' + id))) c.remove(); }); root.querySelectorAll('.kpi').forEach(k => { if (/consolidada|administrativa/i.test(k.querySelector('.l')?.textContent || '')) k.remove(); }); }

@@ -407,7 +407,7 @@ function bindTabsCampo() { $$('#v-campo [data-ct]').forEach(b => b.onclick = () 
 const semCiclo = c => catCargo(c) === 2 ? Math.max(1, Math.round(N(progCfg(c).ciclo || 30) / 6)) : 1;
 const capSem = c => N(progCfg(c === 'DESTALLADOR' ? 'DESHOJADOR' : c).max) * 6;
 function elegiblesCol(hac, col) { const ok = ELEG_COL[col] || [col]; return DB.personal.filter(p => esPersonalCampo(p) && hacBase(p.cc) === hac && ok.includes(cargoNorm(p.subcargo))).sort((a, b) => a.nombre.localeCompare(b.nombre)); }
-const puedeAsig = () => verAdmin() || can('param', 'editar');
+const puedeAsig = () => verAdmin() || can('param', 'editar') || !!restrPerfil().asignar;
 function renderAsigLotes() {
   const hac = IC.hac, L = DB.lotes.filter(l => l.hacienda === hac).sort((a, b) => String(a.lote).localeCompare(String(b.lote), 'es', { numeric: true })), haT = sum(L, l => N(l.ha)), ed = puedeAsig();
   const cols = COL_LOTE.filter(c => c !== 'REGADOR' || L.some(l => l.REGADOR) || elegiblesCol(hac, c).length);
