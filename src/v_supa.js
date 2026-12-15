@@ -74,11 +74,16 @@ function sbFoto(st) {
 }
 function sbProgramar(ms = 350) { clearTimeout(SB.timer); SB.timer = setTimeout(() => sbSync(), ms); }
 function sbEstado(t, err) { const e = $('#saveState'); if (e) e.innerHTML = err ? `<b style="color:#ffb4b4">${esc(t)}</b>` : esc(t); }
+/* ---------- usuarios: no perder cambios de contraseña entre equipos ---------- */
+function sbMezclarUsuarios(rem) { if (!Array.isArray(rem) || !Array.isArray(DB?.usuarios)) return; const M = new Map(rem.map(r => [r.id, r])); for (const u of DB.usuarios) { const r = M.get(u.id); if (r && (r.pwdTs || 0) > (u.pwdTs || 0)) for (const f of ['salt', 'hash', 'debeCambiar', 'pwdTs', 'intentos', 'bloqueoHasta']) if (f in r) u[f] = r[f]; } let prev = []; try { prev = JSON.parse(SB.snap.d.get('usuarios') || '[]') || []; } catch (e) { } const ya = new Set([...DB.usuarios, ...prev].map(u => u.id)); for (const r of rem) if (!ya.has(r.id)) DB.usuarios.push(r); }
+async function sbMezclarRemotoUsuarios() { try { const r = await sbFetch('/rest/v1/docs?select=v&k=eq.usuarios'); const j = r.ok ? await r.json() : []; if (j.length) sbMezclarUsuarios(j[0].v); } catch (e) { console.warn('usuarios', e); } }
+async function sbClaveNube(pw) { if (!SB.on || !pw) return; try { const at = await sbToken(); const r = await fetch(SB.url + '/auth/v1/user', { method: 'PUT', headers: { apikey: SB.key, Authorization: 'Bearer ' + at, 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) }); if (!r.ok) { const j = await r.json().catch(() => ({})); if (!/same/i.test((j.error_code || '') + (j.msg || ''))) throw new Error(j.msg || j.message || ('error ' + r.status)); } } catch (e) { console.warn('clave nube', e); toast('Atención: la nueva contraseña no se pudo registrar en la base en línea (' + (e.message || e) + '). Intente cambiarla de nuevo.'); } }
 async function sbSync() {
   if (!SB.on || !SB.listo) return;
   if (SB.busy) { SB.again = true; return; }
   SB.busy = true; clearTimeout(SB.timer);
   try {
+    if (SB.snap.d.get('usuarios') !== JSON.stringify(DB.usuarios ?? null)) await sbMezclarRemotoUsuarios();
     const meta = `,"dev":${JSON.stringify(SB.dev)},"por":${JSON.stringify(USR?.usuario || '')}`;
     const dUp = [], dS = [], dDel = [], vis = new Set();
     for (const k of Object.keys(DB)) { if (SB_SKIP.has(k)) continue; vis.add(k); const s = JSON.stringify(DB[k] ?? null); if (SB.snap.d.get(k) !== s) { dUp.push(`{"k":${JSON.stringify(k)},"v":${s}${meta}}`); dS.push([k, s]); } }
@@ -135,7 +140,7 @@ async function sbCambio(d) {
     const k = rec.k || old.k; if (!k || SB_SKIP.has(k)) return;
     if (tipo === 'DELETE') { delete DB[k]; SB.snap.d.delete(k); }
     else {
-      if (SB.snap.d.get(k) !== JSON.stringify(DB[k] ?? null)) return; // hay cambios locales sin subir de este dato: prevalecen
+      if (SB.snap.d.get(k) !== JSON.stringify(DB[k] ?? null)) { if (k === 'usuarios') sbMezclarUsuarios(rec.v); return; } // hay cambios locales sin subir de este dato: prevalecen
       let v = rec.v; if (v === undefined || d.errors) { const r = await sbFetch('/rest/v1/docs?select=v&k=eq.' + encodeURIComponent(k)); const j = r.ok ? await r.json() : []; if (!j.length) return; v = j[0].v; }
       DB[k] = v; SB.snap.d.set(k, JSON.stringify(v ?? null));
     }

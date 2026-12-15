@@ -258,7 +258,7 @@ function renderAccesos() {
     $$('[data-ue]').forEach(b => b.onclick = () => editUsuario(DB.usuarios.find(u => u.id === b.dataset.ue)));
     $$('[data-uc]').forEach(b => b.onclick = () => mostrarCredenciales(DB.usuarios.find(u => u.id === b.dataset.uc), null));
     if ($('#uUrl')) $('#uUrl').onchange = e => { DB.config.urlSistema = e.target.value.trim(); audit('Link de ingreso modificado', DB.config.urlSistema); save(); toast('Link de ingreso guardado'); };
-    $$('[data-ur]').forEach(b => b.onclick = () => { const u = DB.usuarios.find(x => x.id === b.dataset.ur); const t = randStr(8); u.salt = randStr(12); u.hash = hashPwd(t, u.salt); llaveUsuario(u.usuario, t); u.debeCambiar = true; u.intentos = 0; u.bloqueoHasta = 0; audit('Clave restablecida', u.usuario); save(); renderAccesos(); mostrarCredenciales(u, t); });
+    $$('[data-ur]').forEach(b => b.onclick = () => { const u = DB.usuarios.find(x => x.id === b.dataset.ur); const t = randStr(8); u.salt = randStr(12); u.hash = hashPwd(t, u.salt); u.pwdTs = Date.now(); llaveUsuario(u.usuario, t); u.debeCambiar = true; u.intentos = 0; u.bloqueoHasta = 0; audit('Clave restablecida', u.usuario); save(); renderAccesos(); mostrarCredenciales(u, t); });
   } else if (AC.tab === 'perf') {
     const P = DB.perfiles;
     B.innerHTML = `<div class="card"><h3>Matriz de permisos por perfil</h3><p class="sub">✔ = permitido. Personal administrativo: solo lo ven los perfiles marcados en “Ve personal administrativo”. Los demás solo ven nómina operativa (campo, cosecha y empaque).</p>
@@ -374,7 +374,7 @@ function editUsuario(u) {
       if (pf.alcance === 'EMPAQUE' && !sel.ccEmp.size) return err('Asigne al menos un empaque.');
       if (u.id === USR.id && pf.id !== 'ADMIN' && !DB.usuarios.some(x => x.id !== USR.id && x.perfil === 'ADMIN' && estadoUsuario(x).ok)) return err('Debe existir al menos otro Administrador activo antes de cambiar su propio perfil.');
       Object.assign(u, { usuario: usr, cedula: p.cedula, nombre: p.nombre, perfil: pf.id, sectores: [...sel.sectores], haciendas: [...sel.haciendas], ccEmp: [...sel.ccEmp], activo: $('#uA').value === '1' });
-      let temp = null; if (pw) { temp = pw; u.salt = randStr(12); u.hash = hashPwd(pw, u.salt); llaveUsuario(usr || u.usuario, pw); u.debeCambiar = $('#uWc').checked; u.intentos = 0; u.bloqueoHasta = 0; if (!nuevo) audit('Contraseña asignada por administrador', u.usuario); }
+      let temp = null; if (pw) { temp = pw; u.salt = randStr(12); u.hash = hashPwd(pw, u.salt); u.pwdTs = Date.now(); llaveUsuario(usr || u.usuario, pw); u.debeCambiar = $('#uWc').checked; u.intentos = 0; u.bloqueoHasta = 0; if (!nuevo) audit('Contraseña asignada por administrador', u.usuario); }
       if (nuevo) { u.creado = new Date().toISOString(); u.creadoPor = USR.usuario; DB.usuarios.push(u); }
       audit(nuevo ? 'Usuario creado' : 'Usuario modificado', `${u.usuario} · ${pf.nombre}`); saveNow(); closeModal(); renderAccesos();
       if (temp) mostrarCredenciales(u, temp);
@@ -415,7 +415,7 @@ function loginScreen(msg) {
       if (!/^[a-z0-9._-]{3,30}$/.test(usr)) return err('Usuario: 3 a 30 caracteres en minúsculas.');
       if (pw.length < 8) return err('La contraseña debe tener al menos 8 caracteres.'); if (pw !== $('#lgW2').value) return err('Las contraseñas no coinciden.');
       if (DB.usuarios.some(x => x.usuario === usr)) return err('Ese usuario ya existe en la base: elija otro nombre de usuario.');
-      const u = { id: 'U' + Date.now(), usuario: usr, cedula: w?.p ? w.p.cedula : '', nombre: w?.p ? w.p.nombre : nomL.toUpperCase(), perfil: 'ADMIN', superusuario: GH_MODE || undefined, sectores: [], haciendas: [], ccEmp: [], activo: true, salt: randStr(12), creado: new Date().toISOString() }; u.hash = hashPwd(pw, u.salt);
+      const u = { id: 'U' + Date.now(), usuario: usr, cedula: w?.p ? w.p.cedula : '', nombre: w?.p ? w.p.nombre : nomL.toUpperCase(), perfil: 'ADMIN', superusuario: GH_MODE || undefined, sectores: [], haciendas: [], ccEmp: [], activo: true, salt: randStr(12), creado: new Date().toISOString() }; u.hash = hashPwd(pw, u.salt); u.pwdTs = Date.now();
       DB.usuarios.push(u); iniciarSesion(u); llaveUsuario(usr, pw); audit(GH_MODE ? 'Superusuario creado' : 'Administrador inicial creado', usr); save(); return;
     }
     const u = DB.usuarios.find(x => x.usuario === $('#lgU').value.trim().toLowerCase());
@@ -440,7 +440,7 @@ function cambiarClave(oblig) {
       const e = m => $('#ccM').innerHTML = `<div class="errbox">${m}</div>`, n = $('#ccN').value;
       if (!oblig && hashPwd($('#ccA').value, USR.salt) !== USR.hash) return e('La contraseña actual no es correcta.');
       if (n.length < 8) return e('Mínimo 8 caracteres.'); if (n !== $('#ccR').value) return e('No coinciden.');
-      USR.salt = randStr(12); USR.hash = hashPwd(n, USR.salt); llaveUsuario(USR.usuario, n); USR.debeCambiar = false; audit('Cambio de contraseña'); save(); closeModal(); toast('Contraseña actualizada');
+      USR.salt = randStr(12); USR.hash = hashPwd(n, USR.salt); USR.pwdTs = Date.now(); llaveUsuario(USR.usuario, n); USR.debeCambiar = false; audit('Cambio de contraseña'); save(); if (typeof sbClaveNube === 'function') sbClaveNube(n); closeModal(); toast('Contraseña actualizada');
     };
   });
   if (oblig) $('#modal').onclick = null;
