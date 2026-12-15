@@ -969,12 +969,17 @@ function migrar(st) {
 }
 /* índices derivados (se reconstruyen tras cambios) */
 let IX = {};
+/* asignación estándar de labores culturales por cargo (RRHH) */
+const LC_ESTANDAR = [['Enfunde - Proteccion', 'LOTERO'], ['Ensunche (Tarifa Nueva)', 'LOTERO'], ['Ensunche (1 Vuelta)', 'LOTERO'], ['Deshoje (Tarifa Nueva)', 'DESHOJADOR'], ['Desvío de Hijos (Tarifa Nueva)', 'DESHOJADOR'], ['Destalle (Tarifa Nueva)', 'DESHOJADOR'], ['Aplicar Selección-Calostro-Condon-Sacar Hijos de Agua', 'SELECTOR'], ['Control Quimico (Aplicar herbicida Tarifa Nueva)', 'CONTROLADOR DE MALEZA'], ['Limpieza de Matas o Deschante', 'DESCHANTADOR'], ['Riego Gran Cañon (Tarifa Nueva)', 'REGADOR'], ['Riego Subfoliar (Tarifa Nueva)', 'REGADOR'], ['Precalibrando', 'LOTERO POLIVALENTE'], ['Cosecha', 'LOTERO POLIVALENTE']];
+const lcK = s => String(norm(s)).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]/g, '');
+function aplicarLcEstandar() { const T = DB.tarCampo || [], ok = [], pend = []; let LC = DB.laboresCargo || []; for (const [lab, cargo] of LC_ESTANDAR) { const k = lcK(lab), M = T.filter(x => lcK(x.labor) === k); if (!M.length) { pend.push(lab); continue; } for (const t of M) { const cod = String(t.cod).toUpperCase(); LC = LC.filter(x => String(x.cod || '').toUpperCase() !== cod); LC.push({ cod, labor: t.labor, cargo }); ok.push(cod); } } DB.laboresCargo = LC; DB.config.lcEstandar = { ts: new Date().toISOString(), ok: ok.length, pend }; return { ok, pend }; }
 function reindex() {
   IX.pByCed = new Map(DB.personal.map(p => [p.cedula, p]));
   IX.pByNom = new Map(DB.personal.map(p => [norm(p.nombre), p]));
   IX.tar = new Map(DB.tarCampo.map(t => [t.cod.toUpperCase(), t]));
   IX.tarC = new Map(DB.tarContr.map(t => [t.cod.toUpperCase(), t]));
   IX.fla = new Map(DB.fla.map(f => [f.hacienda, f]));
+  if (DB.config && !DB.config.lcEstandar && (DB.tarCampo || []).length) aplicarLcEstandar(); // asignación estándar de labores por cargo (una sola vez)
   if (!DB.config?.destalleSeparado) (DB.laboresCargo || []).forEach(x => { if (norm(x.cargo) === 'DESTALLADOR') x.cargo = 'DESHOJADOR'; }); // el destalle es otra labor del deshojador (Parámetros › Labores por cargo)
   IX.codCargo = new Map(DB.laboresCargo.filter(x => x.cod && x.cargo !== 'DESTALLADOR').map(x => [x.cod.toUpperCase(), x.cargo]));
   ['LC17D', 'LC17B'].forEach(c => IX.codCargo.set(c, 'BOMBERO'));
@@ -7179,10 +7184,10 @@ function bindGrid(root, rows, onChange, onDel) {
 const PR = { tab: 'gen', hac: '' };
 function renderParametros(host) {
   PR._last = host || null;
-  const tabs = [['gen', 'Configuración'], ['tc', 'Tarifario campo'], ['tco', 'Tarifario contratista'], ['cal', 'Calendario'], ['cortes', 'Calendario de pagos'], ['mc', 'Matriz de cargos']];
+  const tabs = [['gen', 'Configuración'], ['tc', 'Tarifario campo'], ['lc', 'Labores por cargo'], ['tco', 'Tarifario contratista'], ['cal', 'Calendario'], ['cortes', 'Calendario de pagos'], ['mc', 'Matriz de cargos']];
   $$('#prBody').forEach(e => e.remove()); // evita dos #prBody (Parámetros y Configuración de campo)
   if (host) { const vp = $('#v-param'); if (vp) vp.innerHTML = ''; PR.tab = host.tab; $(host.el).innerHTML = '<div id="prBody"></div>'; }
-  else { if (['fla', 'prog', 'lc', 'lot'].includes(PR.tab)) PR.tab = 'gen';
+  else { if (['fla', 'prog', 'lot'].includes(PR.tab)) PR.tab = 'gen';
   $('#v-param').innerHTML = `<h1 class="vt">Parámetros del sistema</h1><p class="vs">Tarifarios, esquemas autorizados y reglas de cálculo. Los cambios se aplican a los nuevos registros y a todos los cálculos de cumplimiento y nómina.</p>
   <div class="tabs2">${tabs.map(([k, l]) => `<button data-t="${k}" class="${PR.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div><div class="card" id="prBody"></div>`;
   $$('#v-param [data-t]').forEach(b => b.onclick = () => { PR.tab = b.dataset.t; renderParametros(PR._last); });
@@ -7237,10 +7242,24 @@ function renderParametros(host) {
     $$('.pgK').forEach(i => i.onchange = () => setP(i.dataset.c, i.dataset.k, N(i.value)));
     $$('.pgE').forEach(i => i.onchange = () => { DB.config.empresaHac[i.dataset.h] = i.value; done(); });
   } else if (PR.tab === 'lc') {
-    B.innerHTML = `<h3>Labores asignadas por cargo</h3><p class="sub">Determina las labores sugeridas al ingresar y el cargo con que se cuenta a un colaborador sin cargo en el listado.</p><div class="row" style="margin-bottom:10px;align-items:flex-end"><label class="f w2">Destalle<select id="lcDest"><option value="0"${DB.config.destalleSeparado ? '' : ' selected'}>Lo realiza el DESHOJADOR del lote (otra labor del deshojador)</option><option value="1"${DB.config.destalleSeparado ? ' selected' : ''}>Responsable de destalle aparte en cada lote</option></select></label><button class="btn" id="lcAdd">+ Fila</button></div><p class="small muted" style="margin:-4px 0 10px">Con la primera opción no existe el cargo destallador: las labores de destalle se asignan al cargo DESHOJADOR y en la asignación por lote no aparece la columna DESTALLADOR. Para agregar más labores a un cargo, use “+ Fila” con el código de la labor y el cargo.</p>${editGrid(DB.laboresCargo, [{k: 'cod', h: 'Código', w: 80}, {k: 'labor', h: 'Labor', w: 360}, {k: 'cargo', h: 'Cargo', w: 200}], {del: 1})}`;
-    bindGrid(B, DB.laboresCargo, (r, k) => { if (k === 'cod') { r.cod = norm(r.cod); r.labor = IX.tar.get(r.cod)?.labor || r.labor; } done(); }, () => { done(); renderParametros(PR._last); });
-    $('#lcAdd').onclick = () => { DB.laboresCargo.push({ cod: '', labor: '', cargo: 'LOTERO' }); done(); renderParametros(PR._last); };
-    $('#lcDest').onchange = e => { DB.config.destalleSeparado = e.target.value === '1'; done(); renderParametros(PR._last); };
+    const ed = can('param', 'editar'), T = [...(DB.tarCampo || [])].sort((a, b) => String(a.labor).localeCompare(String(b.labor))), U = c => String(c || '').toUpperCase();
+    const CG = uniq([...cargosArea('CAMPO').filter(r => r.c === 'TRABAJADOR DE CAMPO' || r.c === 'TRABAJADOR DE COSECHA').map(r => r.s), ...(DB.laboresCargo || []).map(x => x.cargo)].filter(Boolean)).sort();
+    const optLab = v => '<option value="">— labor del tarifario —</option>' + T.map(t => `<option value="${esc(t.cod)}"${U(t.cod) === U(v) ? ' selected' : ''}>${esc(t.cod)} · ${esc(t.labor)}</option>`).join('');
+    const optCar = v => CG.map(c => `<option${c === v ? ' selected' : ''}>${esc(c)}</option>`).join('');
+    const L = (DB.laboresCargo || []).map((x, i) => ({ x, i })).sort((a, b) => String(a.x.cargo).localeCompare(String(b.x.cargo)) || String(a.x.labor).localeCompare(String(b.x.labor)));
+    const st = DB.config.lcEstandar, sep = !!DB.config.destalleSeparado;
+    B.innerHTML = `<h3>Labores asignadas por cargo</h3><p class="sub">Define qué labores realiza cada cargo de campo. Se usan al ingresar labores, en la asignación por lote y para contar a un colaborador sin cargo en el listado. Cambie el cargo de una labor en la lista o asigne una labor nueva con su cargo.</p>
+     <div class="row" style="margin-bottom:10px;align-items:flex-end"><label class="f w2">Destalle<select id="lcDest" ${ed ? '' : 'disabled'}><option value="0"${sep ? '' : ' selected'}>Lo realiza el DESHOJADOR del lote (otra labor del deshojador)</option><option value="1"${sep ? ' selected' : ''}>Responsable de destalle aparte en cada lote</option></select></label>${ed ? '<button class="btn" id="lcStd" title="Labores culturales: enfunde, ensunche, deshoje, desvío de hijos, destalle, selección, control químico, deschante, riego, precalibrado y cosecha">Aplicar asignación estándar</button>' : ''}</div>
+     ${st?.pend?.length ? `<div class="warnbox small" style="margin-bottom:10px">Labores de la asignación estándar que no se encontraron en el tarifario de campo: <b>${st.pend.map(esc).join(', ')}</b>. Asígnelas abajo eligiendo la labor equivalente del tarifario.</div>` : ''}
+     ${ed ? `<div class="row" style="margin-bottom:10px;align-items:flex-end"><label class="f w2">Labor<select id="lcNL">${optLab('')}</select></label><label class="f">Cargo<select id="lcNC">${optCar('LOTERO')}</select></label><button class="btn pri" id="lcAdd">+ Asignar labor</button></div>` : ''}
+     <div class="tw" style="max-height:560px"><table class="t"><thead><tr><th>Cargo</th><th>Código</th><th>Labor</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>${L.map(({ x, i }) => `<tr><td>${ed ? `<select data-lcc="${i}">${optCar(x.cargo)}</select>` : esc(x.cargo)}</td><td>${esc(x.cod)}</td><td>${esc(IX.tar.get(U(x.cod))?.labor || x.labor || '')}${x.cod && !IX.tar.get(U(x.cod)) ? ' <span class="pill wa">no está en el tarifario</span>' : ''}</td>${ed ? `<td><button class="btn sm dan" data-lcd="${i}" title="Quitar la labor de este cargo">✕</button></td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+    if (ed) {
+      $('#lcDest').onchange = e => { DB.config.destalleSeparado = e.target.value === '1'; done(); renderParametros(PR._last); };
+      $('#lcStd').onclick = async () => { if (!await confirmar('¿Aplicar la asignación estándar de labores por cargo? Las 13 labores culturales quedan con el cargo indicado (deshoje, desvío de hijos y destalle al DESHOJADOR; precalibrado y cosecha al LOTERO POLIVALENTE, etc.).')) return; const r = aplicarLcEstandar(); done(); toast(`${r.ok.length} labores asignadas${r.pend.length ? ' · ' + r.pend.length + ' sin encontrar en el tarifario' : ''}`); renderParametros(PR._last); };
+      $('#lcAdd').onclick = () => { const cod = U($('#lcNL').value), cargo = $('#lcNC').value; if (!cod) return toast('Elija la labor del tarifario'); DB.laboresCargo = DB.laboresCargo || []; if (DB.laboresCargo.some(x => U(x.cod) === cod && x.cargo === cargo)) return toast('Esa labor ya está asignada a ' + cargo); DB.laboresCargo.push({ cod, labor: IX.tar.get(cod)?.labor || '', cargo }); done(); renderParametros(PR._last); };
+      $$('[data-lcc]').forEach(s => s.onchange = () => { DB.laboresCargo[+s.dataset.lcc].cargo = s.value; done(); renderParametros(PR._last); });
+      $$('[data-lcd]').forEach(b => b.onclick = async () => { if (!await confirmar('¿Quitar esta labor del cargo?')) return; DB.laboresCargo.splice(+b.dataset.lcd, 1); done(); renderParametros(PR._last); });
+    }
   } else if (PR.tab === 'lot') {
     if (!PR.hac) PR.hac = IX.haciendas[0];
     const rows = DB.lotes.filter(l => l.hacienda === PR.hac);
