@@ -1678,11 +1678,16 @@ function sbFoto(st) {
 }
 function sbProgramar(ms = 350) { clearTimeout(SB.timer); SB.timer = setTimeout(() => sbSync(), ms); }
 function sbEstado(t, err) { const e = $('#saveState'); if (e) e.innerHTML = err ? `<b style="color:#ffb4b4">${esc(t)}</b>` : esc(t); }
+/* ---------- usuarios: no perder cambios de contraseña entre equipos ---------- */
+function sbMezclarUsuarios(rem) { if (!Array.isArray(rem) || !Array.isArray(DB?.usuarios)) return; const M = new Map(rem.map(r => [r.id, r])); for (const u of DB.usuarios) { const r = M.get(u.id); if (r && (r.pwdTs || 0) > (u.pwdTs || 0)) for (const f of ['salt', 'hash', 'debeCambiar', 'pwdTs', 'intentos', 'bloqueoHasta']) if (f in r) u[f] = r[f]; } let prev = []; try { prev = JSON.parse(SB.snap.d.get('usuarios') || '[]') || []; } catch (e) { } const ya = new Set([...DB.usuarios, ...prev].map(u => u.id)); for (const r of rem) if (!ya.has(r.id)) DB.usuarios.push(r); }
+async function sbMezclarRemotoUsuarios() { try { const r = await sbFetch('/rest/v1/docs?select=v&k=eq.usuarios'); const j = r.ok ? await r.json() : []; if (j.length) sbMezclarUsuarios(j[0].v); } catch (e) { console.warn('usuarios', e); } }
+async function sbClaveNube(pw) { if (!SB.on || !pw) return; try { const at = await sbToken(); const r = await fetch(SB.url + '/auth/v1/user', { method: 'PUT', headers: { apikey: SB.key, Authorization: 'Bearer ' + at, 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) }); if (!r.ok) { const j = await r.json().catch(() => ({})); if (!/same/i.test((j.error_code || '') + (j.msg || ''))) throw new Error(j.msg || j.message || ('error ' + r.status)); } } catch (e) { console.warn('clave nube', e); toast('Atención: la nueva contraseña no se pudo registrar en la base en línea (' + (e.message || e) + '). Intente cambiarla de nuevo.'); } }
 async function sbSync() {
   if (!SB.on || !SB.listo) return;
   if (SB.busy) { SB.again = true; return; }
   SB.busy = true; clearTimeout(SB.timer);
   try {
+    if (SB.snap.d.get('usuarios') !== JSON.stringify(DB.usuarios ?? null)) await sbMezclarRemotoUsuarios();
     const meta = `,"dev":${JSON.stringify(SB.dev)},"por":${JSON.stringify(USR?.usuario || '')}`;
     const dUp = [], dS = [], dDel = [], vis = new Set();
     for (const k of Object.keys(DB)) { if (SB_SKIP.has(k)) continue; vis.add(k); const s = JSON.stringify(DB[k] ?? null); if (SB.snap.d.get(k) !== s) { dUp.push(`{"k":${JSON.stringify(k)},"v":${s}${meta}}`); dS.push([k, s]); } }
@@ -1739,7 +1744,7 @@ async function sbCambio(d) {
     const k = rec.k || old.k; if (!k || SB_SKIP.has(k)) return;
     if (tipo === 'DELETE') { delete DB[k]; SB.snap.d.delete(k); }
     else {
-      if (SB.snap.d.get(k) !== JSON.stringify(DB[k] ?? null)) return; // hay cambios locales sin subir de este dato: prevalecen
+      if (SB.snap.d.get(k) !== JSON.stringify(DB[k] ?? null)) { if (k === 'usuarios') sbMezclarUsuarios(rec.v); return; } // hay cambios locales sin subir de este dato: prevalecen
       let v = rec.v; if (v === undefined || d.errors) { const r = await sbFetch('/rest/v1/docs?select=v&k=eq.' + encodeURIComponent(k)); const j = r.ok ? await r.json() : []; if (!j.length) return; v = j[0].v; }
       DB[k] = v; SB.snap.d.set(k, JSON.stringify(v ?? null));
     }
@@ -6859,7 +6864,7 @@ function renderAccesos() {
     $$('[data-ue]').forEach(b => b.onclick = () => editUsuario(DB.usuarios.find(u => u.id === b.dataset.ue)));
     $$('[data-uc]').forEach(b => b.onclick = () => mostrarCredenciales(DB.usuarios.find(u => u.id === b.dataset.uc), null));
     if ($('#uUrl')) $('#uUrl').onchange = e => { DB.config.urlSistema = e.target.value.trim(); audit('Link de ingreso modificado', DB.config.urlSistema); save(); toast('Link de ingreso guardado'); };
-    $$('[data-ur]').forEach(b => b.onclick = () => { const u = DB.usuarios.find(x => x.id === b.dataset.ur); const t = randStr(8); u.salt = randStr(12); u.hash = hashPwd(t, u.salt); llaveUsuario(u.usuario, t); u.debeCambiar = true; u.intentos = 0; u.bloqueoHasta = 0; audit('Clave restablecida', u.usuario); save(); renderAccesos(); mostrarCredenciales(u, t); });
+    $$('[data-ur]').forEach(b => b.onclick = () => { const u = DB.usuarios.find(x => x.id === b.dataset.ur); const t = randStr(8); u.salt = randStr(12); u.hash = hashPwd(t, u.salt); u.pwdTs = Date.now(); llaveUsuario(u.usuario, t); u.debeCambiar = true; u.intentos = 0; u.bloqueoHasta = 0; audit('Clave restablecida', u.usuario); save(); renderAccesos(); mostrarCredenciales(u, t); });
   } else if (AC.tab === 'perf') {
     const P = DB.perfiles;
     B.innerHTML = `<div class="card"><h3>Matriz de permisos por perfil</h3><p class="sub">✔ = permitido. Personal administrativo: solo lo ven los perfiles marcados en “Ve personal administrativo”. Los demás solo ven nómina operativa (campo, cosecha y empaque).</p>
@@ -6975,7 +6980,7 @@ function editUsuario(u) {
       if (pf.alcance === 'EMPAQUE' && !sel.ccEmp.size) return err('Asigne al menos un empaque.');
       if (u.id === USR.id && pf.id !== 'ADMIN' && !DB.usuarios.some(x => x.id !== USR.id && x.perfil === 'ADMIN' && estadoUsuario(x).ok)) return err('Debe existir al menos otro Administrador activo antes de cambiar su propio perfil.');
       Object.assign(u, { usuario: usr, cedula: p.cedula, nombre: p.nombre, perfil: pf.id, sectores: [...sel.sectores], haciendas: [...sel.haciendas], ccEmp: [...sel.ccEmp], activo: $('#uA').value === '1' });
-      let temp = null; if (pw) { temp = pw; u.salt = randStr(12); u.hash = hashPwd(pw, u.salt); llaveUsuario(usr || u.usuario, pw); u.debeCambiar = $('#uWc').checked; u.intentos = 0; u.bloqueoHasta = 0; if (!nuevo) audit('Contraseña asignada por administrador', u.usuario); }
+      let temp = null; if (pw) { temp = pw; u.salt = randStr(12); u.hash = hashPwd(pw, u.salt); u.pwdTs = Date.now(); llaveUsuario(usr || u.usuario, pw); u.debeCambiar = $('#uWc').checked; u.intentos = 0; u.bloqueoHasta = 0; if (!nuevo) audit('Contraseña asignada por administrador', u.usuario); }
       if (nuevo) { u.creado = new Date().toISOString(); u.creadoPor = USR.usuario; DB.usuarios.push(u); }
       audit(nuevo ? 'Usuario creado' : 'Usuario modificado', `${u.usuario} · ${pf.nombre}`); saveNow(); closeModal(); renderAccesos();
       if (temp) mostrarCredenciales(u, temp);
@@ -7016,7 +7021,7 @@ function loginScreen(msg) {
       if (!/^[a-z0-9._-]{3,30}$/.test(usr)) return err('Usuario: 3 a 30 caracteres en minúsculas.');
       if (pw.length < 8) return err('La contraseña debe tener al menos 8 caracteres.'); if (pw !== $('#lgW2').value) return err('Las contraseñas no coinciden.');
       if (DB.usuarios.some(x => x.usuario === usr)) return err('Ese usuario ya existe en la base: elija otro nombre de usuario.');
-      const u = { id: 'U' + Date.now(), usuario: usr, cedula: w?.p ? w.p.cedula : '', nombre: w?.p ? w.p.nombre : nomL.toUpperCase(), perfil: 'ADMIN', superusuario: GH_MODE || undefined, sectores: [], haciendas: [], ccEmp: [], activo: true, salt: randStr(12), creado: new Date().toISOString() }; u.hash = hashPwd(pw, u.salt);
+      const u = { id: 'U' + Date.now(), usuario: usr, cedula: w?.p ? w.p.cedula : '', nombre: w?.p ? w.p.nombre : nomL.toUpperCase(), perfil: 'ADMIN', superusuario: GH_MODE || undefined, sectores: [], haciendas: [], ccEmp: [], activo: true, salt: randStr(12), creado: new Date().toISOString() }; u.hash = hashPwd(pw, u.salt); u.pwdTs = Date.now();
       DB.usuarios.push(u); iniciarSesion(u); llaveUsuario(usr, pw); audit(GH_MODE ? 'Superusuario creado' : 'Administrador inicial creado', usr); save(); return;
     }
     const u = DB.usuarios.find(x => x.usuario === $('#lgU').value.trim().toLowerCase());
@@ -7041,7 +7046,7 @@ function cambiarClave(oblig) {
       const e = m => $('#ccM').innerHTML = `<div class="errbox">${m}</div>`, n = $('#ccN').value;
       if (!oblig && hashPwd($('#ccA').value, USR.salt) !== USR.hash) return e('La contraseña actual no es correcta.');
       if (n.length < 8) return e('Mínimo 8 caracteres.'); if (n !== $('#ccR').value) return e('No coinciden.');
-      USR.salt = randStr(12); USR.hash = hashPwd(n, USR.salt); llaveUsuario(USR.usuario, n); USR.debeCambiar = false; audit('Cambio de contraseña'); save(); closeModal(); toast('Contraseña actualizada');
+      USR.salt = randStr(12); USR.hash = hashPwd(n, USR.salt); USR.pwdTs = Date.now(); llaveUsuario(USR.usuario, n); USR.debeCambiar = false; audit('Cambio de contraseña'); save(); if (typeof sbClaveNube === 'function') sbClaveNube(n); closeModal(); toast('Contraseña actualizada');
     };
   });
   if (oblig) $('#modal').onclick = null;
