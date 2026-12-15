@@ -5296,6 +5296,8 @@ function calcDecimo(tipo, anio, opt = {}) {
   }).filter(r => r.dev > 0.004) };
 }
 function renderBeneficios() {
+  { const sg = sigBen(), cambiados = Object.values(DB.procBen || {}).filter(P => P.estado === 'ABIERTO' && P.sig !== sg);
+    if (cambiados.length) { cambiados.forEach(P => abrirProceso(P.tipo, P.anio)); BS.pk = null; BS.val = null; save(); setTimeout(() => toast(`Recalculado con los cambios de las fichas y nóminas: ${cambiados.map(P => BEN_T[P.tipo].toLowerCase() + ' ' + P.anio).join(', ')} (se conservan los ajustes manuales)`, 5000), 300); } }
   if (!BS.anio) { const t = todayIso(); BS.anio = +t.slice(0, 4) + (+t.slice(5, 7) >= 3 && BS.tab === 'd14' ? 1 : 0); }
   const T = [['d13', 'Décimo tercero'], ['d14', 'Décimo cuarto'], ['bonos', 'Bonificaciones adicionales'], ['pagos', 'Periodos y estado']];
   $('#v-beneficios').innerHTML = `<h1 class="vt">Beneficios sociales</h1><p class="vs">Cálculo de décimo tercero y décimo cuarto con los pagos, transferencias y resúmenes para contabilidad; y bonificaciones adicionales que se registran en la columna BONIFICACION de las nóminas.</p>
@@ -5336,7 +5338,10 @@ function retSugerida(tipo, anio, f, p) {
   return { v: 0, o: '' };
 }
 /* Firma de los datos base: si cambian las nóminas (correcciones, nuevos meses) o el personal, el proceso ABIERTO se recalcula solo */
-function sigBen() { return [DB.config.nomHistCargado || '', Object.keys(DB.config.nomHistCorr || {}).sort().join(','), DB.config.matrizAplicada || '', Object.keys(DB.nomHist || {}).length, (DB.respaldos || []).filter(r => ['OPERATIVA', 'ADMINISTRATIVA'].includes(r.tipo) && r.estado !== 'ANULADO').length, DB.config.decSoloCerradas ? 1 : 0, Object.entries(DB.anticiposBen || {}).map(([k, l]) => k + ':' + l.length + ':' + sum(l, x => N(x.valor))).join(','), (DB.personal || []).filter(p => p.retJud === 'SI').map(p => p.cedula + (p.retModo || '') + (p.retValor || '') + (p.retPorc || '') + (p.retPension || '')).join(',')].join('|'); }
+function sigBen() { return [DB.config.nomHistCargado || '', Object.keys(DB.config.nomHistCorr || {}).sort().join(','), DB.config.matrizAplicada || '', Object.keys(DB.nomHist || {}).length, (DB.respaldos || []).filter(r => ['OPERATIVA', 'ADMINISTRATIVA'].includes(r.tipo) && r.estado !== 'ANULADO').length, DB.config.decSoloCerradas ? 1 : 0, Object.entries(DB.anticiposBen || {}).map(([k, l]) => k + ':' + l.length + ':' + sum(l, x => N(x.valor))).join(','), firmaPersonalBen()].join('|'); }
+/* Firma de las fichas: cualquier cambio en datos que afectan el décimo (salida, ingreso, contrato, mensualiza, pago, retención…) recalcula el proceso abierto */
+const BEN_CAMPOS = ['fSalida', 'motivoSalida', 'estado', 'fIess', 'fIngreso', 'fIngresoReal', 'contrato', 'd13', 'd14', 'horas', 'empresa', 'nomina', 'cargo', 'cc', 'genero', 'tipoPago', 'banco', 'cuenta', 'tipoCuenta', 'codSectorial', 'tipoDiscap', 'apellidos', 'nombres', 'nombre', 'retJud', 'retModo', 'retValor', 'retPorc', 'retPension'];
+function firmaPersonalBen() { let h = 5381; for (const p of DB.personal || []) { const t = p.cedula + '|' + BEN_CAMPOS.map(k => p[k] ?? '').join('|'); for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; } return (DB.personal || []).length + ':' + (h >>> 0).toString(36); }
 function abrirProceso(tipo, anio) {
   const k = procKey(tipo, anio), prev = DB.procBen?.[k];
   const filas = filasProceso(tipo, anio), man = new Map((prev?.filas || []).filter(f => f.manual).map(f => [f.ced, f]));
@@ -5478,7 +5483,7 @@ function valPanel(V) {
    <div class="tw" style="max-height:260px"><table class="t"><thead><tr><th>Tipo</th><th>Observación</th><th class="n">Casos</th></tr></thead><tbody>${g || '<tr><td colspan="3">Sin observaciones</td></tr>'}</tbody></table></div></div>`;
 }
 function bsDecimo(B, tipo) {
-  { const P0 = procBen(tipo, BS.anio); if (P0 && P0.estado === 'ABIERTO' && P0.sig !== sigBen()) { abrirProceso(tipo, BS.anio); BS.pk = null; save(); setTimeout(() => toast('Proceso recalculado con las nóminas y el personal actualizados (se conservan los ajustes manuales)', 4000), 300); } }
+  { const P0 = procBen(tipo, BS.anio); if (P0 && P0.estado === 'ABIERTO' && P0.sig !== sigBen()) { abrirProceso(tipo, BS.anio); BS.pk = null; BS.val = null; save(); setTimeout(() => toast('Proceso recalculado con los cambios de las fichas y nóminas (salidas, ingresos, contratos…); se conservan los ajustes manuales', 5000), 300); } }
   const lbl = BEN_T[tipo], P = procBen(tipo, BS.anio), D = calcDecimo(tipo, BS.anio, { proy: P ? P.proy : proyBen() }), abierto = P?.estado === 'ABIERTO', cerrado = P?.estado === 'CERRADO';
   const base = P ? P.filas : filasProceso(tipo, BS.anio);
   const rows = base.filter(f => (verAdmin() || f.nomina !== 'ADMINISTRATIVA') && (!BS.cia || f.cia === BS.cia) && (!BS.nom || f.nomina === BS.nom) && (!BS.solo || !f.mens) && (!BS.q || norm(f.nom + ' ' + f.ced).includes(norm(BS.q))))
