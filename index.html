@@ -3496,8 +3496,10 @@ function editPersona(ced, tab) {
       setPaso('p3', on3, !on2 ? '<span class="pill nd">NO APLICA</span>' : on3 ? ((N(g('sueldo').value) > 0 && g('fIess').value) ? '<span class="pill ok">COMPLETO</span>' : '<span class="pill wa">PENDIENTE</span>') : '<span class="pill nd">SOLO INDEFINIDO / T. PARCIAL</span>');
     };
     form.addEventListener('input', flujo); form.addEventListener('change', e => {
-      if (e.target.name === 'contrato' && conContrato(e.target.value)) { if (/PARCIAL/.test(norm(e.target.value)) && N(g('horas').value) >= 1) g('horas').value = 0.5; if (!g('fIess').value) g('fIess').value = (p0 && !conContrato(p0.contrato) ? todayIso() : '') || g('fIngreso').value || g('fIngresoReal').value; ['d13', 'd14'].forEach(k => g(k).value = g(k).value || 'NO'); }
+      if (e.target.name === 'contrato' && conContrato(e.target.value)) { if (/PARCIAL/.test(norm(e.target.value)) && N(g('horas').value) >= 1) g('horas').value = 0.5; g('fIess').value = g('fIngreso').value || g('fIess').value || g('fIngresoReal').value; ['d13', 'd14'].forEach(k => g(k).value = g(k).value || 'NO'); }
       if (e.target.name === 'fIngresoReal' && !g('fIngreso').value) g('fIngreso').value = e.target.value;
+      if (e.target.name === 'fIngreso' && g('fIess') && e.target.value && conContrato(g('contrato').value)) g('fIess').value = e.target.value;
+      if (e.target.name === 'fIess' && e.target.value && g('fIngreso') && !g('fIngreso').disabled) g('fIngreso').value = e.target.value;
       if (e.target.name === 'actSectorial') { const m = DB.personal.find(x => x.actSectorial === e.target.value && x.codSectorial); if (m && !g('codSectorial').value) g('codSectorial').value = m.codSectorial; }
       if (e.target.name === 'cc' && EMP_CC.includes(e.target.value) && !g('cargo').value) g('cargo').value = 'TRABAJADOR DE EMPAQUE';
       flujo();
@@ -3529,6 +3531,7 @@ function editPersona(ced, tab) {
         if ((!fd.fNac || !fd.fIngresoReal || !fd.contrato || !fd.empresa || !fd.nomina) && falta('Paso 2: falta fecha de nacimiento, fecha de ingreso, empresa, nómina o tipo de contrato.', 'p2')) return;
         const ed = fd.fNac && fd.fIngresoReal ? edadA(fd.fNac, fd.fIngresoReal) : null; if (ed != null && ed < 15 && falta('La edad al ingreso es menor a 15 años: revise la fecha de nacimiento.', 'p2')) return;
         if (fd.nomina === 'ADMINISTRATIVA' && !verAdmin()) return err('Su perfil no puede registrar personal administrativo.', 'p2');
+        fd.fIngreso = fd.fIngreso || p.fIngreso || fd.fIngresoReal || fd.fIess; if (conContrato(fd.contrato) && fd.fIngreso) fd.fIess = fd.fIngreso; if (!fd.fIngresoReal) fd.fIngresoReal = fd.fIngreso; // F. ingreso al sistema = F. IESS; la F. real solo cambia si es distinta
         if (conContrato(fd.contrato)) { fd.horas = N(fd.horas) || 1; fd.sueldo = N(fd.sueldo); fd.vacTomados = fd.vacTomados === '' ? '' : N(fd.vacTomados); fd.vacSaldoIni = fd.vacSaldoIni === '' ? '' : N(fd.vacSaldoIni); if ((!(fd.sueldo > 0) || !fd.fIess) && falta('Paso 3: falta el sueldo o la fecha de aviso de entrada al IESS (los beneficios se calculan con esos datos).', 'p3')) return; }
         else Object.assign(fd, { horas: N(p.horas) || 1, sueldo: N(fd.sueldo) || N(p.sueldo) || DB.config.sbu, d13: 'NO', d14: 'NO', fr: 'NO', fIess: '' });
         fd.fIngreso = fd.fIngreso || p.fIngreso || fd.fIngresoReal;
@@ -6668,7 +6671,7 @@ const SUGERIR_PERFIL = [[/GERENTE GENERAL|PRESIDENTE/, 'GG'], [/GERENTE.*(RECURS
 let USR = null;
 const perfilDe = u => DB.perfiles.find(p => p.id === u?.perfil);
 const PERF = () => perfilDe(USR);
-function can(mod, act = 'ver') { const p = PERF(); if (!p) return false; if (mod === 'bi') mod = 'registro'; if (mod === 'operativa' || mod === 'beneficios') return (p.permisos.nomina || []).includes({ ver: 'ver', editar: 'calcular', crear: 'calcular', cerrar: 'cerrar' }[act] || act); if (mod === 'administrativo') return !!p.verAdmin && (p.permisos.nomina || []).includes({ ver: 'ver', editar: 'calcular', crear: 'calcular', cerrar: 'cerrar' }[act] || act); return !!(p.permisos[mod] || []).includes(act); }
+function can(mod, act = 'ver') { const p = PERF(); if (!p) return false; if (mod === 'bi') mod = 'registro'; if (mod === 'operativa' || mod === 'beneficios') return (p.permisos.nomina || []).includes({ ver: 'ver', editar: 'calcular', crear: 'calcular', cerrar: 'cerrar' }[act] || act); if (mod === 'administrativo') return !!p.verAdmin && (p.permisos.nomina || []).includes({ ver: 'ver', editar: 'calcular', crear: 'calcular', cerrar: 'cerrar' }[act] || act); return !!(p.permisos[mod] || []).includes(act) || !!(restrPerfil().permisos?.[mod] || []).includes(act); }
 const esPriv = () => !!PERF()?.privilegiado;
 const verAdmin = () => !!PERF()?.verAdmin;
 function personaUsuario(u) { return IX.pByCed.get(u.cedula); }
@@ -7052,7 +7055,7 @@ function cambiarClave(oblig) {
   if (oblig) $('#modal').onclick = null;
 }
 /* Restricciones por perfil: módulos ocultos y reportes permitidos (el superusuario no tiene restricciones) */
-const RESTR_PERFIL = { ASIST_NOM: { ocultar: ['nomina', 'beneficios', 'cierres'], reportes: ['rpRS', 'rpRM', 'rpOP'], asignar: true } };
+const RESTR_PERFIL = { ASIST_NOM: { ocultar: ['nomina', 'beneficios', 'cierres'], reportes: ['rpRS', 'rpRM', 'rpOP'], asignar: true, permisos: { personal: ['ver', 'editar'] } } };
 function restrPerfil() { const p = PERF(); if (!p || USR?.superusuario) return {}; const n = String(p.nombre || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase(); return p.restric || RESTR_PERFIL[p.id] || (/ASISTENTE DE NOMINA/.test(n) ? RESTR_PERFIL.ASIST_NOM : {}); }
 const oculto = v => (restrPerfil().ocultar || []).includes(v);
 function recortarReportes(root) { const ok = restrPerfil().reportes; if (!ok || !root) return; [...root.querySelectorAll('.card')].slice(1).forEach(c => { if (!ok.some(id => c.querySelector('#' + id))) c.remove(); }); root.querySelectorAll('.kpi').forEach(k => { if (/consolidada|administrativa/i.test(k.querySelector('.l')?.textContent || '')) k.remove(); }); }
