@@ -148,6 +148,7 @@ async function importListado(f) {
     const { rows } = await XL.read(f); const hi = rows.findIndex(r => r && r.some(c => norm(c) === 'CEDULA'));
     if (hi < 0) throw new Error('No se encontró la columna CEDULA');
     const H = rows[hi].map(norm), map = {}; LISTADO_COLS.forEach(([k, h]) => { if (k) { const i = H.indexOf(norm(h)); if (i >= 0) map[k] = i; } });
+    [['estado', 'ESTADO'], ['motivoSalida', 'MOTIVO DE SALIDA']].forEach(([k, h]) => { const i = H.indexOf(norm(h)); if (i >= 0) map[k] = i; });
     let nuevos = 0, act = 0;
     for (const r of rows.slice(hi + 1)) {
       let ced = String(r[map.cedula] ?? '').trim(); if (!ced) continue; if (/^\d{9}$/.test(ced)) ced = '0' + ced;
@@ -158,10 +159,12 @@ async function importListado(f) {
         if (['nombre', 'estadoCivil', 'nivelEstudios', 'tipoVivienda', 'provincia', 'canton', 'parroquia'].includes(k)) v = norm(v);
         rec[k] = v;
       }
-      rec.cedula = ced; if (rec.fSalida) rec.estado = 'I';
+      rec.cedula = ced; if (rec.estado) rec.estado = /^(A|ACTIVO)$/i.test(rec.estado) ? 'A' : 'I'; if (rec.estado === 'A') { rec.fSalida = ''; rec.motivoSalida = ''; } if (rec.fSalida) rec.estado = 'I'; if (rec.fIngreso && !rec.fIngresoReal) rec.fIngresoReal = rec.fIngreso;
       const ex = IX.pByCed.get(ced); if (ex) { Object.assign(ex, rec); act++; } else { DB.personal.push({ estado: 'A', horas: 1, sueldo: DB.config.sbu, d13: 'NO', d14: 'NO', fr: 'NO', ...rec }); nuevos++; }
     }
-    reindex(); save(); toast(`Listado importado: ${nuevos} nuevos, ${act} actualizados`); renderPersonal();
+    let fx = 0; for (const p of DB.personal) { let c = false; if (p.fIngreso && conContrato(p.contrato) && p.fIess !== p.fIngreso) { p.fIess = p.fIngreso; c = true; } if (p.fIngreso && !p.fIngresoReal) { p.fIngresoReal = p.fIngreso; c = true; } if (c) fx++; } // F. IESS = F. ingreso al sistema; F. real igual si no tiene otra
+    audit('Listado de personal importado', `${f.name}: ${nuevos} nuevos, ${act} actualizados, ${fx} fechas de ingreso unificadas`);
+    reindex(); save(); toast(`Listado importado: ${nuevos} nuevos, ${act} actualizados, ${fx} fechas unificadas`); renderPersonal();
   } catch (err) { await avisar('No se pudo importar: ' + err.message); }
 }
 /* ---------- ficha en tres etapas ---------- */
