@@ -110,7 +110,7 @@ function sigBen() { return [DB.config.nomHistCargado || '', Object.keys(DB.confi
 function abrirProceso(tipo, anio) {
   const k = procKey(tipo, anio), prev = DB.procBen?.[k];
   const filas = filasProceso(tipo, anio), man = new Map((prev?.filas || []).filter(f => f.manual).map(f => [f.ced, f]));
-  filas.forEach(f => { const m = man.get(f.ced); if (m && !f.repL && !f.salida) Object.assign(f, { ret: N(m.ret), retConf: !!m.retConf, valor: m.valorManual ? m.valor : r2(Math.max(0, f.neto - N(m.ret))), valorManual: !!m.valorManual, med: m.med, incluir: m.incluir, manual: true }); });
+  filas.forEach(f => { const m = man.get(f.ced); if (m && !f.repL && !f.salida) Object.assign(f, { ret: N(m.ret), retConf: !!m.retConf, retMan: !!m.retMan, valor: m.valorManual ? m.valor : r2(Math.max(0, f.neto - N(m.ret))), valorManual: !!m.valorManual, med: m.med, incluir: m.incluir, manual: true }); });
   (DB.procBen = DB.procBen || {})[k] = { tipo, anio, proy: proyBen(), sig: sigBen(), estado: 'ABIERTO', abierto: new Date().toISOString(), usr: USR?.usuario || '', filas, cierres: prev?.cierres || [] };
   audit('Proceso de beneficio abierto', `${BEN_T[tipo]} ${anio} · ${filas.length} personas`); return DB.procBen[k];
 }
@@ -270,8 +270,8 @@ function bsDecimo(B, tipo) {
     ${abierto ? `<button class="btn" id="bpRec">Recalcular</button>${bloqCierre ? `<span class="pill wa" title="Modo validación: el cierre está suspendido hasta nueva orden">Cierre suspendido · modo validación</span>` : '<button class="btn pri" id="bpClose">🔒 Cerrar ' + lbl.toLowerCase() + ' y archivar respaldos</button>'}` : ''}
     ${verAdmin() && !cerrado ? `<label class="small"><input type="checkbox" id="bpBloq" ${bloqCierre ? 'checked' : ''}> Suspender cierres (validación)</label>` : ''}
     ${cerrado ? `<button class="btn pri" id="bpFiles">Descargar archivos</button><button class="btn" id="bpPrint">Imprimir comprobantes</button>${verAdmin() ? '<button class="btn dan" id="bpReopen">Reabrir</button>' : ''}` : ''}</div></div>
-  ${P ? `<div class="tabs2" style="margin-top:4px"><button data-bsub="det" class="${BS.sub !== 'ant' ? 'on' : ''}">Detalle del ${lbl.toLowerCase()}</button><button data-bsub="ant" class="${BS.sub === 'ant' ? 'on' : ''}">Anticipos de ${lbl.toLowerCase()} (${(DB.anticiposBen?.[procKey(tipo, BS.anio)] || []).length})</button></div>` : ''}
-  ${P && BS.sub === 'ant' ? antPanel(tipo, P, abierto) : `
+  ${P ? `<div class="tabs2" style="margin-top:4px"><button data-bsub="det" class="${BS.sub !== 'ant' ? 'on' : ''}">Detalle del ${lbl.toLowerCase()}</button><button data-bsub="ant" class="${BS.sub === 'ant' ? 'on' : ''}">Anticipos de ${lbl.toLowerCase()} (${(DB.anticiposBen?.[procKey(tipo, BS.anio)] || []).length})</button><button data-bsub="ret" class="${BS.sub === 'ret' ? 'on' : ''}">⚖ Retenciones judiciales (${retLista(P).length})</button></div>` : ''}
+  ${P && BS.sub === 'ant' ? antPanel(tipo, P, abierto) : P && BS.sub === 'ret' ? retPanel(tipo, P, abierto) : `
   ${BS.pk && BS.pk.k === tipo + BS.anio ? descPanel(tipo) : ''}
   ${BS.val && BS.val.k === tipo + BS.anio ? valPanel(BS.val.V) : ''}
   ${sinCta.length || sinOc.length || conPen.length ? `<div class="note">Revise antes de cerrar: ${sinCta.length ? `<b>${sinCta.length}</b> con transferencia sin cuenta; ` : ''}${sinOc.length ? `<b>${sinOc.length}</b> sin código de ocupación IESS (archivo del Ministerio); ` : ''}${conPen.length ? `<b>${conPen.length}</b> con retención judicial / pensión alimenticia por confirmar (⚖)${abierto ? ' <button class="btn sm" id="bpRetAll">✔ Confirmar todas las retenciones</button>' : ''}; ` : ''}corríjalo en Personal o en la tabla.</div>` : ''}
@@ -310,6 +310,7 @@ function bsDecimo(B, tipo) {
   $$('[data-prc]', B).forEach(c => c.onchange = () => { const f = fx(c.dataset.prc); f.retConf = c.checked; f.manual = true; audit(c.checked ? 'Retención judicial confirmada' : 'Retención judicial sin confirmar', `${lbl} ${BS.anio} · ${f.ced} ${f.nom} · ${money(N(f.ret))}`); save(); renderBeneficios(); });
   if ($('#bpRetAll')) $('#bpRetAll').onclick = async () => { const L = P.filas.filter(f => f.incluir && (N(f.retSug) > 0 || N(f.ret) > 0 || f.retJud || f.pension > 0) && !f.retConf); if (!L.length) return; if (!await confirmar(`¿Confirmar la retención judicial de ${L.length} colaborador(es) con los valores que muestra el detalle (${money(sum(L, f => N(f.ret)))})?`)) return; L.forEach(f => { f.retConf = true; f.manual = true; }); audit('Retenciones judiciales confirmadas', `${lbl} ${BS.anio} · ${L.length}`); await saveNow(); renderBeneficios(); };
   if (P && BS.sub === 'ant') antEventos(B, tipo, P, abierto);
+  if (P && BS.sub === 'ret') retEventos(B, tipo, P, abierto);
   $$('[data-pr]', B).forEach(c => c.onchange = () => { const f = fx(c.dataset.pr); f.retConf = true; f.ret = r2(Math.max(0, N(c.value))); f.valor = r2(Math.max(0, f.neto - f.ret)); f.valorManual = false; f.manual = true; save(); renderBeneficios(); });
   $$('[data-pv]', B).forEach(c => c.onchange = () => { const f = fx(c.dataset.pv); f.valor = r2(Math.max(0, N(c.value))); f.valorManual = true; f.manual = true; save(); renderBeneficios(); });
   $$('[data-pm]', B).forEach(c => c.onchange = () => { const f = fx(c.dataset.pm); f.med = c.value; f.manual = true; save(); renderBeneficios(); });
@@ -396,6 +397,44 @@ function bsPagos(B) {
   $$('[data-ir]', B).forEach(b => b.onclick = () => { const P = DB.procBen[b.dataset.ir]; BS.tab = P.tipo; BS.anio = P.anio; BS.sub = 'det'; renderBeneficios(); });
   $$('[data-arz]', B).forEach(b => b.onclick = () => { const [k, i] = b.dataset.arz.split('|'), a = DB.archivoBen[k][+i]; download(new Blob([Uint8Array.from(atob(a.b64), c => c.charCodeAt(0))], { type: 'application/zip' }), a.nombre); });
   $$('[data-bpx]', B).forEach(b => b.onclick = () => { const R = L.find(x => x.id === b.dataset.bpx); xlPagoBen(R.label, R.filas.map(f => ({ ...f, valor: f.liq, dev: f.det?.DEVENGADO, pagRol: f.det?.['PAGADO EN ROL'], ant: f.det?.ANTICIPOS, ...medioPago(f.banco) })), R.tipo); });
+}
+/* ---------- Retenciones judiciales del proceso ---------- */
+const conRet = f => N(f.retSug) > 0 || N(f.ret) > 0 || f.retJud || N(f.pension) > 0 || f.retMan;
+function retLista(P) { return (P.filas || []).filter(conRet); }
+function retPanel(tipo, P, abierto) {
+  const lbl = BEN_T[tipo], L = retLista(P).sort((a, b) => a.nom.localeCompare(b.nom)), ceds = new Set(L.map(f => f.ced));
+  const fuera = (DB.personal || []).filter(p => p.retJud === 'SI' && !esPasivo(p) && !(P.filas || []).some(f => f.ced === p.cedula));
+  const otros = (P.filas || []).filter(f => !ceds.has(f.ced) && N(f.neto) > 0).sort((a, b) => a.nom.localeCompare(b.nom));
+  const modo = { HIST: 'Histórica', FIJO: 'Valor fijo', PORC: 'Porcentaje' }, pend = L.filter(f => f.incluir && !f.retConf).length;
+  return `<div class="card"><h3>⚖ Retenciones judiciales · ${lbl.toLowerCase()} ${P.anio}</h3>
+   <p class="small muted">Colaboradores con retención judicial (marcada en la ficha), con pensión alimenticia descontada en roles o con retención registrada en este proceso. ${abierto ? 'Cambie el valor si corresponde y confírmelo; con 💾 se guarda en la ficha como valor fijo para los próximos décimos.' : ''}</p>
+   <div class="kpis"><div class="kpi"><div class="l">Con retención</div><div class="v">${L.length}</div><div class="d">${L.filter(f => f.retJud).length} marcados en la ficha</div></div><div class="kpi"><div class="l">Total retenido</div><div class="v">${money(sum(L, f => N(f.ret)))}</div><div class="d">sugerido ${money(sum(L, f => N(f.retSug)))}</div></div><div class="kpi ${pend ? 'wa' : ''}"><div class="l">Por confirmar</div><div class="v">${pend}</div><div class="d">${pend ? 'requerido para cerrar' : 'todas confirmadas'}</div></div></div>
+   ${abierto && pend ? '<div class="row" style="margin:6px 0"><button class="btn" id="bpRetAll">✔ Confirmar todas las retenciones</button></div>' : ''}
+   ${tableHTML([{ h: 'Empresa', k: 'cia' }, { h: 'Cédula', k: 'ced' }, { h: 'Colaborador', html: f => esc(nomP(f.nom)) + (f.retJud ? ' <span class="pill">ficha</span>' : '') + (f.mens ? ' <span class="pill" title="Mensualiza: no hay décimo acumulado que retener">mensualiza</span>' : '') },
+     { h: 'Juicio', f: f => f.p?.retJuicio || IX.pByCed.get(f.ced)?.retJuicio || '' }, { h: 'Beneficiario', f: f => IX.pByCed.get(f.ced)?.retBenef || '' }, { h: 'Modo (ficha)', f: f => { const p = IX.pByCed.get(f.ced); return p?.retJud === 'SI' ? (modo[p.retModo] || 'Histórica') + (p.retModo === 'FIJO' && N(p.retValor) ? ' ' + fmt(p.retValor) : p.retModo === 'PORC' && N(p.retPorc) ? ' ' + N(p.retPorc) + '%' : '') : ''; } },
+     { h: 'Pensión en roles', k: 'pension', n: 1 }, { h: 'Origen de la propuesta', f: f => f.retOrig || (f.retMan ? 'Registrada manualmente' : '') }, { h: 'Sugerido', k: 'retSug', n: 1 }, { h: 'Décimo neto', k: 'neto', n: 1 },
+     { h: 'Retención', html: f => abierto ? `<input type="number" step="0.01" data-pr="${esc(f.ced)}" value="${N(f.ret) || ''}" style="width:84px;text-align:right">` : (N(f.ret) ? fmt(f.ret) : ''), n: 1 },
+     { h: 'Confirmada', html: f => abierto ? `<label class="small"><input type="checkbox" data-prc="${esc(f.ced)}" ${f.retConf ? 'checked' : ''}> ${f.retConf ? 'Sí' : 'Confirmar'}</label>` : (f.retConf ? '✓' : '') },
+     { h: 'A pagar', html: f => `<b>${fmt(f.valor)}</b>`, n: 1 },
+     { h: '', html: f => `${abierto && N(f.ret) > 0 ? `<button class="btn sm" data-rfi="${esc(f.ced)}" title="Guardar ${fmt(f.ret)} en la ficha como valor fijo por décimo">💾</button> ` : ''}<button class="btn sm" data-rfe="${esc(f.ced)}" title="Abrir la ficha del colaborador">Ficha</button>` }], L,
+     { foot: ['', '', L.length + ' colaboradores', '', '', '', fmt(sum(L, f => N(f.pension))), '', fmt(sum(L, f => N(f.retSug))), fmt(sum(L, f => N(f.neto))), fmt(sum(L, f => N(f.ret))), '', fmt(sum(L, f => N(f.valor))), ''] })}
+   ${abierto ? `<div class="row" style="align-items:flex-end;gap:8px;margin-top:10px"><label class="f w2">Agregar retención a otro colaborador<input type="text" id="rtP" list="rtDL" placeholder="Cédula o nombre"><datalist id="rtDL">${otros.map(f => `<option value="${esc(f.ced)} · ${esc(f.nom)}">`).join('')}</datalist></label><label class="f">Valor $<input type="number" step="0.01" min="0" id="rtV" style="width:110px"></label><label class="small"><input type="checkbox" id="rtF" checked> Marcar en la ficha</label><button class="btn pri" id="rtAdd">+ Agregar</button></div><div id="rtMsg" class="small"></div>` : ''}
+   ${fuera.length ? `<div class="note small" style="margin-top:10px">Con retención en la ficha pero sin ${lbl.toLowerCase()} en este proceso (no tienen meses aportados o su contrato no aplica): ${fuera.map(p => esc(nomP(p.nombre))).join(', ')}.</div>` : ''}</div>`;
+}
+function retEventos(B, tipo, P, abierto) {
+  const lbl = BEN_T[tipo];
+  $$('[data-rfe]', B).forEach(b => b.onclick = () => editPersona(b.dataset.rfe));
+  if (!abierto) return;
+  $$('[data-rfi]', B).forEach(b => b.onclick = async () => { const f = P.filas.find(x => x.ced === b.dataset.rfi), p = IX.pByCed.get(f.ced); if (!p) return avisar('El colaborador no tiene ficha en Personal.');
+    if (!await confirmar(`¿Guardar en la ficha de ${nomP(f.nom)} la retención judicial de ${money(f.ret)} como valor fijo por décimo?`)) return;
+    Object.assign(p, { retJud: 'SI', retModo: 'FIJO', retValor: r2(f.ret), _mod: true }); audit('Retención judicial guardada en ficha', `${f.ced} ${f.nom} · ${money(f.ret)}`); await saveNow(); toast('Guardado en la ficha'); renderBeneficios(); });
+  if ($('#rtAdd')) $('#rtAdd').onclick = async () => {
+    const t = $('#rtP').value.trim(), ced = t.split('·')[0].trim(), f = P.filas.find(x => x.ced === ced || norm(x.nom) === norm(t)), v = r2(N($('#rtV').value)), msg = m => $('#rtMsg').innerHTML = `<span style="color:#c33">${m}</span>`;
+    if (!f) return msg('Elija un colaborador de la lista del proceso.'); if (!(v > 0)) return msg('Ingrese el valor de la retención.');
+    if (v > N(f.neto) + 0.004 && !await confirmar(`La retención (${money(v)}) supera el ${lbl.toLowerCase()} neto de ${nomP(f.nom)} (${money(f.neto)}). ¿Registrarla igual?`)) return;
+    Object.assign(f, { ret: v, valor: r2(Math.max(0, N(f.neto) - v)), valorManual: false, retMan: true, retConf: true, manual: true, retOrig: f.retOrig || 'Registrada manualmente' });
+    const p = IX.pByCed.get(f.ced); if ($('#rtF').checked && p) { Object.assign(p, { retJud: 'SI', retModo: p.retModo || 'FIJO', retValor: p.retModo && p.retModo !== 'FIJO' ? p.retValor : v, _mod: true }); f.retJud = true; }
+    audit('Retención judicial registrada', `${lbl} ${P.anio} · ${f.ced} ${f.nom} · ${money(v)}`); await saveNow(); toast('Retención registrada'); renderBeneficios(); };
 }
 /* ---------- Anticipos de décimos (registro dentro del proceso abierto) ---------- */
 function antPanel(tipo, P, abierto) {
