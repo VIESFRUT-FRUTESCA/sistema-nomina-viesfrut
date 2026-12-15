@@ -2824,7 +2824,7 @@ function bindTabsCampo() { $$('#v-campo [data-ct]').forEach(b => b.onclick = () 
 const semCiclo = c => catCargo(c) === 2 ? Math.max(1, Math.round(N(progCfg(c).ciclo || 30) / 6)) : 1;
 const capSem = c => N(progCfg(c === 'DESTALLADOR' ? 'DESHOJADOR' : c).max) * 6;
 function elegiblesCol(hac, col) { const ok = ELEG_COL[col] || [col]; return DB.personal.filter(p => esPersonalCampo(p) && hacBase(p.cc) === hac && ok.includes(cargoNorm(p.subcargo))).sort((a, b) => a.nombre.localeCompare(b.nombre)); }
-const puedeAsig = () => verAdmin() || can('param', 'editar');
+const puedeAsig = () => verAdmin() || can('param', 'editar') || !!restrPerfil().asignar;
 function renderAsigLotes() {
   const hac = IC.hac, L = DB.lotes.filter(l => l.hacienda === hac).sort((a, b) => String(a.lote).localeCompare(String(b.lote), 'es', { numeric: true })), haT = sum(L, l => N(l.ha)), ed = puedeAsig();
   const cols = COL_LOTE.filter(c => c !== 'REGADOR' || L.some(l => l.REGADOR) || elegiblesCol(hac, c).length);
@@ -7047,7 +7047,7 @@ function cambiarClave(oblig) {
   if (oblig) $('#modal').onclick = null;
 }
 /* Restricciones por perfil: módulos ocultos y reportes permitidos (el superusuario no tiene restricciones) */
-const RESTR_PERFIL = { ASIST_NOM: { ocultar: ['nomina', 'beneficios', 'cierres'], reportes: ['rpRS', 'rpRM', 'rpOP'] } };
+const RESTR_PERFIL = { ASIST_NOM: { ocultar: ['nomina', 'beneficios', 'cierres'], reportes: ['rpRS', 'rpRM', 'rpOP'], asignar: true } };
 function restrPerfil() { const p = PERF(); if (!p || USR?.superusuario) return {}; const n = String(p.nombre || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase(); return p.restric || RESTR_PERFIL[p.id] || (/ASISTENTE DE NOMINA/.test(n) ? RESTR_PERFIL.ASIST_NOM : {}); }
 const oculto = v => (restrPerfil().ocultar || []).includes(v);
 function recortarReportes(root) { const ok = restrPerfil().reportes; if (!ok || !root) return; [...root.querySelectorAll('.card')].slice(1).forEach(c => { if (!ok.some(id => c.querySelector('#' + id))) c.remove(); }); root.querySelectorAll('.kpi').forEach(k => { if (/consolidada|administrativa/i.test(k.querySelector('.l')?.textContent || '')) k.remove(); }); }
