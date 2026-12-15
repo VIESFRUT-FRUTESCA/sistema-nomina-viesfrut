@@ -62,7 +62,7 @@ const SUGERIR_PERFIL = [[/GERENTE GENERAL|PRESIDENTE/, 'GG'], [/GERENTE.*(RECURS
 let USR = null;
 const perfilDe = u => DB.perfiles.find(p => p.id === u?.perfil);
 const PERF = () => perfilDe(USR);
-function can(mod, act = 'ver') { const p = PERF(); if (!p) return false; if (mod === 'bi') mod = 'registro'; if (mod === 'operativa' || mod === 'beneficios') return (p.permisos.nomina || []).includes({ ver: 'ver', editar: 'calcular', crear: 'calcular', cerrar: 'cerrar' }[act] || act); if (mod === 'administrativo') return !!p.verAdmin && (p.permisos.nomina || []).includes({ ver: 'ver', editar: 'calcular', crear: 'calcular', cerrar: 'cerrar' }[act] || act); return !!(p.permisos[mod] || []).includes(act); }
+function can(mod, act = 'ver') { const p = PERF(); if (!p) return false; if (mod === 'bi') mod = 'registro'; if (mod === 'operativa' || mod === 'beneficios') return (p.permisos.nomina || []).includes({ ver: 'ver', editar: 'calcular', crear: 'calcular', cerrar: 'cerrar' }[act] || act); if (mod === 'administrativo') return !!p.verAdmin && (p.permisos.nomina || []).includes({ ver: 'ver', editar: 'calcular', crear: 'calcular', cerrar: 'cerrar' }[act] || act); return !!(p.permisos[mod] || []).includes(act) || !!(restrPerfil().permisos?.[mod] || []).includes(act); }
 const esPriv = () => !!PERF()?.privilegiado;
 const verAdmin = () => !!PERF()?.verAdmin;
 function personaUsuario(u) { return IX.pByCed.get(u.cedula); }
@@ -446,7 +446,7 @@ function cambiarClave(oblig) {
   if (oblig) $('#modal').onclick = null;
 }
 /* Restricciones por perfil: módulos ocultos y reportes permitidos (el superusuario no tiene restricciones) */
-const RESTR_PERFIL = { ASIST_NOM: { ocultar: ['nomina', 'beneficios', 'cierres'], reportes: ['rpRS', 'rpRM', 'rpOP'], asignar: true } };
+const RESTR_PERFIL = { ASIST_NOM: { ocultar: ['nomina', 'beneficios', 'cierres'], reportes: ['rpRS', 'rpRM', 'rpOP'], asignar: true, permisos: { personal: ['ver', 'editar'] } } };
 function restrPerfil() { const p = PERF(); if (!p || USR?.superusuario) return {}; const n = String(p.nombre || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase(); return p.restric || RESTR_PERFIL[p.id] || (/ASISTENTE DE NOMINA/.test(n) ? RESTR_PERFIL.ASIST_NOM : {}); }
 const oculto = v => (restrPerfil().ocultar || []).includes(v);
 function recortarReportes(root) { const ok = restrPerfil().reportes; if (!ok || !root) return; [...root.querySelectorAll('.card')].slice(1).forEach(c => { if (!ok.some(id => c.querySelector('#' + id))) c.remove(); }); root.querySelectorAll('.kpi').forEach(k => { if (/consolidada|administrativa/i.test(k.querySelector('.l')?.textContent || '')) k.remove(); }); }
