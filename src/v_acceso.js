@@ -445,9 +445,14 @@ function cambiarClave(oblig) {
   });
   if (oblig) $('#modal').onclick = null;
 }
-function primeraVista() { return ['dash', 'aprob', 'campo', 'cosecha', 'empaque', 'personal', 'pagos', 'nomina', 'novedades', 'accesos'].find(v => can(v)) || 'dash'; }
+/* Restricciones por perfil: módulos ocultos y reportes permitidos (el superusuario no tiene restricciones) */
+const RESTR_PERFIL = { ASIST_NOM: { ocultar: ['nomina', 'beneficios', 'cierres'], reportes: ['rpRS', 'rpRM', 'rpOP'] } };
+function restrPerfil() { const p = PERF(); if (!p || USR?.superusuario) return {}; const n = String(p.nombre || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase(); return p.restric || RESTR_PERFIL[p.id] || (/ASISTENTE DE NOMINA/.test(n) ? RESTR_PERFIL.ASIST_NOM : {}); }
+const oculto = v => (restrPerfil().ocultar || []).includes(v);
+function recortarReportes(root) { const ok = restrPerfil().reportes; if (!ok || !root) return; [...root.querySelectorAll('.card')].slice(1).forEach(c => { if (!ok.some(id => c.querySelector('#' + id))) c.remove(); }); root.querySelectorAll('.kpi').forEach(k => { if (/consolidada|administrativa/i.test(k.querySelector('.l')?.textContent || '')) k.remove(); }); }
+function primeraVista() { return ['dash', 'aprob', 'campo', 'cosecha', 'empaque', 'personal', 'pagos', 'nomina', 'novedades', 'accesos'].find(v => can(v) && !oculto(v)) || 'dash'; }
 function applyNav() {
-  $$('aside nav button').forEach(b => b.classList.toggle('hide', !can(b.dataset.v)));
+  $$('aside nav button').forEach(b => b.classList.toggle('hide', !can(b.dataset.v) || oculto(b.dataset.v)));
   $$('aside nav .grp').forEach(g => { let n = g.nextElementSibling, any = false; while (n && !n.classList.contains('grp')) { if (!n.classList.contains('hide')) any = true; n = n.nextElementSibling; } g.classList.toggle('hide', !any); });
   const p = PERF(); $('#userBox').innerHTML = USR ? `<b>${esc(USR.nombre)}</b><br><span>${esc(p?.nombre || '')}</span><br><button id="ubPwd">Cambiar contraseña</button> <button id="ubOut">Salir</button>${can('datos') ? '<br><button id="ubBk" title="Descargar respaldo completo de la base de datos">⬇ Respaldo de la base</button>' : ''}` : '';
   try { iaMontar(); } catch (e) { }
@@ -472,6 +477,7 @@ function lockBanner(root, area, fecha, unidad) {
 }
 function applyPerms(v) {
   const root = $('#v-' + v); if (!root || !USR) return;
+  if (v === 'reportes') recortarReportes(root);
   const okC = (m, a = 'crear') => () => { if (!can(m, a)) { toast('Su perfil no tiene permiso para esta acción'); return false; } return true; };
   const dia = (m, area, getF, getU, act) => async () => okC(m, act)() && await puedeModificarDia(area, getF(), getU());
   if (v === 'campo') { if (!can('campo', 'crear')) { hideSel(root, ['#icAdd', '#icCopy', '#icSave', '#icGen', '.icAddP', '[data-pr]', '.pM']); $$('.pP,.pL,.pLo,.pQ', root).forEach(i => i.disabled = true); const c = $('#icAdd')?.closest('.row'); c && c.classList.add('hide'); } if (!can('campo', 'editar')) hideSel(root, ['[data-del]']); lockBanner(root, 'CAMPO', IC.fecha, IC.hac); wrapGuard('#icAdd,#icSave', dia('campo', 'CAMPO', () => IC.fecha, () => IC.hac)); wrapGuard('#v-campo [data-del]', dia('campo', 'CAMPO', () => IC.fecha, () => IC.hac, 'editar')); }

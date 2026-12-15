@@ -218,7 +218,7 @@ async function cargarPaquete(txt) {
 const VIEWS = { administrativo: renderAdministrativo, operativa: renderOperativa, beneficios: renderBeneficios, cierres: renderCierres, reportes: renderReportes, aprob: renderAprob, pagos: renderPagos, accesos: renderAccesos, cargas: renderCargas, dash: renderDash, registro: renderRegistro, campo: renderCampo, cosecha: renderCosecha, empaque: renderEmpaque, novedades: renderNovedades, personal: renderPersonal, descuentos: renderDescuentos, nomina: renderNomina, param: renderParametros, datos: renderDatos };
 let CUR = 'dash';
 function go(v) {
-  if (!USR) return; if (!can(v)) v = primeraVista();
+  if (!USR) return; if (!can(v) || oculto(v)) v = primeraVista();
   CUR = v; $$('aside nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   document.body.classList.remove('navon'); const nb = $(`aside nav button[data-v="${v}"]`); if ($('#mview')) $('#mview').textContent = nb ? nb.textContent.trim() : '';
   $$('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
