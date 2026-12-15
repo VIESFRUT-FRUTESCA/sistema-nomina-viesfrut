@@ -410,7 +410,7 @@ function elegiblesCol(hac, col) { const ok = ELEG_COL[col] || [col]; return DB.p
 const puedeAsig = () => verAdmin() || can('param', 'editar') || !!restrPerfil().asignar;
 function renderAsigLotes() {
   const hac = IC.hac, L = DB.lotes.filter(l => l.hacienda === hac).sort((a, b) => String(a.lote).localeCompare(String(b.lote), 'es', { numeric: true })), haT = sum(L, l => N(l.ha)), ed = puedeAsig();
-  const cols = COL_LOTE.filter(c => c !== 'REGADOR' || L.some(l => l.REGADOR) || elegiblesCol(hac, c).length);
+  const cols = COL_LOTE.filter(c => (c !== 'DESTALLADOR' || DB.config.destalleSeparado) && (c !== 'REGADOR' || L.some(l => l.REGADOR) || elegiblesCol(hac, c).length));
   const E = Object.fromEntries(cols.map(c => [c, elegiblesCol(hac, c)]));
   const coh = (c, n) => !n ? '' : E[c].some(p => norm(p.nombre) === norm(n)) ? 'ok' : 'inc';
   // carga por persona

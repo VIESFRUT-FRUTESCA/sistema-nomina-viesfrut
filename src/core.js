@@ -206,6 +206,7 @@ function reindex() {
   IX.tar = new Map(DB.tarCampo.map(t => [t.cod.toUpperCase(), t]));
   IX.tarC = new Map(DB.tarContr.map(t => [t.cod.toUpperCase(), t]));
   IX.fla = new Map(DB.fla.map(f => [f.hacienda, f]));
+  if (!DB.config?.destalleSeparado) (DB.laboresCargo || []).forEach(x => { if (norm(x.cargo) === 'DESTALLADOR') x.cargo = 'DESHOJADOR'; }); // el destalle es otra labor del deshojador (Parámetros › Labores por cargo)
   IX.codCargo = new Map(DB.laboresCargo.filter(x => x.cod && x.cargo !== 'DESTALLADOR').map(x => [x.cod.toUpperCase(), x.cargo]));
   ['LC17D', 'LC17B'].forEach(c => IX.codCargo.set(c, 'BOMBERO'));
   IX.empCod = new Map(DB.empAut.filas.map(f => [f.cod, f]));
