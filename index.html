@@ -975,6 +975,7 @@ function reindex() {
   IX.tar = new Map(DB.tarCampo.map(t => [t.cod.toUpperCase(), t]));
   IX.tarC = new Map(DB.tarContr.map(t => [t.cod.toUpperCase(), t]));
   IX.fla = new Map(DB.fla.map(f => [f.hacienda, f]));
+  if (!DB.config?.destalleSeparado) (DB.laboresCargo || []).forEach(x => { if (norm(x.cargo) === 'DESTALLADOR') x.cargo = 'DESHOJADOR'; }); // el destalle es otra labor del deshojador (Parámetros › Labores por cargo)
   IX.codCargo = new Map(DB.laboresCargo.filter(x => x.cod && x.cargo !== 'DESTALLADOR').map(x => [x.cod.toUpperCase(), x.cargo]));
   ['LC17D', 'LC17B'].forEach(c => IX.codCargo.set(c, 'BOMBERO'));
   IX.empCod = new Map(DB.empAut.filas.map(f => [f.cod, f]));
@@ -2832,7 +2833,7 @@ function elegiblesCol(hac, col) { const ok = ELEG_COL[col] || [col]; return DB.p
 const puedeAsig = () => verAdmin() || can('param', 'editar') || !!restrPerfil().asignar;
 function renderAsigLotes() {
   const hac = IC.hac, L = DB.lotes.filter(l => l.hacienda === hac).sort((a, b) => String(a.lote).localeCompare(String(b.lote), 'es', { numeric: true })), haT = sum(L, l => N(l.ha)), ed = puedeAsig();
-  const cols = COL_LOTE.filter(c => c !== 'REGADOR' || L.some(l => l.REGADOR) || elegiblesCol(hac, c).length);
+  const cols = COL_LOTE.filter(c => (c !== 'DESTALLADOR' || DB.config.destalleSeparado) && (c !== 'REGADOR' || L.some(l => l.REGADOR) || elegiblesCol(hac, c).length));
   const E = Object.fromEntries(cols.map(c => [c, elegiblesCol(hac, c)]));
   const coh = (c, n) => !n ? '' : E[c].some(p => norm(p.nombre) === norm(n)) ? 'ok' : 'inc';
   // carga por persona
@@ -7236,13 +7237,14 @@ function renderParametros(host) {
     $$('.pgK').forEach(i => i.onchange = () => setP(i.dataset.c, i.dataset.k, N(i.value)));
     $$('.pgE').forEach(i => i.onchange = () => { DB.config.empresaHac[i.dataset.h] = i.value; done(); });
   } else if (PR.tab === 'lc') {
-    B.innerHTML = `<h3>Labores asignadas por cargo</h3><p class="sub">Determina las labores sugeridas al ingresar y el cargo con que se cuenta a un colaborador sin cargo en el listado.</p><div class="row" style="margin-bottom:10px"><button class="btn" id="lcAdd">+ Fila</button></div>${editGrid(DB.laboresCargo, [{k: 'cod', h: 'Código', w: 80}, {k: 'labor', h: 'Labor', w: 360}, {k: 'cargo', h: 'Cargo', w: 200}], {del: 1})}`;
+    B.innerHTML = `<h3>Labores asignadas por cargo</h3><p class="sub">Determina las labores sugeridas al ingresar y el cargo con que se cuenta a un colaborador sin cargo en el listado.</p><div class="row" style="margin-bottom:10px;align-items:flex-end"><label class="f w2">Destalle<select id="lcDest"><option value="0"${DB.config.destalleSeparado ? '' : ' selected'}>Lo realiza el DESHOJADOR del lote (otra labor del deshojador)</option><option value="1"${DB.config.destalleSeparado ? ' selected' : ''}>Responsable de destalle aparte en cada lote</option></select></label><button class="btn" id="lcAdd">+ Fila</button></div><p class="small muted" style="margin:-4px 0 10px">Con la primera opción no existe el cargo destallador: las labores de destalle se asignan al cargo DESHOJADOR y en la asignación por lote no aparece la columna DESTALLADOR. Para agregar más labores a un cargo, use “+ Fila” con el código de la labor y el cargo.</p>${editGrid(DB.laboresCargo, [{k: 'cod', h: 'Código', w: 80}, {k: 'labor', h: 'Labor', w: 360}, {k: 'cargo', h: 'Cargo', w: 200}], {del: 1})}`;
     bindGrid(B, DB.laboresCargo, (r, k) => { if (k === 'cod') { r.cod = norm(r.cod); r.labor = IX.tar.get(r.cod)?.labor || r.labor; } done(); }, () => { done(); renderParametros(PR._last); });
     $('#lcAdd').onclick = () => { DB.laboresCargo.push({ cod: '', labor: '', cargo: 'LOTERO' }); done(); renderParametros(PR._last); };
+    $('#lcDest').onchange = e => { DB.config.destalleSeparado = e.target.value === '1'; done(); renderParametros(PR._last); };
   } else if (PR.tab === 'lot') {
     if (!PR.hac) PR.hac = IX.haciendas[0];
     const rows = DB.lotes.filter(l => l.hacienda === PR.hac);
-    const asig = ['LOTERO', 'DESHOJADOR', 'DESTALLADOR', 'REGADOR', 'CONTROLADOR DE MALEZA', 'SELECTOR', 'DESCHANTADOR'];
+    const asig = ['LOTERO', 'DESHOJADOR', 'DESTALLADOR', 'REGADOR', 'CONTROLADOR DE MALEZA', 'SELECTOR', 'DESCHANTADOR'].filter(c => c !== 'DESTALLADOR' || DB.config.destalleSeparado);
     B.innerHTML = `<div class="row" style="margin-bottom:10px"><label class="f">Hacienda<select id="loH">${opts(IX.haciendas, PR.hac)}</select></label><button class="btn" id="loAdd">+ Lote</button><span class="small muted">${rows.length} lotes · ${fmt(sum(rows, l => l.ha))} ha</span></div>
     ${editGrid(rows, [{k: 'sector', h: 'Sector', w: 80}, {k: 'area', h: 'Área', w: 40}, {k: 'lote', h: 'Lote', w: 50}, {k: 'ha', h: 'Ha', type: 'n', w: 70}, ...asig.map(a => ({k: a, h: a, w: 210}))], {del: 1, h: 600})}<datalist id="dlNom">${DB.personal.map(p => `<option value="${esc(p.nombre)}">`).join('')}</datalist>`;
     $$('#prBody input[type=text]').forEach(i => { if (asig.includes(i.dataset.k)) i.setAttribute('list', 'dlNom'); });
