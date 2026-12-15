@@ -200,12 +200,17 @@ function migrar(st) {
 }
 /* índices derivados (se reconstruyen tras cambios) */
 let IX = {};
+/* asignación estándar de labores culturales por cargo (RRHH) */
+const LC_ESTANDAR = [['Enfunde - Proteccion', 'LOTERO'], ['Ensunche (Tarifa Nueva)', 'LOTERO'], ['Ensunche (1 Vuelta)', 'LOTERO'], ['Deshoje (Tarifa Nueva)', 'DESHOJADOR'], ['Desvío de Hijos (Tarifa Nueva)', 'DESHOJADOR'], ['Destalle (Tarifa Nueva)', 'DESHOJADOR'], ['Aplicar Selección-Calostro-Condon-Sacar Hijos de Agua', 'SELECTOR'], ['Control Quimico (Aplicar herbicida Tarifa Nueva)', 'CONTROLADOR DE MALEZA'], ['Limpieza de Matas o Deschante', 'DESCHANTADOR'], ['Riego Gran Cañon (Tarifa Nueva)', 'REGADOR'], ['Riego Subfoliar (Tarifa Nueva)', 'REGADOR'], ['Precalibrando', 'LOTERO POLIVALENTE'], ['Cosecha', 'LOTERO POLIVALENTE']];
+const lcK = s => String(norm(s)).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]/g, '');
+function aplicarLcEstandar() { const T = DB.tarCampo || [], ok = [], pend = []; let LC = DB.laboresCargo || []; for (const [lab, cargo] of LC_ESTANDAR) { const k = lcK(lab), M = T.filter(x => lcK(x.labor) === k); if (!M.length) { pend.push(lab); continue; } for (const t of M) { const cod = String(t.cod).toUpperCase(); LC = LC.filter(x => String(x.cod || '').toUpperCase() !== cod); LC.push({ cod, labor: t.labor, cargo }); ok.push(cod); } } DB.laboresCargo = LC; DB.config.lcEstandar = { ts: new Date().toISOString(), ok: ok.length, pend }; return { ok, pend }; }
 function reindex() {
   IX.pByCed = new Map(DB.personal.map(p => [p.cedula, p]));
   IX.pByNom = new Map(DB.personal.map(p => [norm(p.nombre), p]));
   IX.tar = new Map(DB.tarCampo.map(t => [t.cod.toUpperCase(), t]));
   IX.tarC = new Map(DB.tarContr.map(t => [t.cod.toUpperCase(), t]));
   IX.fla = new Map(DB.fla.map(f => [f.hacienda, f]));
+  if (DB.config && !DB.config.lcEstandar && (DB.tarCampo || []).length) aplicarLcEstandar(); // asignación estándar de labores por cargo (una sola vez)
   if (!DB.config?.destalleSeparado) (DB.laboresCargo || []).forEach(x => { if (norm(x.cargo) === 'DESTALLADOR') x.cargo = 'DESHOJADOR'; }); // el destalle es otra labor del deshojador (Parámetros › Labores por cargo)
   IX.codCargo = new Map(DB.laboresCargo.filter(x => x.cod && x.cargo !== 'DESTALLADOR').map(x => [x.cod.toUpperCase(), x.cargo]));
   ['LC17D', 'LC17B'].forEach(c => IX.codCargo.set(c, 'BOMBERO'));
