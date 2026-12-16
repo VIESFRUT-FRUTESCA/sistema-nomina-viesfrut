@@ -1,0 +1,155 @@
+/* =====================================================================
+   ESTUDIO ACTUARIAL · archivo anual para el actuario (jubilación patronal
+   y desahucio). Un libro por empresa con la «Plantilla de empleados».
+   - Fuente: nóminas mensuales CERRADAS (nóminas entregadas de Compensación
+     y Remuneraciones; si no están, el cierre del sistema OPERATIVA /
+     ADMINISTRATIVA). Base de remuneración = SUBTOTAL APORTABLE.
+   - Corte libre (por defecto 1 de enero a 31 de diciembre). Los meses del
+     corte que aún no se cierran se pueden PROYECTAR con el promedio de cada
+     persona (p. ej. diciembre); al cerrarse el mes el archivo toma los
+     valores definitivos automáticamente.
+   ===================================================================== */
+const ACT = { desde: '', hasta: '', proy: true, pob: 'AFIL', cia: '' };
+const ACT_CAB = ['Tipo de\nidentificación', 'Identificación', 'Tipo de empleado (incluir Jubilados y Jubilados en curso de pago) ', 'Apellidos', 'Nombres', 'Cargo ', 'Centro de costos ', 'Sexo', 'RUC de empresa de origen/destino (Solo traspasos)', 'Último sueldo/pensión mensual ', 'Comisiones mensuales promedio  ', 'Horas extras mensuales promedio ', 'Otros mensuales promedio ', 'Fecha de nacimiento', 'Total Remuneración meses 1-12 (más recientes)                             (Solo tiempo de servicio mayor a 20 años)', 'Total Remuneración meses 13-24 (Solo tiempo de servicio mayor a 20 años)', 'Total Remuneración meses 25-36 (Solo tiempo de servicio mayor a 20 años)', 'Total Remuneración meses 37-48 (Solo tiempo de servicio mayor a 20 años)', 'Total Remuneración meses 49-60 (más antiguas)                              (Solo tiempo de servicio mayor a 20 años)', 'Fecha de primer ingreso', 'Fecha de \nsalida 1'];
+const ACT_W = [10, 14, 15, 30, 30, 40, 17, 5, 15, 14, 14, 14, 14, 19, 25, 16, 16, 16, 25, 23, 18];
+const ACT_NOMBRE = { VIESFRUT: 'VIESFRUT S.A.', FRUTESCA: 'FRUTESCA S.A.', PRODUBAVI: 'PRODUBAVI S.A.' };
+const actEmpNom = c => ACT_NOMBRE[c] || c;
+const actRuc = c => String(DB.config.rucEmpresa?.[c] || '');
+const actIso = s => /^\d{4}-\d{2}-\d{2}/.test(String(s || '')) ? String(s).slice(0, 10) : '';
+const actFecha = iso => iso ? fmtDate(iso) : '';
+function actDefault() { const t = todayIso(), y = +t.slice(0, 4), m = +t.slice(5, 7), a = m >= 11 ? y : y - 1; return { desde: `${a}-01`, hasta: `${a}-12` }; }
+function actMeses(a, b) { return a && b && a <= b ? mesesPeriodo(a, b) : []; }
+const actFinMes = k => { const [y, m] = k.split('-').map(Number); return ymd(y, m, diasMes(y, m)); };
+const actMesLbl = k => { const [y, m] = k.split('-'); return MESES[+m - 1].slice(0, 3).toUpperCase() + '-' + y; };
+function actMesAnt(k, n) { let [y, m] = k.split('-').map(Number); m -= n; while (m < 1) { m += 12; y--; } return `${y}-${String(m).padStart(2, '0')}`; }
+
+/* Filas normalizadas de una nómina mensual cerrada: primero la nómina entregada; si no está, el cierre del sistema */
+function actFilasMes(k, cache) {
+  if (cache?.has(k)) return cache.get(k);
+  let out = { fuente: '', rows: [] };
+  if ((DB.nomHist?.[k]?.rows || []).length) {
+    out = { fuente: 'NÓMINA ENTREGADA', rows: histRows(k).map(h => ({ ced: String(h.ced || '').trim(), nom: h.nombre || '', cia: h.emp || 'VIESFRUT', nomina: h.nomina || '', contrato: h.contrato || '', cc: h.cc || '', cargo: h.cargo || '', genero: h.genero || '', sueldo: N(h.sueldo), horas: N(h.horas) || 1, dias: N(h.dias), basico: N(h.basico), dif: N(h.dif), he: N(h.he), bon: N(h.bon), aport: N(h.aport), fIngreso: actIso(h.fIngreso) })) };
+  } else {
+    const [y, m] = k.split('-').map(Number), fin = actFinMes(k), R = ['OPERATIVA', 'ADMINISTRATIVA'].map(t => respVig(t, y, String(m))).filter(Boolean);
+    if (R.length) out = { fuente: 'CIERRE DEL SISTEMA', rows: R.flatMap(rs => rs.filas.map(f => {
+      const d = Object.fromEntries(Object.entries(f.det || {}).map(([a, v]) => [norm(a), N(v)])), g = (...ks) => { for (const x of ks) if (x in d) return d[x]; return 0; };
+      const p = condEn(IX.pByCed.get(String(f.ced)), fin) || {}, basico = g('SUELDO BASICO', 'SUELDO'), he = g('HORAS EXTRAS'), bon = g('BONIFICACION');
+      return { ced: String(f.ced || '').trim(), nom: f.nom || p.nombre || '', cia: f.cia || p.empresa || 'VIESFRUT', nomina: f.nomina || rs.tipo, contrato: p.contrato || '', cc: f.cc || p.cc || '', cargo: p.cargo || '', genero: p.genero || '', sueldo: N(p.sueldo), horas: N(p.horas) || 1, dias: N(f.dias), basico, dif: 0, he, bon, aport: basico + he + bon, fIngreso: '' };
+    })) };
+  }
+  if (!verAdmin()) out = { ...out, rows: out.rows.filter(r => r.nomina !== 'ADMINISTRATIVA'), sinAdmin: true };
+  cache?.set(k, out); return out;
+}
+const actIncluye = (r, pob) => { const c = norm(r.contrato || IX.pByCed.get(r.ced)?.contrato); if (/FACTURACI/.test(c)) return false; return pob === 'TODOS' || esAfiliado({ contrato: r.contrato || IX.pByCed.get(r.ced)?.contrato }); };
+const actOtros = r => r2(N(r.bon) + Math.max(0, N(r.aport) - N(r.basico) - N(r.dif) - N(r.he) - N(r.bon)));
+
+function calcActuarial(o = ACT) {
+  const meses = actMeses(o.desde, o.hasta), cache = new Map();
+  if (!meses.length) return { meses: [], est: [], porEmp: new Map(), corte: '', ini: '', estado: '', obs: [] };
+  const est = meses.map(k => { const F = actFilasMes(k, cache), est = F.fuente ? 'CERRADA' : o.proy ? 'PROYECTADA' : 'SIN NÓMINA'; return { k, est, fuente: F.fuente || (o.proy ? 'PROMEDIO DE LOS MESES CERRADOS' : '—'), n: F.rows.filter(r => actIncluye(r, o.pob)).length, aport: sum(F.rows.filter(r => actIncluye(r, o.pob)), r => r.aport) }; });
+  const cerr = est.filter(e => e.est === 'CERRADA').map(e => e.k), ultCer = cerr[cerr.length - 1], corte = actFinMes(meses[meses.length - 1]), ini = meses[0] + '-01';
+  const estado = est.every(e => e.est === 'CERRADA') ? 'DEFINITIVO' : 'PRELIMINAR';
+  // por persona y empresa: meses con nómina cerrada (se suman las filas del mismo mes)
+  const P = new Map(), key = (cia, ced) => cia + '|' + ced;
+  for (const k of cerr) for (const r of actFilasMes(k, cache).rows) { if (!r.ced || !actIncluye(r, o.pob)) continue;
+    let x = P.get(key(r.cia, r.ced)); if (!x) { x = { cia: r.cia, ced: r.ced, m: {} }; P.set(key(r.cia, r.ced), x); }
+    const a = x.m[k]; if (!a) x.m[k] = { ...r }; else { for (const f of ['dias', 'basico', 'dif', 'he', 'bon', 'aport']) a[f] = N(a[f]) + N(r[f]); if (r.nomina === 'ADMINISTRATIVA') Object.assign(a, { cargo: r.cargo || a.cargo, cc: r.cc || a.cc, sueldo: r.sueldo || a.sueldo }); } }
+  const porCed = groupBy([...P.values()], x => x.ced), obs = [], porEmp = new Map();
+  const hist = ced => { const m = {}; for (const k of [...Array(60)].map((_, i) => actMesAnt(meses[meses.length - 1], i))) { if (meses.includes(k)) continue; const F = actFilasMes(k, cache); if (!F.fuente) continue; const s = sum(F.rows.filter(r => r.ced === ced), r => r.aport); m[k] = s; } return m; };
+  for (const x of P.values()) {
+    const p = IX.pByCed.get(x.ced), ks = Object.keys(x.m).sort(), last = x.m[ks[ks.length - 1]], otras = (porCed.get(x.ced) || []).filter(y => y.cia !== x.cia);
+    const lastGlobal = Math.max(...(porCed.get(x.ced) || []).map(y => Object.keys(y.m).sort().pop()).map(k => +k.replace('-', ''))), soyUlt = +ks[ks.length - 1].replace('-', '') === lastGlobal;
+    const nom = last.nom || p?.nombre || '', [ape, nmb] = p ? partirNombre(p) : [nom.split(' ').slice(0, 2).join(' '), nom.split(' ').slice(2).join(' ')];
+    const O = t => obs.push({ cia: x.cia, ced: x.ced, nom, t });
+    // salida / traspaso
+    let tipo = 'A', fSal = '', ruc = '';
+    const fsP = actIso(p?.fSalida), dentro = f => f && f >= ini && f <= corte;
+    if (otras.length) { const dest = otras.find(y => Object.keys(y.m).sort().pop() > ks[ks.length - 1]), orig = otras.find(y => Object.keys(y.m).sort()[0] < ks[0]);
+      if (!soyUlt && dest) { tipo = 'S'; fSal = actFinMes(ks[ks.length - 1]); ruc = actRuc(dest.cia); O(`Traspaso a ${dest.cia}: salida ${actFecha(fSal)} (fin del último mes con nómina en ${x.cia})`); }
+      else if (orig) { ruc = actRuc(orig.cia); O(`Traspaso desde ${orig.cia}: se informa el RUC de origen`); } }
+    if (tipo === 'A') {
+      if (dentro(fsP)) { tipo = 'S'; fSal = fsP; }
+      else if (ks[ks.length - 1] !== ultCer && soyUlt) { tipo = 'S'; fSal = fsP && fsP >= ks[ks.length - 1] + '-01' ? fsP : actFinMes(ks[ks.length - 1]); if (!fsP) O(`Sin fecha de salida en la ficha: se usa el fin de su último mes con nómina (${actMesLbl(ks[ks.length - 1])})`); }
+      else if (p && p.estado === 'I' && !fsP) O('Ficha inactiva sin fecha de salida, pero consta en la última nómina cerrada: se informa como activo');
+    }
+    if (ruc === '' && otras.length && !actRuc(otras[0].cia)) O(`Falta el RUC de ${otras[0].cia} en la configuración del estudio`);
+    // proyección de los meses abiertos con el promedio de la persona
+    const proy = {}, base = ks.map(k => x.m[k]), nb = base.length || 1, avg = f => sum(base, r => N(f(r))) / nb;
+    if (tipo === 'A' && o.proy) for (const e of est) if (e.est === 'PROYECTADA' && e.k > ks[0] && !(fsP && fsP < e.k + '-01')) proy[e.k] = { basico: avg(r => r.basico), dif: avg(r => r.dif), he: avg(r => r.he), otros: avg(actOtros), aport: avg(r => r.aport) };
+    const filas = [...base.map(r => ({ dif: N(r.dif), he: N(r.he), otros: actOtros(r), aport: N(r.aport) })), ...Object.values(proy)].filter(r => r.aport > 0.004), n = filas.length || 1;
+    // primer ingreso, servicio y bloques de 12 meses (más de 20 años de servicio)
+    const cand = [actIso(p?.fIngresoReal), actIso(p?.fIngreso), actIso(typeof fIngresoSistema === 'function' ? fIngresoSistema(p) : ''), ...base.map(r => actIso(r.fIngreso))].filter(Boolean).sort(), fIng = cand[0] || '';
+    const refF = fSal || corte, anios = fIng ? (isoToT(refF) - isoToT(fIng)) / DAY / 365.25 : 0, bloques = [0, 0, 0, 0, 0];
+    if (anios >= 20) { const H = hist(x.ced), falt = [];
+      for (let i = 0; i < 5; i++) { let s = 0, ok = true; for (let j = 0; j < 12; j++) { const k = actMesAnt(meses[meses.length - 1], i * 12 + j); if (x.m[k]) s += N(x.m[k].aport); else if (proy[k]) s += proy[k].aport; else if (k in H) s += H[k]; else if (!meses.includes(k)) ok = false; }
+        bloques[i] = ok ? r2(s) : null; if (!ok) falt.push(`${i * 12 + 1}-${i * 12 + 12}`); }
+      if (falt.length) O(`Más de 20 años de servicio (${fmt(anios, 1)}): completar manualmente la remuneración de los meses ${falt.join(', ')} (no hay nóminas cerradas de esos meses en el sistema)`); }
+    if (!p) O('No tiene ficha en el personal: revisar fecha de nacimiento, sexo e ingreso');
+    else { if (!actIso(p.fNac)) O('Falta la fecha de nacimiento en la ficha'); if (!(p.genero || last.genero)) O('Falta el sexo en la ficha'); }
+    if (!fIng) O('Falta la fecha de ingreso');
+    if (!/^\d{10}$/.test(x.ced)) O('Identificación distinta de cédula de 10 dígitos: se informa como pasaporte (P)');
+    const sueldo = r2((N(last.sueldo) || N(p?.sueldo) || DB.config.sbu) * Math.min(1, N(last.horas) || 1));
+    const fila = { cia: x.cia, ced: x.ced, nom, tipo, fSal, ruc, fIng, anios, proy, m: x.m, ks, sueldo, com: r2(sum(filas, r => r.dif) / n), he: r2(sum(filas, r => r.he) / n), otros: r2(sum(filas, r => r.otros) / n), prom: r2(sum(filas, r => r.aport) / n), nMes: filas.length,
+      xl: [/^\d{10}$/.test(x.ced) ? 'C' : 'P', x.ced, tipo, ape, nmb, last.cargo || p?.cargo || '', last.cc || p?.cc || '', (p?.genero || last.genero || '').slice(0, 1).toUpperCase(), ruc, sueldo, 0, 0, 0, actFecha(actIso(p?.fNac)), ...bloques.map(b => b == null ? '' : b), actFecha(fIng), actFecha(fSal)], edad: p?.fNac ? edadA(p.fNac, corte) : '' };
+    fila.xl[10] = fila.com; fila.xl[11] = fila.he; fila.xl[12] = fila.otros;
+    if (!porEmp.has(x.cia)) porEmp.set(x.cia, []); porEmp.get(x.cia).push(fila);
+  }
+  for (const L of porEmp.values()) L.sort((a, b) => (a.tipo === 'A' ? 0 : 1) - (b.tipo === 'A' ? 0 : 1) || String(a.xl[3]).localeCompare(String(b.xl[3])) || String(a.xl[4]).localeCompare(String(b.xl[4])));
+  return { meses, est, porEmp, corte, ini, estado, obs, sinAdmin: !verAdmin() };
+}
+
+function libroActuarial(A, cia, o = ACT) {
+  const L = A.porEmp.get(cia) || [], per = `${actFecha(A.ini)} al ${actFecha(A.corte)}`, O = A.obs.filter(x => x.cia === cia), proyK = A.est.filter(e => e.est === 'PROYECTADA').map(e => e.k);
+  const plantilla = { name: 'Plantilla de empleados', rows: [ACT_CAB, ...L.map(f => f.xl)], widths: ACT_W };
+  const detCab = ['IDENTIFICACION', 'APELLIDOS Y NOMBRES', 'TIPO', 'CENTRO DE COSTOS', ...A.meses.map(k => actMesLbl(k) + (proyK.includes(k) ? ' (PROY.)' : '')), 'TOTAL APORTABLE', 'MESES', 'PROMEDIO APORTABLE', 'COMISIONES PROM. (DIFERENCIA PRODUCCION)', 'HORAS EXTRAS PROM.', 'OTROS PROM. (BONIFICACION Y OTROS)', 'ULTIMO SUELDO', 'AÑOS DE SERVICIO', 'EDAD AL CORTE'];
+  const det = L.map(f => { const v = A.meses.map(k => f.m[k] ? r2(N(f.m[k].aport)) : f.proy[k] ? r2(f.proy[k].aport) : ''); return [f.ced, f.nom, f.tipo, f.xl[6], ...v, r2(sum(v, N)), f.nMes, f.prom, f.com, f.he, f.otros, f.sueldo, r2(f.anios), f.edad]; });
+  const detalle = { name: 'DETALLE MENSUAL', rows: [detCab, ...det, ['', 'TOTAL · ' + L.length + ' personas', '', '', ...A.meses.map((_, i) => r2(sum(det, r => N(r[4 + i])))), r2(sum(det, r => N(r[4 + A.meses.length])))]], widths: [13, 36, 6, 18, ...A.meses.map(() => 12), 13, 7, 12, 14, 12, 14, 11, 9, 8] };
+  const nA = L.filter(f => f.tipo === 'A').length, nS = L.length - nA;
+  const resumen = { name: 'RESUMEN', headerRow: 1, rows: [['ESTUDIO ACTUARIAL · ' + actEmpNom(cia)], ['Empresa', actEmpNom(cia)], ['RUC', actRuc(cia) || '(registrar en la configuración del estudio)'], ['Periodo', per], ['Fecha de corte', actFecha(A.corte)], ['Estado del archivo', A.estado === 'DEFINITIVO' ? 'DEFINITIVO · todos los meses del corte tienen nómina cerrada' : `PRELIMINAR · ${proyK.length} mes(es) proyectado(s) con el promedio: ${proyK.map(actMesLbl).join(', ')}`], ['Población', o.pob === 'TODOS' ? 'Todo el personal de nómina (afiliados y eventuales; sin servicios prestados por facturación)' : 'Personal afiliado al IESS (contratos indefinido, parcial, plazo fijo y prueba)'], ['Activos al corte (A)', nA], ['Salidas en el periodo (S)', nS], ['Total registros', L.length], ['Generado', new Date().toLocaleString('es-EC') + ' · ' + (USR?.usuario || '')], [],
+    ['MES', 'ESTADO', 'FUENTE', 'PERSONAS EN NÓMINA (EMPRESA)', 'SUBTOTAL APORTABLE (EMPRESA)'], ...A.est.map(e => { const v = L.map(f => f.m[e.k] ? N(f.m[e.k].aport) : f.proy[e.k] ? N(f.proy[e.k].aport) : null).filter(x => x != null); return [actMesLbl(e.k), e.est, e.fuente, v.length, r2(sum(v, x => x))]; }), [],
+    ['CRITERIOS'], ['Último sueldo: sueldo de contrato de la última nómina (× fracción de jornada en tiempo parcial).'], ['Comisiones: promedio mensual de la DIFERENCIA (producción) reportada en la nómina.'], ['Horas extras: promedio mensual de HORAS EXTRAS.'], ['Otros: promedio mensual de BONIFICACIÓN y demás valores aportables (SUBTOTAL APORTABLE − básico − diferencia − horas extras).'], ['Promedios: total del periodo ÷ meses con valor aportable de la persona (incluye el mes proyectado).'], ['Mes proyectado: promedio de los meses cerrados de cada persona activa; al cerrar el mes se reemplaza por el valor reportado.'], ['Remuneración meses 1-60: SUBTOTAL APORTABLE por bloques de 12 meses hacia atrás desde la fecha de corte, solo con más de 20 años de servicio.'], ['Tipo de empleado: A = activo al corte · S = salida en el periodo (incluye traspasos a otra empresa del grupo, con su RUC de destino). Jubilados: agregar manualmente.'], ...(A.sinAdmin ? [['ATENCIÓN: el usuario no tiene acceso a la nómina administrativa; ese personal NO está incluido.']] : [])], widths: [30, 22, 34, 18, 18] };
+  const observ = { name: 'OBSERVACIONES', rows: [['IDENTIFICACION', 'APELLIDOS Y NOMBRES', 'OBSERVACION'], ...O.map(x => [x.ced, x.nom, x.t])], widths: [13, 36, 110] };
+  return [plantilla, resumen, detalle, observ];
+}
+const actArchivo = (cia, A) => { const full = A.meses.length === 12 && A.meses[0].endsWith('-01'); return `ESTUDIO ACTUARIAL ${actEmpNom(cia)} ${full ? A.meses[0].slice(0, 4) : A.meses[0] + ' A ' + A.meses[A.meses.length - 1]} ${A.estado}.xlsx`; };
+function actLog(cia, A) { DB.actuarialLog = DB.actuarialLog || []; DB.actuarialLog.push({ ts: new Date().toISOString(), u: USR?.usuario || '', cia, desde: A.meses[0], hasta: A.meses[A.meses.length - 1], estado: A.estado, n: (A.porEmp.get(cia) || []).length, proy: A.est.filter(e => e.est === 'PROYECTADA').map(e => e.k) }); if (DB.actuarialLog.length > 200) DB.actuarialLog.splice(0, DB.actuarialLog.length - 200); audit('Estudio actuarial descargado', `${cia} · ${A.meses[0]} a ${A.meses[A.meses.length - 1]} · ${A.estado} · ${(A.porEmp.get(cia) || []).length} personas`); save(); }
+async function descargarActuarial(cias, A) {
+  cias = cias.filter(c => (A.porEmp.get(c) || []).length); if (!cias.length) return toast('No hay personal con nómina cerrada en ese corte');
+  if (cias.length === 1) { await XL.write(actArchivo(cias[0], A), libroActuarial(A, cias[0])); actLog(cias[0], A); return; }
+  const zip = new JSZip(), d0 = download; try { for (const c of cias) { let b; download = x => { b = x; }; await XL.write('x.xlsx', libroActuarial(A, c)); zip.file(actArchivo(c, A), b); } } finally { download = d0; }
+  const per = A.meses.length === 12 && A.meses[0].endsWith('-01') ? A.meses[0].slice(0, 4) : A.meses[0] + ' A ' + A.meses[A.meses.length - 1];
+  download(await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }), `ESTUDIO ACTUARIAL ${per} ${A.estado} (por empresa).zip`); cias.forEach(c => actLog(c, A));
+}
+/* resumen liviano para la tarjeta de Reportes */
+function actEstadoCorte() { if (!ACT.desde) Object.assign(ACT, actDefault()); const M = actMeses(ACT.desde, ACT.hasta), c = M.filter(k => (DB.nomHist?.[k]?.rows || []).length || estadoMesNom(k) === 'CERRADA').length; return { M, c, p: M.length - c }; }
+
+function abrirActuarial() { RP.tab = 'act'; renderReportes(); try { applyPerms('reportes'); } catch (e) { } }
+function renderActuarial(C) {
+  if (!ACT.desde) Object.assign(ACT, actDefault());
+  const puedeX = can('reportes', 'exportar') || esPriv();
+  const pinta = () => {
+    const A = calcActuarial(), emps = EMPRESAS_NOM.filter(c => A.porEmp.has(c)).concat([...A.porEmp.keys()].filter(c => !EMPRESAS_NOM.includes(c))), proyK = A.est.filter(e => e.est === 'PROYECTADA');
+    const pill = e => e.est === 'CERRADA' ? '<span class="pill ok">🔒 CERRADA</span>' : e.est === 'PROYECTADA' ? '<span class="pill wa">◐ PROYECTADA</span>' : '<span class="pill nd">SIN NÓMINA</span>';
+    const H = (DB.actuarialLog || []).slice(-6).reverse();
+    C.innerHTML = `<div class="card"><h3 style="margin-top:0">📐 Estudio actuarial · archivo por empresa</h3>
+     <p class="small muted" style="margin-top:0">Plantilla de empleados que solicita el actuario (jubilación patronal y desahucio), con los valores de las nóminas mensuales <b>cerradas</b>. Un archivo por empresa.</p>
+     <div class="row" style="align-items:flex-end;gap:8px"><label class="f">Desde (mes)<input type="month" id="acD" value="${ACT.desde}"></label><label class="f">Hasta (mes)<input type="month" id="acH" value="${ACT.hasta}"></label>
+      <label class="f">Población<select id="acP">${opts([{ v: 'AFIL', l: 'Afiliados IESS' }, { v: 'TODOS', l: 'Todo el personal de nómina' }], ACT.pob)}</select></label>
+      <label class="f" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="acY" ${ACT.proy ? 'checked' : ''}> Proyectar meses sin cierre con el promedio</label></div>
+     <div class="note small" style="margin:8px 0">${A.meses.length ? `Corte: <b>${actFecha(A.ini)} al ${actFecha(A.corte)}</b> · Estado: <b>${A.estado}</b>${proyK.length ? ` · ${proyK.map(e => actMesLbl(e.k)).join(', ')} con valores supuestos (promedio). Cuando se cierre ${proyK.length > 1 ? 'esos meses' : 'el mes'}, vuelva a descargar: el archivo tomará los valores definitivos reportados.` : ' · todos los meses con nómina cerrada.'}` : 'Seleccione un rango de meses válido.'}${A.sinAdmin ? '<br><b>Su usuario no ve la nómina administrativa: ese personal no se incluye.</b>' : ''}</div>
+     <div class="g2" style="gap:12px"><div>${tableHTML([{ h: 'Mes', f: e => actMesLbl(e.k) }, { h: 'Estado', html: pill }, { h: 'Fuente', k: 'fuente' }, { h: 'Personas', k: 'n', n: 1, d: 0 }], A.est, { h: 300 })}</div>
+      <div>${tableHTML([{ h: 'Empresa', k: 'cia' }, { h: 'Activos', k: 'a', n: 1, d: 0 }, { h: 'Salidas', k: 's', n: 1, d: 0 }, { h: 'Obs.', k: 'o', n: 1, d: 0 }, { h: '', html: r => puedeX ? `<button class="btn sm pri" data-acx="${esc(r.cia)}">Excel</button>` : '' }], emps.map(c => { const L = A.porEmp.get(c); return { cia: c, a: L.filter(f => f.tipo === 'A').length, s: L.filter(f => f.tipo === 'S').length, o: A.obs.filter(x => x.cia === c).length }; }), { h: 300 })}
+       <div class="small" style="margin-top:8px"><b>RUC de cada empresa</b> (traspasos entre empresas del grupo)</div>
+       <div class="row" style="gap:6px;flex-wrap:wrap">${EMPRESAS_NOM.map(c => `<label class="f" style="min-width:130px">${esc(c)}<input type="text" data-acr="${esc(c)}" value="${esc(actRuc(c))}" maxlength="13" placeholder="13 dígitos"></label>`).join('')}</div></div></div>
+     ${H.length ? `<div class="small muted" style="margin-top:8px">Últimas descargas: ${H.map(h => `${fmtDate(h.ts.slice(0, 10))} ${esc(h.cia)} ${esc(h.desde)}→${esc(h.hasta)} <b>${esc(h.estado)}</b> (${esc(h.u)})`).join(' · ')}</div>` : ''}
+     <div class="row" style="margin-top:12px;justify-content:flex-end;gap:6px">${puedeX ? `<button class="btn pri" id="acZ" ${emps.length ? '' : 'disabled'}>Descargar todas las empresas (ZIP)</button>` : '<span class="small muted">Sin permiso de descarga</span>'}</div></div>`; (B => {
+      const re = () => { if (ACT.desde > ACT.hasta) [ACT.desde, ACT.hasta] = [ACT.hasta, ACT.desde]; pinta(); };
+      $('#acD').onchange = e => { if (e.target.value) { ACT.desde = e.target.value; re(); } }; $('#acH').onchange = e => { if (e.target.value) { ACT.hasta = e.target.value; re(); } };
+      $('#acP').onchange = e => { ACT.pob = e.target.value; re(); }; $('#acY').onchange = e => { ACT.proy = e.target.checked; re(); };
+      $$('[data-acr]', B).forEach(i => i.onchange = () => { const v = i.value.replace(/\D/g, ''); if (v && v.length !== 13) toast('El RUC debe tener 13 dígitos'); DB.config.rucEmpresa = { ...(DB.config.rucEmpresa || {}), [i.dataset.acr]: v }; audit('RUC de empresa (estudio actuarial)', `${i.dataset.acr} · ${v}`); save(); re(); });
+      $$('[data-acx]', B).forEach(b => b.onclick = () => descargarActuarial([b.dataset.acx], A));
+      if ($('#acZ')) $('#acZ').onclick = () => descargarActuarial(emps, A);
+    })(C);
+  };
+  pinta();
+}

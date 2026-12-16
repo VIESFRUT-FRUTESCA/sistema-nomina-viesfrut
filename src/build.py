@@ -1,7 +1,7 @@
 import json
 t=open('template.html').read()
 css=open('app.css').read()
-FILES=['core.js','cloud.js','v_dbfolder.js','v_supa.js','v_dash.js','v_ingreso.js','v_multi.js','v_campo.js','v_cosecha.js','v_vac.js','v_personal.js','v_matriz.js','v_nomhist.js','v_empaque.js','v_nomina.js','v_reportes.js','v_cortes.js','v_roladm.js','v_admin.js','v_benef.js','v_roles.js','v_emprep.js','v_camprep.js','v_datepick.js','v_bi.js','v_calpag.js','v_ia.js','v_acceso.js','v_param.js']
+FILES=['core.js','cloud.js','v_dbfolder.js','v_supa.js','v_dash.js','v_ingreso.js','v_multi.js','v_campo.js','v_cosecha.js','v_vac.js','v_personal.js','v_matriz.js','v_nomhist.js','v_empaque.js','v_nomina.js','v_reportes.js','v_actuarial.js','v_cortes.js','v_roladm.js','v_admin.js','v_benef.js','v_roles.js','v_emprep.js','v_camprep.js','v_datepick.js','v_bi.js','v_calpag.js','v_manual.js','v_ia.js','v_acceso.js','v_param.js']
 import os, re
 GH=bool(os.environ.get('VF_GH'))
 def src(f):

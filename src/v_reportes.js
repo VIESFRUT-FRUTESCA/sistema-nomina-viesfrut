@@ -48,7 +48,10 @@ function renderReportes() {
   const tit = (t, per) => `${t} · ${RP.cia || 'TODAS LAS EMPRESAS'}${RP.cc ? ' · ' + RP.cc : ''} · ${per}`;
   const card = (ic, t, d, n, btns) => `<div class="card" style="margin:0;display:flex;flex-direction:column"><div style="font-size:22px">${ic}</div><h3 style="margin:4px 0">${t}</h3><p class="small muted" style="flex:1">${d}</p><div class="small" style="margin:4px 0 8px"><b>${n}</b></div><div class="row" style="gap:6px">${puedeX ? btns : '<span class="small muted">Sin permiso de descarga</span>'}</div></div>`;
   const tot = L => money(sum(L, r => r.liquido));
-  $('#v-reportes').innerHTML = `<h1 class="vt">Reportes de nómina</h1><p class="vs">Descargue roles individuales y planillas de nómina en Excel o PDF. Los filtros se aplican a todos los reportes.</p>
+  const tabsRP = `<div class="tabs2">${[['rep', '📑 Reportes de nómina'], ['act', '📐 Estudio actuarial']].map(([k, l]) => `<button data-rpt="${k}" class="${(RP.tab || 'rep') === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  const bindTabs = () => $$('#v-reportes [data-rpt]').forEach(b => b.onclick = () => { RP.tab = b.dataset.rpt; renderReportes(); applyPerms('reportes'); });
+  if (RP.tab === 'act') { $('#v-reportes').innerHTML = `<h1 class="vt">Reportes de nómina</h1><p class="vs">Estudio actuarial: archivos anuales que solicita el actuario (jubilación patronal y desahucio), uno por empresa, con los valores de las nóminas cerradas.</p>${tabsRP}<div id="actBody"></div>`; bindTabs(); renderActuarial($('#actBody')); return; }
+  $('#v-reportes').innerHTML = `<h1 class="vt">Reportes de nómina</h1><p class="vs">Descargue roles individuales y planillas de nómina en Excel o PDF. Los filtros se aplican a todos los reportes.</p>${tabsRP}
   <div class="card"><div class="row" style="align-items:flex-end"><label class="f">Año<select id="rpA">${opts(anios, RP.anio)}</select></label>
    <label class="f">Semana (reportes semanales)<select id="rpS">${opts(semList, RP.sem)}</select></label>
    <label class="f">Mes rápido<select id="rpM">${opts(MESES.map((m, i) => ({ v: i + 1, l: m })), '', '—')}</select></label>
@@ -68,6 +71,7 @@ function renderReportes() {
    ${card('🧾', 'Nómina contable y asientos', 'Grupo VIESHOLD: una nómina por empresa (VIESFRUT, FRUTESCA, XIMENA VITERI, RODRIGO VITERI) en formato contable, resumen de asientos y archivos de carga para contabilidad.', (() => { const C = nominaContable(mens); return C.empresas.map(e => e + ' ' + C.porEmp[e].length).join(' · '); })(), '<button class="btn pri sm" id="rpAC">Excel contable</button>')}
    ${card('📦', 'Resumen de pago semanal', 'Cajas por cuadrilla y costo por caja, campo por hectárea, cosecha por ratio, pagos por empresa y categoría, transferencias, listado de cheques y proyección de flujo.', (() => { const Z = resumenSemanal(RP.anio, RP.sem); return fmt0(Z.T.cajas) + ' cajas · ' + money(Z.T.pagos) + ' a pagar · semana ' + RP.sem; })(), '<button class="btn pri sm" id="rpWS">Resumen (1 hoja)</button><button class="btn sm" id="rpWSd">Detallado</button><button class="btn sm" id="rpWSx">Excel</button>')}
    ${card('📊', 'Resumen por centro de costo', 'Totales del mes por nómina, empresa y centro de costo: personas, ingresos, aportes, beneficios y líquido.', resumenCC(mens).length + ' centros de costo', '<button class="btn pri sm" id="rpRC">Excel</button><button class="btn sm" id="rpRCp">Imprimir / PDF</button>')}
+   ${card('📐', 'Estudio actuarial', 'Archivo anual para el actuario (jubilación patronal y desahucio): plantilla de empleados por empresa con sueldo, promedios de comisiones, horas extras y otros, fechas e historial, tomados de las nóminas cerradas. Corte configurable; los meses sin cierre se proyectan con el promedio hasta tener el definitivo.', (() => { const e = actEstadoCorte(); return e.M.length ? `${e.M[0]} a ${e.M[e.M.length - 1]} · ${e.c} meses cerrados${e.p ? ' + ' + e.p + ' proyectado' + (e.p > 1 ? 's' : '') : ' · DEFINITIVO'}` : 'Seleccione el corte'; })(), '<button class="btn pri sm" id="rpAT">Abrir estudio actuarial</button>')}
   </div>
   <div class="card" style="margin-top:12px"><h3>Vista previa · resumen por centro de costo (${esc(M.mes)})</h3>${tableHTML([{ h: 'Nómina', k: 'nomina' }, { h: 'Empresa', k: 'cia' }, { h: 'Centro de costo', k: 'cc' }, { h: 'Personas', k: 'n', n: 1, d: 0 }, { h: 'Total ingresos', k: 'totIng', n: 1 }, { h: 'IESS personal', k: 'iess', n: 1 }, { h: 'Total egresos', k: 'totEg', n: 1 }, { h: 'Líquido', k: 'liquido', n: 1 }], resumenCC(mens), { h: 420, foot: ['Total', '', '', String(mens.length), fmt(sum(mens, r => r.totIng)), fmt(sum(mens, r => r.eg['APORTE PERSONAL IESS'] || 0)), fmt(sum(mens, r => r.totEg)), fmt(sum(mens, r => r.liquido))] })}</div>`;
   const rr = () => { renderReportes(); applyPerms('reportes'); };
@@ -76,6 +80,8 @@ function renderReportes() {
   $('#rpM').onchange = e => { const m = +e.target.value; if (!m) return; const c = cortesDe(RP.anio).find(x => x.m === m); if (c) { RP.sIni = c.sIni; RP.sFin = c.sFin; } rr(); };
   $('#rpC').onchange = e => { RP.cia = e.target.value; rr(); }; $('#rpH').onchange = e => { RP.cc = e.target.value; rr(); };
   let tq; $('#rpQ').oninput = e => { clearTimeout(tq); tq = setTimeout(() => { RP.q = e.target.value; rr(); const q = $('#rpQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 400); };
+  bindTabs();
+  if ($('#rpAT')) $('#rpAT').onclick = () => abrirActuarial();
   if (!puedeX) return;
   const log = (t, n) => audit('Reporte de nómina descargado', `${t} · ${n} registros`);
   const sin = L => { if (!L.length) { toast('No hay registros con los filtros seleccionados'); return true; } return false; };

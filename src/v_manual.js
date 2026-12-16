@@ -1,0 +1,97 @@
+/* =====================================================================
+   MANUAL DE USO · pasos para operar el sistema. Se muestra desde el
+   asistente IA (📖) y es la base de conocimiento que la IA consulta
+   para orientar al usuario (herramienta manual_sistema).
+   ===================================================================== */
+const MANUAL = [
+  { id: 'acceso', t: 'Ingreso al sistema', v: '', x: `Enlace único: https://viesfrut-frutesca.github.io/sistema-nomina-viesfrut/ (también desde los accesos del Escritorio).
+- Ingrese con su **usuario y contraseña**. Si es la primera vez, el sistema puede pedirle cambiar la contraseña.
+- La base está en la nube (Supabase): cada cambio se guarda al instante y los demás equipos lo ven en vivo. El punto junto al ícono 💾 indica si hay cambios por guardar; **Ctrl + S** fuerza el guardado.
+- En el celular use «📲 Instalar en el celular» para tenerlo como aplicación.
+- Si la base no abre después de varios días sin uso (plan gratuito de Supabase se pausa a los 7 días), el superusuario debe reactivar el proyecto «nomina-viesfrut» en Supabase. Modo de emergencia con la copia de Dropbox: agregar **?dropbox=1** al enlace.
+- Los permisos dependen del perfil: cada usuario ve solo los módulos habilitados en Accesos y seguridad.` },
+  { id: 'flujo', t: 'Flujo general de la nómina (semana y mes)', v: '', x: `1. **Labores diarias**: Campo, Empaque y Cosecha (y Novedades: permisos, feriados, faltas).
+2. **Aprobaciones**: el jefe de área o asistente ingresa → el supervisor del sector aprueba cada día por hacienda/empaque → el analista corrige lo observado → la Gerencia de RRHH aprueba la nómina para pago.
+3. **Cierre de semana** (Rol operativo / Cierres y respaldos): se calcula el rol semanal, se aplican las cuotas de préstamos y EPPs y se genera el respaldo de pago (bancos, Cooperco, cheques).
+4. **Quincena** (administrativos) y **cierre de mes**: nómina operativa del corte (4–5 semanas; la última se paga en el líquido de fin de mes) y nómina administrativa del mes calendario.
+5. **Reportes**: nóminas, IESS, provisiones, asientos contables, archivos de pago, estudio actuarial.
+Cortes 2026: ene 1–4, feb 5–8, mar 9–12, abr 13–17, may 18–21, jun 22–25, jul 26–30, ago 31–34, sep 35–39, oct 40–43, nov 44–47, dic 48–52/53 (ver Cierres y respaldos › Calendario de pagos).` },
+  { id: 'personal', t: 'Personal: crear, editar y dar de baja', v: 'personal', x: `Menú **Nómina › Personal**. Use los filtros bajo cada encabezado; clic en una fila abre la ficha.
+**Crear colaborador** (botón de nuevo colaborador): el asistente va por pasos.
+- Paso 1: tipo y número de identificación, apellidos y nombres completos, género, cargo y centro de costo (contratistas: elegir el contratista).
+- Paso 2: fecha de nacimiento, fecha de ingreso real, tipo de contrato, sueldo y jornada (horas), décimos/fondos en rol (SI/NO), forma de pago y cuenta.
+- Al elegir el sub cargo se habilitan los pasos siguientes en cascada. Si faltan datos el sistema avisa y permite guardar.
+**Editar**: abra la ficha, cambie y guarde; se recalculan beneficios, nómina y vacaciones de la vista abierta. Los cambios de contrato (eventual → indefinido, sueldo, jornada) quedan en el historial de contratos.
+**Salida**: registre la **fecha de salida y el motivo** en la ficha. El acceso al sistema del colaborador se bloquea automáticamente.
+Datos que conviene tener completos: fecha de nacimiento, género, código de ocupación IESS, forma de pago/cuenta (los usan el SUT, el IESS y el estudio actuarial).` },
+  { id: 'campo', t: 'Campo: ingreso de labores', v: 'campo', x: `Menú **Operativa › Campo**. Programa de trabajo diario por cargo.
+1. Elija la fecha y la hacienda.
+2. El sistema propone al personal de la hacienda en su labor con el hectareaje sugerido (según la frecuencia y el tarifario).
+3. Ajuste cantidades, quite o agregue personas y pulse **Registrar**.
+- La tarifa sale del tarifario de Parámetros; la labor entra al rol semanal de cada trabajador.
+- Una semana **cerrada** no se puede modificar; para corregir hay que reabrirla (administrador, con motivo).` },
+  { id: 'empaque', t: 'Empaque: procesos y cajas', v: 'empaque', x: `Menú **Operativa › Empaque**.
+1. Empaque y responsables.
+2. Fecha, empacadora, empresa, proceso y cajas por tipo (ajustadas a 43 lb).
+3. Abrir el proceso: el sistema arma la plantilla con el personal de la cuadrilla (A = Quimí, B = Molina, C = Cruz) según su cargo; ajústela y registre.
+- Al cerrar el proceso se generan los pagos por caja de cada persona.
+- En Reportes › Resumen de pago semanal se ve el costo por caja y las cajas por cuadrilla.` },
+  { id: 'cosecha', t: 'Cosecha', v: 'cosecha', x: `Menú **Operativa › Cosecha**.
+- El proceso lo abre el jefe de empaque. El recibidor de fruta (anotadora de cinta) lo toma, elige el contratista, arma las palancas y al terminar registra el **ratio real** y los racimos del día.
+- Registro manual (sin proceso de empaque): racimos cosechados por cuadrilla; se reparten en partes iguales y el autorizado se calcula con los racimos por persona/día de Parámetros.
+- «Reabrir cosecha» elimina los pagos generados para volver a cerrarla.` },
+  { id: 'novedades', t: 'Novedades (permisos, feriados, faltas)', v: 'novedades', x: `Menú **Operativa › Novedades**. Permisos médicos, calamidad doméstica, paternidad, feriados y faltas injustificadas. Se registran como labores administrativas y entran a la nómina del periodo. Las solicitudes pueden requerir aprobación.` },
+  { id: 'aprob', t: 'Aprobaciones', v: 'aprob', x: `Menú **Control › Aprobaciones** (el número rojo indica pendientes).
+El supervisor del sector revisa y aprueba cada día por hacienda/empaque; lo observado vuelve al analista para corregir; la Gerencia de RRHH aprueba la nómina semanal para pago. Una nómina devuelta debe corregirse y cerrarse otra vez.` },
+  { id: 'roloper', t: 'Rol operativo: semana y mes', v: 'operativa', x: `Menú **Operativa › Rol operativo**. Pestañas: Pagos semanales, Roles semanales, Resumen, Bancos, Conciliación, Novedades, Décimos y beneficios, Personal operativo.
+**Cerrar la semana**: revise el rol (ingreso, IESS, préstamos, EPPs, líquido) y pulse **Cerrar semana**. Se aplican las cuotas y se guarda el respaldo de pago. Archivos: Banco Pichincha, Cooperco, cheques.
+**Reabrir semana**: solo administrador, indicando el motivo; recuerde volver a cerrarla.
+**Cerrar el mes**: en «Resumen/Nómina operativa del mes» pulse **Cerrar mes y guardar respaldo** (avisa si quedan semanas abiertas). La conciliación compara lo calculado con la nómina entregada.` },
+  { id: 'roladm', t: 'Rol administrativo', v: 'administrativo', x: `Menú **Administrativo › Rol administrativo** (solo perfiles con acceso a la nómina administrativa). Pestañas: Roles del mes (en proceso), Quincena, Novedades, Décimos y beneficios, Personal administrativo.
+1. Registre las novedades del mes (horas extras, bonificaciones, descuentos).
+2. Genere la **quincena** (anticipo) en la fecha del calendario.
+3. Revise los roles y **cierre el mes**: la nómina pasa a Nóminas y se guarda el respaldo.` },
+  { id: 'descuentos', t: 'Descuentos e ingresos adicionales', v: 'descuentos', x: `Menú **Nómina › Descuentos**. Préstamos de empresa (valor, cuotas, semana de inicio), EPPs y uniformes, y movimientos (multas, comedor, anticipos, horas extras, bonificaciones, otros ingresos).
+- Las cuotas se aplican al **cerrar la semana**.
+- Los anticipos de décimos y utilidades se registran aquí y se descuentan al pagar el beneficio.` },
+  { id: 'nominas', t: 'Nóminas (consulta de meses cerrados)', v: 'nomina', x: `Menú **Nómina › Nóminas**. Pestañas: Nóminas mensuales (cerradas, operativas y administrativas), Nómina operativa del mes, Detalle semanal, Cálculo mensual y Liquidación de contratistas. Los meses en proceso se trabajan en Rol operativo y Rol administrativo; al cerrarse aparecen aquí.` },
+  { id: 'beneficios', t: 'Beneficios sociales (décimos y bonificaciones)', v: 'beneficios', x: `Menú **Nómina › Beneficios sociales**. Pestañas: Décimo tercero, Décimo cuarto, Bonificaciones adicionales, Periodos y estado.
+- **Décimo tercero**: 1/12 de lo aportable al IESS de diciembre del año anterior a noviembre; se descuenta lo mensualizado en rol y los anticipos.
+- **Décimo cuarto**: SBU × días × jornada ÷ 360, de marzo a febrero (región Costa).
+- Proceso: **abrir** (borrador para validar) → revisar → **cerrar**. Al cerrar se guarda un respaldo con código y un ZIP por empresa: archivo SUT, planilla, Banco Pichincha, Cooperco, cheques, resumen y asiento contable. Reabrir anula el cierre.
+- Bonificaciones: se generan como movimientos BONIFICACION y salen en la columna BONIFICACION de la nómina.` },
+  { id: 'cargas', t: 'Cargas familiares y utilidades', v: 'cargas', x: `Menú **Nómina › Cargas y utilidades**. Registre las cargas familiares (hijos, cónyuge; con fecha de nacimiento y discapacidad). Utilidades: 15% (10% por días trabajados y 5% por días × cargas familiares).` },
+  { id: 'reportes', t: 'Reportes de nómina', v: 'reportes', x: `Menú **Nómina › Reportes de nómina**. Elija año, semana o mes rápido, empresa y centro de costo (los filtros aplican a todos los reportes).
+- Roles individuales semanal/mensual (PDF o Excel), Nómina operativa, administrativa y consolidada, Archivo de pago bancario, Planilla IESS y provisiones, Nómina contable y asientos (una por empresa), Resumen de pago semanal, Resumen por centro de costo.
+- **Estudio actuarial**: un Excel por empresa con la plantilla del actuario (jubilación patronal y desahucio). Corte por meses (normalmente 1 de enero a 31 de diciembre). Toma las nóminas **cerradas**; los meses aún abiertos (p. ej. diciembre) se proyectan con el promedio de cada persona y el archivo sale PRELIMINAR; al cerrar el mes, descárguelo otra vez y sale DEFINITIVO. Está en la pestaña **📐 Estudio actuarial** (arriba, junto a «Reportes de nómina»): elija Desde/Hasta (mes), población y descargue por empresa o todas en ZIP. Registre una vez el RUC de cada empresa en esa pestaña y revise la hoja OBSERVACIONES (fichas sin fecha de nacimiento o sexo, más de 20 años de servicio).` },
+  { id: 'cierres', t: 'Cierres y respaldos (calendario de pagos)', v: 'cierres', x: `Menú **Nómina › Cierres y respaldos**. Siga el calendario: cierre cada semana (anticipo semanal), genere la quincena y cierre el fin de mes. Cada cierre guarda un **respaldo** con el detalle de pago para consultarlo o descargarlo después. Un respaldo reemplazado o anulado queda en el historial. «Reabrir mes» permite corregir y volver a cerrar.` },
+  { id: 'param', t: 'Parámetros', v: 'param', x: `Menú **Sistema › Parámetros** (administrador). Tarifarios de campo y contratistas, esquemas autorizados (FLA), labores por cargo, matriz de cargos, administradores por lote, calendario, configuración (SBU, % IESS, días de mes completo, etc.). Los cambios se aplican a los registros nuevos y a los cálculos.` },
+  { id: 'datos', t: 'Datos y reportes (importar / exportar)', v: 'datos', x: `Menú **Sistema › Datos y reportes**. Consulta de todas las labores (formato de 21 columnas de los archivos de ingreso), salidas a Excel, importación de archivos (paquetes de labores y nóminas entregadas) y respaldo del sistema.` },
+  { id: 'accesos', t: 'Accesos y seguridad', v: 'accesos', x: `Menú **Sistema › Accesos y seguridad** (superusuario). Usuarios (solo para colaboradores activos del personal), perfiles y permisos por módulo (ver / editar / exportar), llave de empresa y auditoría de cambios. Al procesar la salida de un colaborador su acceso se bloquea. Siempre debe quedar al menos un superusuario activo.` },
+  { id: 'ia', t: 'Asistente IA', v: '', x: `Botón de la nube (esquina inferior derecha). Responde preguntas sobre **cómo usar el sistema** (usa este manual) y **consulta datos ingresados**: personal y fichas, labores por semana/hacienda/labor, roles semanales, nóminas mensuales e historial, préstamos y descuentos, estado de cierres, décimos y estudio actuarial.
+- Solo lee información: no modifica datos. Para cambios indica la pantalla donde hacerlo.
+- Respeta los permisos del usuario: quien no tiene acceso a la nómina administrativa no recibe esos datos.
+- Ejemplos: «¿Cuánto se pagó la semana 49 por hacienda?», «¿Qué semanas de diciembre faltan cerrar?», «Ficha de Aguilera Byron», «¿Cómo cierro la quincena?».` },
+  { id: 'problemas', t: 'Problemas frecuentes', v: '', x: `- **No me deja editar labores de una semana**: la semana está cerrada; un administrador debe reabrirla (con motivo) y luego volver a cerrarla.
+- **La nómina del mes no cuadra con la entregada**: revise Rol operativo › Conciliación (lista las diferencias por persona).
+- **Falta una persona en el rol**: verifique que su ficha esté activa, con fecha de ingreso y en la empresa/centro de costo correctos, y que tenga labores registradas en la semana.
+- **El sistema no carga / “sin sesión”**: vuelva a ingresar; si persiste, el proyecto de Supabase puede estar pausado.
+- **Un usuario no ve un módulo**: revise su perfil en Accesos y seguridad.` }
+];
+function manualBuscar(q) {
+  const w = norm(q || '').split(/\s+/).filter(x => x.length > 2);
+  const sc = s => { const t = norm(s.t + ' ' + s.x); return w.reduce((a, x) => a + (norm(s.t).includes(x) ? 5 : 0) + (t.split(x).length - 1), 0); };
+  const R = MANUAL.map(s => ({ s, p: sc(s) })).filter(x => !w.length || x.p > 0).sort((a, b) => b.p - a.p).slice(0, w.length ? 3 : MANUAL.length);
+  return R.map(({ s }) => ({ seccion: s.t, pantalla: s.v || null, contenido: s.x }));
+}
+function manualHTML() { return MANUAL.map(s => `<section id="mn-${s.id}" style="margin-bottom:14px"><h3 style="margin:6px 0">${esc(s.t)}</h3><div class="small">${iaMd(s.x)}</div></section>`).join(''); }
+function verManual(id) {
+  modal(`<h3>📖 Manual de uso del sistema</h3><div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">${MANUAL.map(s => `<button class="btn sm" data-mn="${s.id}">${esc(s.t)}</button>`).join('')}</div>
+   <div id="mnBody" style="max-height:60vh;overflow:auto;padding-right:6px">${manualHTML()}</div>
+   <div class="row" style="margin-top:10px;justify-content:flex-end;gap:6px"><button class="btn" id="mnPr">Imprimir / PDF</button><button class="btn pri" id="mnX">Cerrar</button></div>`, B => {
+    $('#mnX').onclick = closeModal;
+    $$('[data-mn]', B).forEach(b => b.onclick = () => $('#mn-' + b.dataset.mn)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    $('#mnPr').onclick = async () => { const w = await ventanaImpresion('Manual del sistema de nómina'); if (!w) return; w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Manual del Sistema de Nómina</title><style>body{font:12px system-ui,Segoe UI,sans-serif;margin:24px;max-width:820px}h1{font-size:20px}h3{border-bottom:1px solid #ccc;padding-bottom:3px}ul{margin:4px 0 4px 18px}</style></head><body><h1>${esc(DB.config.empresa || 'VIESFRUT')} · Manual de uso del Sistema de Nómina</h1><p>Actualizado ${fmtDate(todayIso())}</p>${manualHTML()}<script>setTimeout(()=>window.print(),400)<\/script></body></html>`); w.document.close(); };
+    if (id) setTimeout(() => $('#mn-' + id)?.scrollIntoView({ block: 'start' }), 50);
+  });
+}
