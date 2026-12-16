@@ -41,6 +41,17 @@ function actFilasMes(k, cache) {
   cache?.set(k, out); return out;
 }
 const actIncluye = (r, pob) => { const c = norm(r.contrato || IX.pByCed.get(r.ced)?.contrato); if (/FACTURACI/.test(c)) return false; return pob === 'TODOS' || esAfiliado({ contrato: r.contrato || IX.pByCed.get(r.ced)?.contrato }); };
+/* Historial laboral (ficha › Historial laboral): periodos por empresa con motivo de salida */
+const actHL = p => (p?.histEmp || []).filter(h => actIso(h.desde)).slice().sort((x, y) => x.desde.localeCompare(y.desde));
+const actEsTrasp = h => /TRASPASO/.test(norm(h?.motivo || ''));
+function actHLIngreso(H, cia) { // primer ingreso en la empresa: sus periodos (servicio interrumpido) + los traspasos encadenados hacia ella
+  let f = ''; for (let i = 0; i < H.length; i++) if (H[i].empresa === cia) { f = f && f < H[i].desde ? f : H[i].desde; let j = i; while (j > 0 && actEsTrasp(H[j - 1]) && H[j - 1].hasta && (isoToT(H[j].desde) - isoToT(H[j - 1].hasta)) / DAY <= 1) { j--; if (H[j].desde < f) f = H[j].desde; } }
+  return f;
+}
+function actHLCambio(H, de, a) { // periodo en «de» seguido inmediatamente de uno en «a»
+  for (let i = 1; i < H.length; i++) if (H[i - 1].empresa === de && H[i].empresa === a && H[i - 1].hasta && (isoToT(H[i].desde) - isoToT(H[i - 1].hasta)) / DAY <= 1) return H[i - 1];
+  return null;
+}
 const actOtros = r => r2(N(r.bon)); // OTROS = BONIFICACIÓN de la nómina (regla VIESHOLD 16/12/2026)
 
 function calcActuarial(o = ACT) {
@@ -65,20 +76,29 @@ function calcActuarial(o = ACT) {
     let tipo = 'A', fSal = '', ruc = '';
     const fsP = actIso(p?.fSalida), dentro = f => f && f >= ini && f <= corte;
     if (otras.length) { const dest = otras.find(y => Object.keys(y.m).sort().pop() > ks[ks.length - 1]), orig = otras.find(y => Object.keys(y.m).sort()[0] < ks[0]);
-      if (!soyUlt && dest) { tipo = 'S'; fSal = actFinMes(ks[ks.length - 1]); ruc = actRuc(dest.cia); O(`Traspaso a ${dest.cia}: salida ${actFecha(fSal)} (fin del último mes con nómina en ${x.cia})`); }
-      else if (orig) { ruc = actRuc(orig.cia); O(`Traspaso desde ${orig.cia}: se informa el RUC de origen`); } }
+      const HLp = actHL(p);
+      if (!soyUlt && dest) { const hc = actHLCambio(HLp, x.cia, dest.cia); tipo = 'S'; fSal = hc?.hasta || actFinMes(ks[ks.length - 1]);
+        if (hc && !actEsTrasp(hc)) O(`Salida ${actFecha(fSal)} por ${hc.motivo || 'motivo sin registrar'} y luego ingreso en ${dest.cia} (no es traspaso: sin RUC de destino)`);
+        else { ruc = actRuc(dest.cia); O(`Traspaso a ${dest.cia}: salida ${actFecha(fSal)}${hc ? '' : ' (fin del último mes con nómina en ' + x.cia + ')'}`); } }
+      else if (orig) { const hc = actHLCambio(HLp, orig.cia, x.cia);
+        if (hc && !actEsTrasp(hc)) O(`Ingreso tras ${hc.motivo || 'salida'} en ${orig.cia} (no es traspaso: sin RUC de origen)`);
+        else { ruc = actRuc(orig.cia); O(`Traspaso desde ${orig.cia}: se informa el RUC de origen`); } } }
     if (tipo === 'A') {
       if (dentro(fsP)) { tipo = 'S'; fSal = fsP; }
       else if (ks[ks.length - 1] !== ultCer && soyUlt) { tipo = 'S'; fSal = fsP && fsP >= ks[ks.length - 1] + '-01' ? fsP : actFinMes(ks[ks.length - 1]); if (!fsP) O(`Sin fecha de salida en la ficha: se usa el fin de su último mes con nómina (${actMesLbl(ks[ks.length - 1])})`); }
       else if (p && p.estado === 'I' && !fsP) O('Ficha inactiva sin fecha de salida, pero consta en la última nómina cerrada: se informa como activo');
     }
     if (ruc === '' && otras.length && !actRuc(otras[0].cia)) O(`Falta el RUC de ${otras[0].cia} en la configuración del estudio`);
+    { const H2 = (p?.histEmp || []).filter(h => actIso(h.desde)).slice().sort((x, y) => x.desde.localeCompare(y.desde)), iA = H2.map(h => h.empresa).lastIndexOf(x.cia);
+      if (!ruc && iA > 0 && H2[iA - 1].empresa !== x.cia && actEsTrasp(H2[iA - 1]) && H2[iA - 1].hasta && (isoToT(H2[iA].desde) - isoToT(H2[iA - 1].hasta)) / DAY <= 1) { ruc = actRuc(H2[iA - 1].empresa); if (!otras.length) O(`Traspaso desde ${H2[iA - 1].empresa} el ${actFecha(H2[iA].desde)} (historial laboral)`); if (!ruc) O(`Falta el RUC de ${H2[iA - 1].empresa} en la configuración del estudio`); } }
     // proyección de los meses abiertos con el promedio de la persona
     const proy = {}, base = ks.map(k => x.m[k]), nb = base.length || 1, avg = f => sum(base, r => N(f(r))) / nb;
     if (tipo === 'A' && o.proy) for (const e of est) if (e.est === 'PROYECTADA' && e.k > ks[0] && !(fsP && fsP < e.k + '-01')) proy[e.k] = { basico: avg(r => r.basico), dif: avg(r => r.dif), he: avg(r => r.he), otros: avg(actOtros), aport: avg(r => r.aport) };
     const filas = [...base.map(r => ({ dif: N(r.dif), he: N(r.he), otros: actOtros(r), aport: N(r.aport) })), ...Object.values(proy)].filter(r => r.aport > 0.004), n = filas.length || 1;
     // primer ingreso, servicio y bloques de 12 meses (más de 20 años de servicio)
-    const cand = [actIso(p?.fIngresoReal), actIso(p?.fIngreso), actIso(typeof fIngresoSistema === 'function' ? fIngresoSistema(p) : ''), ...base.map(r => actIso(r.fIngreso))].filter(Boolean).sort(), fIng = cand[0] || '';
+    const HL = actHL(p), fHL = HL.length ? actHLIngreso(HL, x.cia) : '';
+    const cand = fHL ? [fHL] : [actIso(p?.fIngresoReal), actIso(p?.fIngreso), actIso(typeof fIngresoSistema === 'function' ? fIngresoSistema(p) : ''), ...base.map(r => actIso(r.fIngreso))].filter(Boolean).sort(), fIng = cand[0] || '';
+    if (HL.length) O('Historial laboral en el grupo: ' + HL.map(h => `${h.empresa} ${actFecha(h.desde)} – ${h.hasta ? actFecha(h.hasta) + (h.motivo ? ' (' + h.motivo + ')' : '') : 'vigente'}`).join(' · '));
     const refF = fSal || corte, anios = fIng ? (isoToT(refF) - isoToT(fIng)) / DAY / 365.25 : 0, bloques = [0, 0, 0, 0, 0];
     if (anios >= 20) { const H = hist(x.ced), falt = [];
       for (let i = 0; i < 5; i++) { let s = 0, ok = true; for (let j = 0; j < 12; j++) { const k = actMesAnt(meses[meses.length - 1], i * 12 + j); if (x.m[k]) s += N(x.m[k].aport); else if (proy[k]) s += proy[k].aport; else if (k in H) s += H[k]; else if (!meses.includes(k)) ok = false; }
@@ -107,7 +127,7 @@ function libroActuarial(A, cia, o = ACT) {
   const nA = L.filter(f => f.tipo === 'A').length, nS = L.length - nA;
   const resumen = { name: 'RESUMEN', headerRow: 1, rows: [['ESTUDIO ACTUARIAL · ' + actEmpNom(cia)], ['Empresa', actEmpNom(cia)], ['RUC', actRuc(cia) || '(registrar en la configuración del estudio)'], ['Periodo', per], ['Fecha de corte', actFecha(A.corte)], ['Estado del archivo', A.estado === 'DEFINITIVO' ? 'DEFINITIVO · todos los meses del corte tienen nómina cerrada' : `PRELIMINAR · ${proyK.length} mes(es) proyectado(s) con el promedio: ${proyK.map(actMesLbl).join(', ')}`], ['Población', o.pob === 'TODOS' ? 'Todo el personal de nómina (afiliados y eventuales; sin servicios prestados por facturación)' : 'Personal afiliado al IESS (contratos indefinido, parcial, plazo fijo y prueba)'], ['Activos al corte (A)', nA], ['Salidas en el periodo (S)', nS], ['Total registros', L.length], ['Generado', new Date().toLocaleString('es-EC') + ' · ' + (USR?.usuario || '')], [],
     ['MES', 'ESTADO', 'FUENTE', 'PERSONAS EN NÓMINA (EMPRESA)', 'SUBTOTAL APORTABLE (EMPRESA)'], ...A.est.map(e => { const v = L.map(f => f.m[e.k] ? N(f.m[e.k].aport) : f.proy[e.k] ? N(f.proy[e.k].aport) : null).filter(x => x != null); return [actMesLbl(e.k), e.est, e.fuente, v.length, r2(sum(v, x => x))]; }), [],
-    ['CRITERIOS'], ['Último sueldo: sueldo de contrato de la última nómina (× fracción de jornada en tiempo parcial).'], ['Comisiones: se informa 0 (la nómina del grupo no registra comisiones).'], ['Horas extras: promedio mensual de HORAS EXTRAS tal como constan en la nómina.'], ['Otros: promedio mensual de las BONIFICACIONES de la nómina.'], ['Promedios: total del periodo ÷ meses con valor aportable de la persona (incluye el mes proyectado).'], ['Mes proyectado: promedio de los meses cerrados de cada persona activa; al cerrar el mes se reemplaza por el valor reportado.'], ['Remuneración meses 1-60: SUBTOTAL APORTABLE por bloques de 12 meses hacia atrás desde la fecha de corte, solo con más de 20 años de servicio.'], ['Tipo de empleado: A = activo al corte · S = salida en el periodo (incluye traspasos a otra empresa del grupo, con su RUC de destino). Jubilados: agregar manualmente.'], ...(A.sinAdmin ? [['ATENCIÓN: el usuario no tiene acceso a la nómina administrativa; ese personal NO está incluido.']] : [])], widths: [30, 22, 34, 18, 18] };
+    ['CRITERIOS'], ['Último sueldo: sueldo de contrato de la última nómina (× fracción de jornada en tiempo parcial).'], ['Comisiones: se informa 0 (la nómina del grupo no registra comisiones).'], ['Horas extras: promedio mensual de HORAS EXTRAS tal como constan en la nómina.'], ['Otros: promedio mensual de las BONIFICACIONES de la nómina.'], ['Promedios: total del periodo ÷ meses con valor aportable de la persona (incluye el mes proyectado).'], ['Mes proyectado: promedio de los meses cerrados de cada persona activa; al cerrar el mes se reemplaza por el valor reportado.'], ['Remuneración meses 1-60: SUBTOTAL APORTABLE por bloques de 12 meses hacia atrás desde la fecha de corte, solo con más de 20 años de servicio.'], ['Tipo de empleado: A = activo al corte · S = salida en el periodo. RUC de origen/destino solo para traspasos (motivo «traspaso entre empresas del grupo» en Ficha › Historial laboral); una renuncia y nuevo ingreso en otra empresa del grupo no es traspaso. Primer ingreso: periodos en la misma empresa (servicio interrumpido) más traspasos. Jubilados: agregar manualmente.'], ...(A.sinAdmin ? [['ATENCIÓN: el usuario no tiene acceso a la nómina administrativa; ese personal NO está incluido.']] : [])], widths: [30, 22, 34, 18, 18] };
   const observ = { name: 'OBSERVACIONES', rows: [['IDENTIFICACION', 'APELLIDOS Y NOMBRES', 'OBSERVACION'], ...O.map(x => [x.ced, x.nom, x.t])], widths: [13, 36, 110] };
   return [plantilla, resumen, detalle, observ];
 }

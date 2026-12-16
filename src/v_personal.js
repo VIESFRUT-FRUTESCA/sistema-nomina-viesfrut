@@ -230,7 +230,7 @@ function editPersona(ced, tab) {
   const cg = ced ? cargasDe(ced) : [];
   const paso = (n, t, sub, body, id) => `<div class="paso" id="${id}"><div class="pasoH"><span class="pasoN">${n}</span><div><b>${t}</b><div class="small muted">${sub}</div></div><span class="pasoE"></span></div><div class="pasoB">${body}</div></div>`;
   modal(`<h3>${nuevo ? 'Nuevo colaborador' : esc(p.nombre)} ${!nuevo ? `<span class="muted small">· ${esc(p.cedula)} · ficha ${Math.round(fichaPct(p) * 100)}% ${esPasivo(p) ? '· <span class="pill cr">PASIVO</span>' : ''}</span>` : ''}</h3>
-   ${!nuevo ? `<div class="tabs2" id="ptabs"><button type="button" data-pt="ficha" class="on">Ficha del colaborador</button><button type="button" data-pt="cargas">Cargas familiares (${cg.length})</button></div>` : ''}
+   ${!nuevo ? `<div class="tabs2" id="ptabs"><button type="button" data-pt="ficha" class="on">Ficha del colaborador</button><button type="button" data-pt="cargas">Cargas familiares (${cg.length})</button><button type="button" data-pt="hlab">Historial laboral (${(p.histEmp || []).length})</button></div>` : ''}
    <form id="pForm" autocomplete="off"><div class="psec" data-sec="ficha">
    ${paso(1, 'Ingreso primario · Lista de personal', 'Identificación, cargo y centro de costo', `<div class="fgrid">
      <label class="f">Condición<select name="condicion">${opts([{v: 'EMPRESA', l: 'Empleado de la empresa'}, {v: 'CONTRATISTA', l: 'Colaborador de contratista'}], esContrP(p) ? 'CONTRATISTA' : 'EMPRESA')}</select></label>
@@ -263,7 +263,7 @@ function editPersona(ced, tab) {
        <div class="small muted">Con «SI», en Beneficios sociales el sistema propone la retención en el detalle de décimos (según esta ficha o el histórico) para confirmarla o cambiarla antes de cerrar.</div></div>
       <div class="small" style="font-weight:700;margin:12px 0 4px">Cargas familiares</div><div id="cgBox" class="small"></div>`, 'p3')}
    ${!nuevo ? `<div class="paso" id="pSal"><div class="pasoH"><span class="pasoN">⏏</span><div><b>Salida del colaborador</b><div class="small muted">Al registrar la fecha de salida pasa a personal pasivo y se bloquea su acceso al sistema</div></div></div><div class="pasoB"><div class="fgrid">${F('fSalida', 'F. salida', 'd')}<label class="f" style="grid-column:span 2">Causa de salida<select name="motivoSalida" id="motSal"></select><span class="small muted" id="motTip"></span></label>${F('estado', 'Estado', 'sel', [{v: 'A', l: 'Activo'}, {v: 'I', l: 'Inactivo'}])}</div><label class="f" style="margin-top:8px">Observación de la salida (detalle interno de lo que ocurrió)<textarea name="obsSalida" rows="3" placeholder="Ej.: registrada como renuncia voluntaria; tuvo un altercado con el jefe inmediato el 05/12">${esc(p.obsSalida || '')}</textarea></label></div></div>` : ''}
-   </div><div class="psec hide" data-sec="cargas">${ced ? (conContrato(p.contrato) ? cargasMiniHTML(ced) : '<div class="note">Las cargas familiares se registran para el personal afiliado (contrato indefinido o tiempo parcial).</div>') : ''}</div>
+   </div><div class="psec hide" data-sec="cargas">${ced ? (conContrato(p.contrato) ? cargasMiniHTML(ced) : '<div class="note">Las cargas familiares se registran para el personal afiliado (contrato indefinido o tiempo parcial).</div>') : ''}</div><div class="psec hide" data-sec="hlab">${ced ? histLabHTML(ced) : ''}</div>
    <div id="pMsg"></div><div class="row sticky-actions"><button class="btn pri" type="submit" id="pSave">Guardar</button><button class="btn" type="button" onclick="closeModal()">Cancelar</button>
    ${!nuevo ? (esPasivo(p) ? '<button class="btn right" type="button" id="pRe">↩ Reingresar</button>' : '<button class="btn right" type="button" id="pBaja">Dar de baja</button>') + '<button class="btn dan" type="button" id="pDel">Eliminar</button>' : ''}</div></form>`, () => {
     const form = $('#pForm'), g = n => form.elements[n];
@@ -304,7 +304,7 @@ function editPersona(ced, tab) {
       flujo();
     });
     flujo();
-    if (!nuevo) { $$('#ptabs button').forEach(b => b.onclick = () => { $$('#ptabs button').forEach(x => x.classList.toggle('on', x === b)); $$('.psec').forEach(s => s.classList.toggle('hide', s.dataset.sec !== b.dataset.pt)); }); if (tab === 'cargas') $('#ptabs [data-pt="cargas"]').click(); if (conContrato(p.contrato)) bindCargasMini(ced); }
+    if (!nuevo) { $$('#ptabs button').forEach(b => b.onclick = () => { $$('#ptabs button').forEach(x => x.classList.toggle('on', x === b)); $$('.psec').forEach(s => s.classList.toggle('hide', s.dataset.sec !== b.dataset.pt)); }); if (tab === 'cargas') $('#ptabs [data-pt="cargas"]').click(); if (conContrato(p.contrato)) bindCargasMini(ced); bindHistLab(ced); }
     const soloLectura = !nuevo && !can('personal', 'editar');
     if (soloLectura) { $$('[data-sec="ficha"] input, [data-sec="ficha"] select').forEach(i => { i.disabled = true; i.dataset.ro = 1; }); ['#pBaja', '#pRe', '#pDel', '#pSave'].forEach(s => $(s) && $(s).classList.add('hide')); $('#pMsg').innerHTML = '<div class="note">Solo lectura: su perfil puede ingresar colaboradores nuevos pero no modificar los registrados.</div>'; }
     if (!nuevo && !can('cargas', 'crear')) { const a = $('#cAdd'); a && a.closest('.fgrid').classList.add('hide'); }
@@ -387,6 +387,32 @@ function histContHTML(p, contAct, fIess) {
   const fila = (h, act) => `<tr${act ? ' class="sel"' : ''}><td>${fmtDate(h.desde)}</td><td>${h.hasta ? fmtDate(h.hasta) : 'vigente'}</td><td><b>${esc(h.contrato)}</b></td><td>${esc(h.nomina || '')}</td><td class="n">${fmt(N(h.sueldo))}</td><td class="n">${N(h.horas) || 1}</td><td>${esc(h.d13 || '')}/${esc(h.d14 || '')}/${esc(h.fr || '')}</td></tr>`;
   return `<div class="small" style="font-weight:700;margin:12px 0 4px">Historial de contratos</div><table class="t hcT"><thead><tr><th>Desde</th><th>Hasta</th><th>Contrato</th><th>Nómina</th><th class="n">Sueldo</th><th class="n">Jornada</th><th>13 / 14 / FR</th></tr></thead><tbody>${H.map(h => fila(h)).join('')}${fila({ ...p, desde: ini, hasta: cambia ? addDays(fIess || todayIso(), -1) : '' }, !cambia)}${cambia ? fila({ contrato: contAct, nomina: p.nomina, sueldo: p.sueldo, horas: p.horas, desde: fIess || todayIso(), hasta: '' }, true) : ''}</tbody></table>
    <p class="small muted">${cambia ? '⚠ Al guardar se registra el cambio de contrato: el tramo anterior se conserva con sus condiciones y los pagos desde la fecha de aviso al IESS se calculan con el nuevo contrato.' : 'Los pagos de cada periodo usan las condiciones del contrato vigente en esas fechas.'}</p>`;
+}
+/* Historial laboral en el grupo: periodos trabajados en cada empresa (incluye salidas y reingresos y traspasos).
+   Lo usa el estudio actuarial (fecha de primer ingreso, traspasos con RUC). No cambia vacaciones, décimos ni roles. */
+const HL_TRASPASO = 'TRASPASO ENTRE EMPRESAS DEL GRUPO';
+const HL_MOTIVOS = () => [HL_TRASPASO, ...CAUSAS_MDT.map(([c]) => c)];
+function histLabHTML(ced) {
+  const p = IX.pByCed.get(ced) || {}, H = (p.histEmp || []).slice().sort((a, b) => String(a.desde).localeCompare(String(b.desde))), ed = can('personal', 'editar');
+  const dur = h => { const d = (isoToT(h.hasta || todayIso()) - isoToT(h.desde)) / DAY + 1; return d >= 365 ? fmt(d / 365.25, 1) + ' años' : fmt0(d) + ' días'; };
+  return `<div class="note small" style="margin-bottom:8px">Periodos trabajados en las empresas del grupo, incluidos los anteriores con salida y reingreso y los traspasos entre empresas. Se usan en el <b>estudio actuarial</b>: la fecha de primer ingreso cuenta los periodos en la misma empresa (servicio interrumpido) y los traspasos; solo el motivo <b>«traspaso entre empresas del grupo»</b> informa RUC de origen/destino. No modifican vacaciones, décimos ni roles.</div>
+   ${H.length ? `<table class="t"><thead><tr><th>Empresa</th><th>Desde</th><th>Hasta</th><th class="n">Tiempo</th><th>Motivo de salida</th><th>Registrado por</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>${H.map(h => `<tr><td><b>${esc(h.empresa)}</b></td><td>${fmtDate(h.desde)}</td><td>${h.hasta ? fmtDate(h.hasta) : '<span class="pill ok">vigente</span>'}</td><td class="n">${dur(h)}</td><td class="small">${h.hasta ? esc(h.motivo || 'SIN REGISTRAR') : ''}</td><td class="small muted">${esc(h.u || '')}</td>${ed ? `<td><button type="button" class="btn sm" data-hld="${esc(h.id)}">Eliminar</button></td>` : ''}</tr>`).join('')}</tbody></table>` : '<p class="small muted">Sin periodos registrados: se toma la fecha de ingreso de la ficha.</p>'}
+   ${ed ? `<div class="fgrid" style="margin-top:10px"><label class="f">Empresa<select name="c_hlE">${opts(EMPRESAS_NOM, p.empresa)}</select></label><label class="f">Desde<input type="date" name="c_hlD"></label><label class="f">Hasta (vacío = vigente)<input type="date" name="c_hlH"></label><label class="f">Motivo de salida<select name="c_hlM">${opts(HL_MOTIVOS(), 'DESAHUCIO - RENUNCIA VOLUNTARIA')}</select></label><div class="f" style="justify-content:flex-end"><button type="button" class="btn pri" id="hlAdd">＋ Agregar periodo</button></div></div>` : ''}`;
+}
+function bindHistLab(ced) {
+  const re = () => { const s = $('[data-sec="hlab"]'); if (!s) return; s.innerHTML = histLabHTML(ced); bindHistLab(ced); const b = $('#ptabs [data-pt="hlab"]'); if (b) b.textContent = `Historial laboral (${(IX.pByCed.get(ced)?.histEmp || []).length})`; };
+  const p = IX.pByCed.get(ced); if (!p) return;
+  $$('[data-hld]').forEach(b => b.onclick = async () => { const h = (p.histEmp || []).find(x => x.id === b.dataset.hld); if (!h || !await confirmar(`¿Eliminar el periodo ${h.empresa} del ${fmtDate(h.desde)}?`)) return; p.histEmp = p.histEmp.filter(x => x !== h); audit('Historial laboral', `${ced} ${p.nombre}: eliminado ${h.empresa} ${h.desde} a ${h.hasta || 'vigente'}`); save(); re(); });
+  const add = $('#hlAdd'); if (!add) return;
+  add.onclick = () => {
+    const g = n => $(`[name=${n}]`).value, e = g('c_hlE'), d = g('c_hlD'), h = g('c_hlH'), m = h ? g('c_hlM') : '';
+    if (!e || !d) return toast('Indique la empresa y la fecha desde');
+    if (h && h < d) return toast('La fecha hasta debe ser posterior a la fecha desde');
+    const H = p.histEmp || [], cruza = H.find(x => d <= (x.hasta || '9999') && (h || '9999') >= x.desde);
+    if (cruza) return toast(`Se cruza con el periodo ${cruza.empresa} del ${fmtDate(cruza.desde)}`);
+    p.histEmp = [...H, { id: 'HL' + Date.now(), empresa: e, desde: d, hasta: h, motivo: m, u: USR?.usuario || '', ts: new Date().toISOString() }].sort((a, b) => a.desde.localeCompare(b.desde));
+    audit('Historial laboral', `${ced} ${p.nombre}: ${e} ${d} a ${h || 'vigente'}${m ? ' · ' + m : ''}`); save(); re(); toast('Periodo registrado');
+  };
 }
 const TIPOS_CARGA = ['HIJO', 'HIJA', 'CONYUGE', 'CONVIVIENTE (UNION DE HECHO)', 'PADRE', 'MADRE', 'OTRO'];
 function cargasMiniHTML(ced) {
