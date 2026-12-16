@@ -4599,7 +4599,10 @@ function renderReportes() {
   const tit = (t, per) => `${t} · ${RP.cia || 'TODAS LAS EMPRESAS'}${RP.cc ? ' · ' + RP.cc : ''} · ${per}`;
   const card = (ic, t, d, n, btns) => `<div class="card" style="margin:0;display:flex;flex-direction:column"><div style="font-size:22px">${ic}</div><h3 style="margin:4px 0">${t}</h3><p class="small muted" style="flex:1">${d}</p><div class="small" style="margin:4px 0 8px"><b>${n}</b></div><div class="row" style="gap:6px">${puedeX ? btns : '<span class="small muted">Sin permiso de descarga</span>'}</div></div>`;
   const tot = L => money(sum(L, r => r.liquido));
-  $('#v-reportes').innerHTML = `<h1 class="vt">Reportes de nómina</h1><p class="vs">Descargue roles individuales y planillas de nómina en Excel o PDF. Los filtros se aplican a todos los reportes.</p>
+  const tabsRP = `<div class="tabs2">${[['rep', '📑 Reportes de nómina'], ['act', '📐 Estudio actuarial']].map(([k, l]) => `<button data-rpt="${k}" class="${(RP.tab || 'rep') === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  const bindTabs = () => $$('#v-reportes [data-rpt]').forEach(b => b.onclick = () => { RP.tab = b.dataset.rpt; renderReportes(); applyPerms('reportes'); });
+  if (RP.tab === 'act') { $('#v-reportes').innerHTML = `<h1 class="vt">Reportes de nómina</h1><p class="vs">Estudio actuarial: archivos anuales que solicita el actuario (jubilación patronal y desahucio), uno por empresa, con los valores de las nóminas cerradas.</p>${tabsRP}<div id="actBody"></div>`; bindTabs(); renderActuarial($('#actBody')); return; }
+  $('#v-reportes').innerHTML = `<h1 class="vt">Reportes de nómina</h1><p class="vs">Descargue roles individuales y planillas de nómina en Excel o PDF. Los filtros se aplican a todos los reportes.</p>${tabsRP}
   <div class="card"><div class="row" style="align-items:flex-end"><label class="f">Año<select id="rpA">${opts(anios, RP.anio)}</select></label>
    <label class="f">Semana (reportes semanales)<select id="rpS">${opts(semList, RP.sem)}</select></label>
    <label class="f">Mes rápido<select id="rpM">${opts(MESES.map((m, i) => ({ v: i + 1, l: m })), '', '—')}</select></label>
@@ -4619,6 +4622,7 @@ function renderReportes() {
    ${card('🧾', 'Nómina contable y asientos', 'Grupo VIESHOLD: una nómina por empresa (VIESFRUT, FRUTESCA, XIMENA VITERI, RODRIGO VITERI) en formato contable, resumen de asientos y archivos de carga para contabilidad.', (() => { const C = nominaContable(mens); return C.empresas.map(e => e + ' ' + C.porEmp[e].length).join(' · '); })(), '<button class="btn pri sm" id="rpAC">Excel contable</button>')}
    ${card('📦', 'Resumen de pago semanal', 'Cajas por cuadrilla y costo por caja, campo por hectárea, cosecha por ratio, pagos por empresa y categoría, transferencias, listado de cheques y proyección de flujo.', (() => { const Z = resumenSemanal(RP.anio, RP.sem); return fmt0(Z.T.cajas) + ' cajas · ' + money(Z.T.pagos) + ' a pagar · semana ' + RP.sem; })(), '<button class="btn pri sm" id="rpWS">Resumen (1 hoja)</button><button class="btn sm" id="rpWSd">Detallado</button><button class="btn sm" id="rpWSx">Excel</button>')}
    ${card('📊', 'Resumen por centro de costo', 'Totales del mes por nómina, empresa y centro de costo: personas, ingresos, aportes, beneficios y líquido.', resumenCC(mens).length + ' centros de costo', '<button class="btn pri sm" id="rpRC">Excel</button><button class="btn sm" id="rpRCp">Imprimir / PDF</button>')}
+   ${card('📐', 'Estudio actuarial', 'Archivo anual para el actuario (jubilación patronal y desahucio): plantilla de empleados por empresa con sueldo, promedios de comisiones, horas extras y otros, fechas e historial, tomados de las nóminas cerradas. Corte configurable; los meses sin cierre se proyectan con el promedio hasta tener el definitivo.', (() => { const e = actEstadoCorte(); return e.M.length ? `${e.M[0]} a ${e.M[e.M.length - 1]} · ${e.c} meses cerrados${e.p ? ' + ' + e.p + ' proyectado' + (e.p > 1 ? 's' : '') : ' · DEFINITIVO'}` : 'Seleccione el corte'; })(), '<button class="btn pri sm" id="rpAT">Abrir estudio actuarial</button>')}
   </div>
   <div class="card" style="margin-top:12px"><h3>Vista previa · resumen por centro de costo (${esc(M.mes)})</h3>${tableHTML([{ h: 'Nómina', k: 'nomina' }, { h: 'Empresa', k: 'cia' }, { h: 'Centro de costo', k: 'cc' }, { h: 'Personas', k: 'n', n: 1, d: 0 }, { h: 'Total ingresos', k: 'totIng', n: 1 }, { h: 'IESS personal', k: 'iess', n: 1 }, { h: 'Total egresos', k: 'totEg', n: 1 }, { h: 'Líquido', k: 'liquido', n: 1 }], resumenCC(mens), { h: 420, foot: ['Total', '', '', String(mens.length), fmt(sum(mens, r => r.totIng)), fmt(sum(mens, r => r.eg['APORTE PERSONAL IESS'] || 0)), fmt(sum(mens, r => r.totEg)), fmt(sum(mens, r => r.liquido))] })}</div>`;
   const rr = () => { renderReportes(); applyPerms('reportes'); };
@@ -4627,6 +4631,8 @@ function renderReportes() {
   $('#rpM').onchange = e => { const m = +e.target.value; if (!m) return; const c = cortesDe(RP.anio).find(x => x.m === m); if (c) { RP.sIni = c.sIni; RP.sFin = c.sFin; } rr(); };
   $('#rpC').onchange = e => { RP.cia = e.target.value; rr(); }; $('#rpH').onchange = e => { RP.cc = e.target.value; rr(); };
   let tq; $('#rpQ').oninput = e => { clearTimeout(tq); tq = setTimeout(() => { RP.q = e.target.value; rr(); const q = $('#rpQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 400); };
+  bindTabs();
+  if ($('#rpAT')) $('#rpAT').onclick = () => abrirActuarial();
   if (!puedeX) return;
   const log = (t, n) => audit('Reporte de nómina descargado', `${t} · ${n} registros`);
   const sin = L => { if (!L.length) { toast('No hay registros con los filtros seleccionados'); return true; } return false; };
@@ -4830,6 +4836,162 @@ function libroContable(C, M) {
   // archivos de carga (último resultado): uno por empresa contable, mismo formato de NOM CONT
   Object.keys(C.carga).sort().forEach(ec => S.push(hoja('CARGA ' + ec, C.carga[ec])));
   return S;
+}
+
+/* =====================================================================
+   ESTUDIO ACTUARIAL · archivo anual para el actuario (jubilación patronal
+   y desahucio). Un libro por empresa con la «Plantilla de empleados».
+   - Fuente: nóminas mensuales CERRADAS (nóminas entregadas de Compensación
+     y Remuneraciones; si no están, el cierre del sistema OPERATIVA /
+     ADMINISTRATIVA). Base de remuneración = SUBTOTAL APORTABLE.
+   - Corte libre (por defecto 1 de enero a 31 de diciembre). Los meses del
+     corte que aún no se cierran se pueden PROYECTAR con el promedio de cada
+     persona (p. ej. diciembre); al cerrarse el mes el archivo toma los
+     valores definitivos automáticamente.
+   ===================================================================== */
+const ACT = { desde: '', hasta: '', proy: true, pob: 'AFIL', cia: '' };
+const ACT_CAB = ['Tipo de\nidentificación', 'Identificación', 'Tipo de empleado (incluir Jubilados y Jubilados en curso de pago) ', 'Apellidos', 'Nombres', 'Cargo ', 'Centro de costos ', 'Sexo', 'RUC de empresa de origen/destino (Solo traspasos)', 'Último sueldo/pensión mensual ', 'Comisiones mensuales promedio  ', 'Horas extras mensuales promedio ', 'Otros mensuales promedio ', 'Fecha de nacimiento', 'Total Remuneración meses 1-12 (más recientes)                             (Solo tiempo de servicio mayor a 20 años)', 'Total Remuneración meses 13-24 (Solo tiempo de servicio mayor a 20 años)', 'Total Remuneración meses 25-36 (Solo tiempo de servicio mayor a 20 años)', 'Total Remuneración meses 37-48 (Solo tiempo de servicio mayor a 20 años)', 'Total Remuneración meses 49-60 (más antiguas)                              (Solo tiempo de servicio mayor a 20 años)', 'Fecha de primer ingreso', 'Fecha de \nsalida 1'];
+const ACT_W = [10, 14, 15, 30, 30, 40, 17, 5, 15, 14, 14, 14, 14, 19, 25, 16, 16, 16, 25, 23, 18];
+const ACT_NOMBRE = { VIESFRUT: 'VIESFRUT S.A.', FRUTESCA: 'FRUTESCA S.A.', PRODUBAVI: 'PRODUBAVI S.A.' };
+const actEmpNom = c => ACT_NOMBRE[c] || c;
+const actRuc = c => String(DB.config.rucEmpresa?.[c] || '');
+const actIso = s => /^\d{4}-\d{2}-\d{2}/.test(String(s || '')) ? String(s).slice(0, 10) : '';
+const actFecha = iso => iso ? fmtDate(iso) : '';
+function actDefault() { const t = todayIso(), y = +t.slice(0, 4), m = +t.slice(5, 7), a = m >= 11 ? y : y - 1; return { desde: `${a}-01`, hasta: `${a}-12` }; }
+function actMeses(a, b) { return a && b && a <= b ? mesesPeriodo(a, b) : []; }
+const actFinMes = k => { const [y, m] = k.split('-').map(Number); return ymd(y, m, diasMes(y, m)); };
+const actMesLbl = k => { const [y, m] = k.split('-'); return MESES[+m - 1].slice(0, 3).toUpperCase() + '-' + y; };
+function actMesAnt(k, n) { let [y, m] = k.split('-').map(Number); m -= n; while (m < 1) { m += 12; y--; } return `${y}-${String(m).padStart(2, '0')}`; }
+
+/* Filas normalizadas de una nómina mensual cerrada: primero la nómina entregada; si no está, el cierre del sistema */
+function actFilasMes(k, cache) {
+  if (cache?.has(k)) return cache.get(k);
+  let out = { fuente: '', rows: [] };
+  if ((DB.nomHist?.[k]?.rows || []).length) {
+    out = { fuente: 'NÓMINA ENTREGADA', rows: histRows(k).map(h => ({ ced: String(h.ced || '').trim(), nom: h.nombre || '', cia: h.emp || 'VIESFRUT', nomina: h.nomina || '', contrato: h.contrato || '', cc: h.cc || '', cargo: h.cargo || '', genero: h.genero || '', sueldo: N(h.sueldo), horas: N(h.horas) || 1, dias: N(h.dias), basico: N(h.basico), dif: N(h.dif), he: N(h.he), bon: N(h.bon), aport: N(h.aport), fIngreso: actIso(h.fIngreso) })) };
+  } else {
+    const [y, m] = k.split('-').map(Number), fin = actFinMes(k), R = ['OPERATIVA', 'ADMINISTRATIVA'].map(t => respVig(t, y, String(m))).filter(Boolean);
+    if (R.length) out = { fuente: 'CIERRE DEL SISTEMA', rows: R.flatMap(rs => rs.filas.map(f => {
+      const d = Object.fromEntries(Object.entries(f.det || {}).map(([a, v]) => [norm(a), N(v)])), g = (...ks) => { for (const x of ks) if (x in d) return d[x]; return 0; };
+      const p = condEn(IX.pByCed.get(String(f.ced)), fin) || {}, basico = g('SUELDO BASICO', 'SUELDO'), he = g('HORAS EXTRAS'), bon = g('BONIFICACION');
+      return { ced: String(f.ced || '').trim(), nom: f.nom || p.nombre || '', cia: f.cia || p.empresa || 'VIESFRUT', nomina: f.nomina || rs.tipo, contrato: p.contrato || '', cc: f.cc || p.cc || '', cargo: p.cargo || '', genero: p.genero || '', sueldo: N(p.sueldo), horas: N(p.horas) || 1, dias: N(f.dias), basico, dif: 0, he, bon, aport: basico + he + bon, fIngreso: '' };
+    })) };
+  }
+  if (!verAdmin()) out = { ...out, rows: out.rows.filter(r => r.nomina !== 'ADMINISTRATIVA'), sinAdmin: true };
+  cache?.set(k, out); return out;
+}
+const actIncluye = (r, pob) => { const c = norm(r.contrato || IX.pByCed.get(r.ced)?.contrato); if (/FACTURACI/.test(c)) return false; return pob === 'TODOS' || esAfiliado({ contrato: r.contrato || IX.pByCed.get(r.ced)?.contrato }); };
+const actOtros = r => r2(N(r.bon) + Math.max(0, N(r.aport) - N(r.basico) - N(r.dif) - N(r.he) - N(r.bon)));
+
+function calcActuarial(o = ACT) {
+  const meses = actMeses(o.desde, o.hasta), cache = new Map();
+  if (!meses.length) return { meses: [], est: [], porEmp: new Map(), corte: '', ini: '', estado: '', obs: [] };
+  const est = meses.map(k => { const F = actFilasMes(k, cache), est = F.fuente ? 'CERRADA' : o.proy ? 'PROYECTADA' : 'SIN NÓMINA'; return { k, est, fuente: F.fuente || (o.proy ? 'PROMEDIO DE LOS MESES CERRADOS' : '—'), n: F.rows.filter(r => actIncluye(r, o.pob)).length, aport: sum(F.rows.filter(r => actIncluye(r, o.pob)), r => r.aport) }; });
+  const cerr = est.filter(e => e.est === 'CERRADA').map(e => e.k), ultCer = cerr[cerr.length - 1], corte = actFinMes(meses[meses.length - 1]), ini = meses[0] + '-01';
+  const estado = est.every(e => e.est === 'CERRADA') ? 'DEFINITIVO' : 'PRELIMINAR';
+  // por persona y empresa: meses con nómina cerrada (se suman las filas del mismo mes)
+  const P = new Map(), key = (cia, ced) => cia + '|' + ced;
+  for (const k of cerr) for (const r of actFilasMes(k, cache).rows) { if (!r.ced || !actIncluye(r, o.pob)) continue;
+    let x = P.get(key(r.cia, r.ced)); if (!x) { x = { cia: r.cia, ced: r.ced, m: {} }; P.set(key(r.cia, r.ced), x); }
+    const a = x.m[k]; if (!a) x.m[k] = { ...r }; else { for (const f of ['dias', 'basico', 'dif', 'he', 'bon', 'aport']) a[f] = N(a[f]) + N(r[f]); if (r.nomina === 'ADMINISTRATIVA') Object.assign(a, { cargo: r.cargo || a.cargo, cc: r.cc || a.cc, sueldo: r.sueldo || a.sueldo }); } }
+  const porCed = groupBy([...P.values()], x => x.ced), obs = [], porEmp = new Map();
+  const hist = ced => { const m = {}; for (const k of [...Array(60)].map((_, i) => actMesAnt(meses[meses.length - 1], i))) { if (meses.includes(k)) continue; const F = actFilasMes(k, cache); if (!F.fuente) continue; const s = sum(F.rows.filter(r => r.ced === ced), r => r.aport); m[k] = s; } return m; };
+  for (const x of P.values()) {
+    const p = IX.pByCed.get(x.ced), ks = Object.keys(x.m).sort(), last = x.m[ks[ks.length - 1]], otras = (porCed.get(x.ced) || []).filter(y => y.cia !== x.cia);
+    const lastGlobal = Math.max(...(porCed.get(x.ced) || []).map(y => Object.keys(y.m).sort().pop()).map(k => +k.replace('-', ''))), soyUlt = +ks[ks.length - 1].replace('-', '') === lastGlobal;
+    const nom = last.nom || p?.nombre || '', [ape, nmb] = p ? partirNombre(p) : [nom.split(' ').slice(0, 2).join(' '), nom.split(' ').slice(2).join(' ')];
+    const O = t => obs.push({ cia: x.cia, ced: x.ced, nom, t });
+    // salida / traspaso
+    let tipo = 'A', fSal = '', ruc = '';
+    const fsP = actIso(p?.fSalida), dentro = f => f && f >= ini && f <= corte;
+    if (otras.length) { const dest = otras.find(y => Object.keys(y.m).sort().pop() > ks[ks.length - 1]), orig = otras.find(y => Object.keys(y.m).sort()[0] < ks[0]);
+      if (!soyUlt && dest) { tipo = 'S'; fSal = actFinMes(ks[ks.length - 1]); ruc = actRuc(dest.cia); O(`Traspaso a ${dest.cia}: salida ${actFecha(fSal)} (fin del último mes con nómina en ${x.cia})`); }
+      else if (orig) { ruc = actRuc(orig.cia); O(`Traspaso desde ${orig.cia}: se informa el RUC de origen`); } }
+    if (tipo === 'A') {
+      if (dentro(fsP)) { tipo = 'S'; fSal = fsP; }
+      else if (ks[ks.length - 1] !== ultCer && soyUlt) { tipo = 'S'; fSal = fsP && fsP >= ks[ks.length - 1] + '-01' ? fsP : actFinMes(ks[ks.length - 1]); if (!fsP) O(`Sin fecha de salida en la ficha: se usa el fin de su último mes con nómina (${actMesLbl(ks[ks.length - 1])})`); }
+      else if (p && p.estado === 'I' && !fsP) O('Ficha inactiva sin fecha de salida, pero consta en la última nómina cerrada: se informa como activo');
+    }
+    if (ruc === '' && otras.length && !actRuc(otras[0].cia)) O(`Falta el RUC de ${otras[0].cia} en la configuración del estudio`);
+    // proyección de los meses abiertos con el promedio de la persona
+    const proy = {}, base = ks.map(k => x.m[k]), nb = base.length || 1, avg = f => sum(base, r => N(f(r))) / nb;
+    if (tipo === 'A' && o.proy) for (const e of est) if (e.est === 'PROYECTADA' && e.k > ks[0] && !(fsP && fsP < e.k + '-01')) proy[e.k] = { basico: avg(r => r.basico), dif: avg(r => r.dif), he: avg(r => r.he), otros: avg(actOtros), aport: avg(r => r.aport) };
+    const filas = [...base.map(r => ({ dif: N(r.dif), he: N(r.he), otros: actOtros(r), aport: N(r.aport) })), ...Object.values(proy)].filter(r => r.aport > 0.004), n = filas.length || 1;
+    // primer ingreso, servicio y bloques de 12 meses (más de 20 años de servicio)
+    const cand = [actIso(p?.fIngresoReal), actIso(p?.fIngreso), actIso(typeof fIngresoSistema === 'function' ? fIngresoSistema(p) : ''), ...base.map(r => actIso(r.fIngreso))].filter(Boolean).sort(), fIng = cand[0] || '';
+    const refF = fSal || corte, anios = fIng ? (isoToT(refF) - isoToT(fIng)) / DAY / 365.25 : 0, bloques = [0, 0, 0, 0, 0];
+    if (anios >= 20) { const H = hist(x.ced), falt = [];
+      for (let i = 0; i < 5; i++) { let s = 0, ok = true; for (let j = 0; j < 12; j++) { const k = actMesAnt(meses[meses.length - 1], i * 12 + j); if (x.m[k]) s += N(x.m[k].aport); else if (proy[k]) s += proy[k].aport; else if (k in H) s += H[k]; else if (!meses.includes(k)) ok = false; }
+        bloques[i] = ok ? r2(s) : null; if (!ok) falt.push(`${i * 12 + 1}-${i * 12 + 12}`); }
+      if (falt.length) O(`Más de 20 años de servicio (${fmt(anios, 1)}): completar manualmente la remuneración de los meses ${falt.join(', ')} (no hay nóminas cerradas de esos meses en el sistema)`); }
+    if (!p) O('No tiene ficha en el personal: revisar fecha de nacimiento, sexo e ingreso');
+    else { if (!actIso(p.fNac)) O('Falta la fecha de nacimiento en la ficha'); if (!(p.genero || last.genero)) O('Falta el sexo en la ficha'); }
+    if (!fIng) O('Falta la fecha de ingreso');
+    if (!/^\d{10}$/.test(x.ced)) O('Identificación distinta de cédula de 10 dígitos: se informa como pasaporte (P)');
+    const sueldo = r2((N(last.sueldo) || N(p?.sueldo) || DB.config.sbu) * Math.min(1, N(last.horas) || 1));
+    const fila = { cia: x.cia, ced: x.ced, nom, tipo, fSal, ruc, fIng, anios, proy, m: x.m, ks, sueldo, com: r2(sum(filas, r => r.dif) / n), he: r2(sum(filas, r => r.he) / n), otros: r2(sum(filas, r => r.otros) / n), prom: r2(sum(filas, r => r.aport) / n), nMes: filas.length,
+      xl: [/^\d{10}$/.test(x.ced) ? 'C' : 'P', x.ced, tipo, ape, nmb, last.cargo || p?.cargo || '', last.cc || p?.cc || '', (p?.genero || last.genero || '').slice(0, 1).toUpperCase(), ruc, sueldo, 0, 0, 0, actFecha(actIso(p?.fNac)), ...bloques.map(b => b == null ? '' : b), actFecha(fIng), actFecha(fSal)], edad: p?.fNac ? edadA(p.fNac, corte) : '' };
+    fila.xl[10] = fila.com; fila.xl[11] = fila.he; fila.xl[12] = fila.otros;
+    if (!porEmp.has(x.cia)) porEmp.set(x.cia, []); porEmp.get(x.cia).push(fila);
+  }
+  for (const L of porEmp.values()) L.sort((a, b) => (a.tipo === 'A' ? 0 : 1) - (b.tipo === 'A' ? 0 : 1) || String(a.xl[3]).localeCompare(String(b.xl[3])) || String(a.xl[4]).localeCompare(String(b.xl[4])));
+  return { meses, est, porEmp, corte, ini, estado, obs, sinAdmin: !verAdmin() };
+}
+
+function libroActuarial(A, cia, o = ACT) {
+  const L = A.porEmp.get(cia) || [], per = `${actFecha(A.ini)} al ${actFecha(A.corte)}`, O = A.obs.filter(x => x.cia === cia), proyK = A.est.filter(e => e.est === 'PROYECTADA').map(e => e.k);
+  const plantilla = { name: 'Plantilla de empleados', rows: [ACT_CAB, ...L.map(f => f.xl)], widths: ACT_W };
+  const detCab = ['IDENTIFICACION', 'APELLIDOS Y NOMBRES', 'TIPO', 'CENTRO DE COSTOS', ...A.meses.map(k => actMesLbl(k) + (proyK.includes(k) ? ' (PROY.)' : '')), 'TOTAL APORTABLE', 'MESES', 'PROMEDIO APORTABLE', 'COMISIONES PROM. (DIFERENCIA PRODUCCION)', 'HORAS EXTRAS PROM.', 'OTROS PROM. (BONIFICACION Y OTROS)', 'ULTIMO SUELDO', 'AÑOS DE SERVICIO', 'EDAD AL CORTE'];
+  const det = L.map(f => { const v = A.meses.map(k => f.m[k] ? r2(N(f.m[k].aport)) : f.proy[k] ? r2(f.proy[k].aport) : ''); return [f.ced, f.nom, f.tipo, f.xl[6], ...v, r2(sum(v, N)), f.nMes, f.prom, f.com, f.he, f.otros, f.sueldo, r2(f.anios), f.edad]; });
+  const detalle = { name: 'DETALLE MENSUAL', rows: [detCab, ...det, ['', 'TOTAL · ' + L.length + ' personas', '', '', ...A.meses.map((_, i) => r2(sum(det, r => N(r[4 + i])))), r2(sum(det, r => N(r[4 + A.meses.length])))]], widths: [13, 36, 6, 18, ...A.meses.map(() => 12), 13, 7, 12, 14, 12, 14, 11, 9, 8] };
+  const nA = L.filter(f => f.tipo === 'A').length, nS = L.length - nA;
+  const resumen = { name: 'RESUMEN', headerRow: 1, rows: [['ESTUDIO ACTUARIAL · ' + actEmpNom(cia)], ['Empresa', actEmpNom(cia)], ['RUC', actRuc(cia) || '(registrar en la configuración del estudio)'], ['Periodo', per], ['Fecha de corte', actFecha(A.corte)], ['Estado del archivo', A.estado === 'DEFINITIVO' ? 'DEFINITIVO · todos los meses del corte tienen nómina cerrada' : `PRELIMINAR · ${proyK.length} mes(es) proyectado(s) con el promedio: ${proyK.map(actMesLbl).join(', ')}`], ['Población', o.pob === 'TODOS' ? 'Todo el personal de nómina (afiliados y eventuales; sin servicios prestados por facturación)' : 'Personal afiliado al IESS (contratos indefinido, parcial, plazo fijo y prueba)'], ['Activos al corte (A)', nA], ['Salidas en el periodo (S)', nS], ['Total registros', L.length], ['Generado', new Date().toLocaleString('es-EC') + ' · ' + (USR?.usuario || '')], [],
+    ['MES', 'ESTADO', 'FUENTE', 'PERSONAS EN NÓMINA (EMPRESA)', 'SUBTOTAL APORTABLE (EMPRESA)'], ...A.est.map(e => { const v = L.map(f => f.m[e.k] ? N(f.m[e.k].aport) : f.proy[e.k] ? N(f.proy[e.k].aport) : null).filter(x => x != null); return [actMesLbl(e.k), e.est, e.fuente, v.length, r2(sum(v, x => x))]; }), [],
+    ['CRITERIOS'], ['Último sueldo: sueldo de contrato de la última nómina (× fracción de jornada en tiempo parcial).'], ['Comisiones: promedio mensual de la DIFERENCIA (producción) reportada en la nómina.'], ['Horas extras: promedio mensual de HORAS EXTRAS.'], ['Otros: promedio mensual de BONIFICACIÓN y demás valores aportables (SUBTOTAL APORTABLE − básico − diferencia − horas extras).'], ['Promedios: total del periodo ÷ meses con valor aportable de la persona (incluye el mes proyectado).'], ['Mes proyectado: promedio de los meses cerrados de cada persona activa; al cerrar el mes se reemplaza por el valor reportado.'], ['Remuneración meses 1-60: SUBTOTAL APORTABLE por bloques de 12 meses hacia atrás desde la fecha de corte, solo con más de 20 años de servicio.'], ['Tipo de empleado: A = activo al corte · S = salida en el periodo (incluye traspasos a otra empresa del grupo, con su RUC de destino). Jubilados: agregar manualmente.'], ...(A.sinAdmin ? [['ATENCIÓN: el usuario no tiene acceso a la nómina administrativa; ese personal NO está incluido.']] : [])], widths: [30, 22, 34, 18, 18] };
+  const observ = { name: 'OBSERVACIONES', rows: [['IDENTIFICACION', 'APELLIDOS Y NOMBRES', 'OBSERVACION'], ...O.map(x => [x.ced, x.nom, x.t])], widths: [13, 36, 110] };
+  return [plantilla, resumen, detalle, observ];
+}
+const actArchivo = (cia, A) => { const full = A.meses.length === 12 && A.meses[0].endsWith('-01'); return `ESTUDIO ACTUARIAL ${actEmpNom(cia)} ${full ? A.meses[0].slice(0, 4) : A.meses[0] + ' A ' + A.meses[A.meses.length - 1]} ${A.estado}.xlsx`; };
+function actLog(cia, A) { DB.actuarialLog = DB.actuarialLog || []; DB.actuarialLog.push({ ts: new Date().toISOString(), u: USR?.usuario || '', cia, desde: A.meses[0], hasta: A.meses[A.meses.length - 1], estado: A.estado, n: (A.porEmp.get(cia) || []).length, proy: A.est.filter(e => e.est === 'PROYECTADA').map(e => e.k) }); if (DB.actuarialLog.length > 200) DB.actuarialLog.splice(0, DB.actuarialLog.length - 200); audit('Estudio actuarial descargado', `${cia} · ${A.meses[0]} a ${A.meses[A.meses.length - 1]} · ${A.estado} · ${(A.porEmp.get(cia) || []).length} personas`); save(); }
+async function descargarActuarial(cias, A) {
+  cias = cias.filter(c => (A.porEmp.get(c) || []).length); if (!cias.length) return toast('No hay personal con nómina cerrada en ese corte');
+  if (cias.length === 1) { await XL.write(actArchivo(cias[0], A), libroActuarial(A, cias[0])); actLog(cias[0], A); return; }
+  const zip = new JSZip(), d0 = download; try { for (const c of cias) { let b; download = x => { b = x; }; await XL.write('x.xlsx', libroActuarial(A, c)); zip.file(actArchivo(c, A), b); } } finally { download = d0; }
+  const per = A.meses.length === 12 && A.meses[0].endsWith('-01') ? A.meses[0].slice(0, 4) : A.meses[0] + ' A ' + A.meses[A.meses.length - 1];
+  download(await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }), `ESTUDIO ACTUARIAL ${per} ${A.estado} (por empresa).zip`); cias.forEach(c => actLog(c, A));
+}
+/* resumen liviano para la tarjeta de Reportes */
+function actEstadoCorte() { if (!ACT.desde) Object.assign(ACT, actDefault()); const M = actMeses(ACT.desde, ACT.hasta), c = M.filter(k => (DB.nomHist?.[k]?.rows || []).length || estadoMesNom(k) === 'CERRADA').length; return { M, c, p: M.length - c }; }
+
+function abrirActuarial() { RP.tab = 'act'; renderReportes(); try { applyPerms('reportes'); } catch (e) { } }
+function renderActuarial(C) {
+  if (!ACT.desde) Object.assign(ACT, actDefault());
+  const puedeX = can('reportes', 'exportar') || esPriv();
+  const pinta = () => {
+    const A = calcActuarial(), emps = EMPRESAS_NOM.filter(c => A.porEmp.has(c)).concat([...A.porEmp.keys()].filter(c => !EMPRESAS_NOM.includes(c))), proyK = A.est.filter(e => e.est === 'PROYECTADA');
+    const pill = e => e.est === 'CERRADA' ? '<span class="pill ok">🔒 CERRADA</span>' : e.est === 'PROYECTADA' ? '<span class="pill wa">◐ PROYECTADA</span>' : '<span class="pill nd">SIN NÓMINA</span>';
+    const H = (DB.actuarialLog || []).slice(-6).reverse();
+    C.innerHTML = `<div class="card"><h3 style="margin-top:0">📐 Estudio actuarial · archivo por empresa</h3>
+     <p class="small muted" style="margin-top:0">Plantilla de empleados que solicita el actuario (jubilación patronal y desahucio), con los valores de las nóminas mensuales <b>cerradas</b>. Un archivo por empresa.</p>
+     <div class="row" style="align-items:flex-end;gap:8px"><label class="f">Desde (mes)<input type="month" id="acD" value="${ACT.desde}"></label><label class="f">Hasta (mes)<input type="month" id="acH" value="${ACT.hasta}"></label>
+      <label class="f">Población<select id="acP">${opts([{ v: 'AFIL', l: 'Afiliados IESS' }, { v: 'TODOS', l: 'Todo el personal de nómina' }], ACT.pob)}</select></label>
+      <label class="f" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="acY" ${ACT.proy ? 'checked' : ''}> Proyectar meses sin cierre con el promedio</label></div>
+     <div class="note small" style="margin:8px 0">${A.meses.length ? `Corte: <b>${actFecha(A.ini)} al ${actFecha(A.corte)}</b> · Estado: <b>${A.estado}</b>${proyK.length ? ` · ${proyK.map(e => actMesLbl(e.k)).join(', ')} con valores supuestos (promedio). Cuando se cierre ${proyK.length > 1 ? 'esos meses' : 'el mes'}, vuelva a descargar: el archivo tomará los valores definitivos reportados.` : ' · todos los meses con nómina cerrada.'}` : 'Seleccione un rango de meses válido.'}${A.sinAdmin ? '<br><b>Su usuario no ve la nómina administrativa: ese personal no se incluye.</b>' : ''}</div>
+     <div class="g2" style="gap:12px"><div>${tableHTML([{ h: 'Mes', f: e => actMesLbl(e.k) }, { h: 'Estado', html: pill }, { h: 'Fuente', k: 'fuente' }, { h: 'Personas', k: 'n', n: 1, d: 0 }], A.est, { h: 300 })}</div>
+      <div>${tableHTML([{ h: 'Empresa', k: 'cia' }, { h: 'Activos', k: 'a', n: 1, d: 0 }, { h: 'Salidas', k: 's', n: 1, d: 0 }, { h: 'Obs.', k: 'o', n: 1, d: 0 }, { h: '', html: r => puedeX ? `<button class="btn sm pri" data-acx="${esc(r.cia)}">Excel</button>` : '' }], emps.map(c => { const L = A.porEmp.get(c); return { cia: c, a: L.filter(f => f.tipo === 'A').length, s: L.filter(f => f.tipo === 'S').length, o: A.obs.filter(x => x.cia === c).length }; }), { h: 300 })}
+       <div class="small" style="margin-top:8px"><b>RUC de cada empresa</b> (traspasos entre empresas del grupo)</div>
+       <div class="row" style="gap:6px;flex-wrap:wrap">${EMPRESAS_NOM.map(c => `<label class="f" style="min-width:130px">${esc(c)}<input type="text" data-acr="${esc(c)}" value="${esc(actRuc(c))}" maxlength="13" placeholder="13 dígitos"></label>`).join('')}</div></div></div>
+     ${H.length ? `<div class="small muted" style="margin-top:8px">Últimas descargas: ${H.map(h => `${fmtDate(h.ts.slice(0, 10))} ${esc(h.cia)} ${esc(h.desde)}→${esc(h.hasta)} <b>${esc(h.estado)}</b> (${esc(h.u)})`).join(' · ')}</div>` : ''}
+     <div class="row" style="margin-top:12px;justify-content:flex-end;gap:6px">${puedeX ? `<button class="btn pri" id="acZ" ${emps.length ? '' : 'disabled'}>Descargar todas las empresas (ZIP)</button>` : '<span class="small muted">Sin permiso de descarga</span>'}</div></div>`; (B => {
+      const re = () => { if (ACT.desde > ACT.hasta) [ACT.desde, ACT.hasta] = [ACT.hasta, ACT.desde]; pinta(); };
+      $('#acD').onchange = e => { if (e.target.value) { ACT.desde = e.target.value; re(); } }; $('#acH').onchange = e => { if (e.target.value) { ACT.hasta = e.target.value; re(); } };
+      $('#acP').onchange = e => { ACT.pob = e.target.value; re(); }; $('#acY').onchange = e => { ACT.proy = e.target.checked; re(); };
+      $$('[data-acr]', B).forEach(i => i.onchange = () => { const v = i.value.replace(/\D/g, ''); if (v && v.length !== 13) toast('El RUC debe tener 13 dígitos'); DB.config.rucEmpresa = { ...(DB.config.rucEmpresa || {}), [i.dataset.acr]: v }; audit('RUC de empresa (estudio actuarial)', `${i.dataset.acr} · ${v}`); save(); re(); });
+      $$('[data-acx]', B).forEach(b => b.onclick = () => descargarActuarial([b.dataset.acx], A));
+      if ($('#acZ')) $('#acZ').onclick = () => descargarActuarial(emps, A);
+    })(C);
+  };
+  pinta();
 }
 
 /* =====================================================================
@@ -6590,12 +6752,112 @@ async function imprimirCortes(anio) {
 }
 
 /* =====================================================================
+   MANUAL DE USO · pasos para operar el sistema. Se muestra desde el
+   asistente IA (📖) y es la base de conocimiento que la IA consulta
+   para orientar al usuario (herramienta manual_sistema).
+   ===================================================================== */
+const MANUAL = [
+  { id: 'acceso', t: 'Ingreso al sistema', v: '', x: `Enlace único: https://viesfrut-frutesca.github.io/sistema-nomina-viesfrut/ (también desde los accesos del Escritorio).
+- Ingrese con su **usuario y contraseña**. Si es la primera vez, el sistema puede pedirle cambiar la contraseña.
+- La base está en la nube (Supabase): cada cambio se guarda al instante y los demás equipos lo ven en vivo. El punto junto al ícono 💾 indica si hay cambios por guardar; **Ctrl + S** fuerza el guardado.
+- En el celular use «📲 Instalar en el celular» para tenerlo como aplicación.
+- Si la base no abre después de varios días sin uso (plan gratuito de Supabase se pausa a los 7 días), el superusuario debe reactivar el proyecto «nomina-viesfrut» en Supabase. Modo de emergencia con la copia de Dropbox: agregar **?dropbox=1** al enlace.
+- Los permisos dependen del perfil: cada usuario ve solo los módulos habilitados en Accesos y seguridad.` },
+  { id: 'flujo', t: 'Flujo general de la nómina (semana y mes)', v: '', x: `1. **Labores diarias**: Campo, Empaque y Cosecha (y Novedades: permisos, feriados, faltas).
+2. **Aprobaciones**: el jefe de área o asistente ingresa → el supervisor del sector aprueba cada día por hacienda/empaque → el analista corrige lo observado → la Gerencia de RRHH aprueba la nómina para pago.
+3. **Cierre de semana** (Rol operativo / Cierres y respaldos): se calcula el rol semanal, se aplican las cuotas de préstamos y EPPs y se genera el respaldo de pago (bancos, Cooperco, cheques).
+4. **Quincena** (administrativos) y **cierre de mes**: nómina operativa del corte (4–5 semanas; la última se paga en el líquido de fin de mes) y nómina administrativa del mes calendario.
+5. **Reportes**: nóminas, IESS, provisiones, asientos contables, archivos de pago, estudio actuarial.
+Cortes 2026: ene 1–4, feb 5–8, mar 9–12, abr 13–17, may 18–21, jun 22–25, jul 26–30, ago 31–34, sep 35–39, oct 40–43, nov 44–47, dic 48–52/53 (ver Cierres y respaldos › Calendario de pagos).` },
+  { id: 'personal', t: 'Personal: crear, editar y dar de baja', v: 'personal', x: `Menú **Nómina › Personal**. Use los filtros bajo cada encabezado; clic en una fila abre la ficha.
+**Crear colaborador** (botón de nuevo colaborador): el asistente va por pasos.
+- Paso 1: tipo y número de identificación, apellidos y nombres completos, género, cargo y centro de costo (contratistas: elegir el contratista).
+- Paso 2: fecha de nacimiento, fecha de ingreso real, tipo de contrato, sueldo y jornada (horas), décimos/fondos en rol (SI/NO), forma de pago y cuenta.
+- Al elegir el sub cargo se habilitan los pasos siguientes en cascada. Si faltan datos el sistema avisa y permite guardar.
+**Editar**: abra la ficha, cambie y guarde; se recalculan beneficios, nómina y vacaciones de la vista abierta. Los cambios de contrato (eventual → indefinido, sueldo, jornada) quedan en el historial de contratos.
+**Salida**: registre la **fecha de salida y el motivo** en la ficha. El acceso al sistema del colaborador se bloquea automáticamente.
+Datos que conviene tener completos: fecha de nacimiento, género, código de ocupación IESS, forma de pago/cuenta (los usan el SUT, el IESS y el estudio actuarial).` },
+  { id: 'campo', t: 'Campo: ingreso de labores', v: 'campo', x: `Menú **Operativa › Campo**. Programa de trabajo diario por cargo.
+1. Elija la fecha y la hacienda.
+2. El sistema propone al personal de la hacienda en su labor con el hectareaje sugerido (según la frecuencia y el tarifario).
+3. Ajuste cantidades, quite o agregue personas y pulse **Registrar**.
+- La tarifa sale del tarifario de Parámetros; la labor entra al rol semanal de cada trabajador.
+- Una semana **cerrada** no se puede modificar; para corregir hay que reabrirla (administrador, con motivo).` },
+  { id: 'empaque', t: 'Empaque: procesos y cajas', v: 'empaque', x: `Menú **Operativa › Empaque**.
+1. Empaque y responsables.
+2. Fecha, empacadora, empresa, proceso y cajas por tipo (ajustadas a 43 lb).
+3. Abrir el proceso: el sistema arma la plantilla con el personal de la cuadrilla (A = Quimí, B = Molina, C = Cruz) según su cargo; ajústela y registre.
+- Al cerrar el proceso se generan los pagos por caja de cada persona.
+- En Reportes › Resumen de pago semanal se ve el costo por caja y las cajas por cuadrilla.` },
+  { id: 'cosecha', t: 'Cosecha', v: 'cosecha', x: `Menú **Operativa › Cosecha**.
+- El proceso lo abre el jefe de empaque. El recibidor de fruta (anotadora de cinta) lo toma, elige el contratista, arma las palancas y al terminar registra el **ratio real** y los racimos del día.
+- Registro manual (sin proceso de empaque): racimos cosechados por cuadrilla; se reparten en partes iguales y el autorizado se calcula con los racimos por persona/día de Parámetros.
+- «Reabrir cosecha» elimina los pagos generados para volver a cerrarla.` },
+  { id: 'novedades', t: 'Novedades (permisos, feriados, faltas)', v: 'novedades', x: `Menú **Operativa › Novedades**. Permisos médicos, calamidad doméstica, paternidad, feriados y faltas injustificadas. Se registran como labores administrativas y entran a la nómina del periodo. Las solicitudes pueden requerir aprobación.` },
+  { id: 'aprob', t: 'Aprobaciones', v: 'aprob', x: `Menú **Control › Aprobaciones** (el número rojo indica pendientes).
+El supervisor del sector revisa y aprueba cada día por hacienda/empaque; lo observado vuelve al analista para corregir; la Gerencia de RRHH aprueba la nómina semanal para pago. Una nómina devuelta debe corregirse y cerrarse otra vez.` },
+  { id: 'roloper', t: 'Rol operativo: semana y mes', v: 'operativa', x: `Menú **Operativa › Rol operativo**. Pestañas: Pagos semanales, Roles semanales, Resumen, Bancos, Conciliación, Novedades, Décimos y beneficios, Personal operativo.
+**Cerrar la semana**: revise el rol (ingreso, IESS, préstamos, EPPs, líquido) y pulse **Cerrar semana**. Se aplican las cuotas y se guarda el respaldo de pago. Archivos: Banco Pichincha, Cooperco, cheques.
+**Reabrir semana**: solo administrador, indicando el motivo; recuerde volver a cerrarla.
+**Cerrar el mes**: en «Resumen/Nómina operativa del mes» pulse **Cerrar mes y guardar respaldo** (avisa si quedan semanas abiertas). La conciliación compara lo calculado con la nómina entregada.` },
+  { id: 'roladm', t: 'Rol administrativo', v: 'administrativo', x: `Menú **Administrativo › Rol administrativo** (solo perfiles con acceso a la nómina administrativa). Pestañas: Roles del mes (en proceso), Quincena, Novedades, Décimos y beneficios, Personal administrativo.
+1. Registre las novedades del mes (horas extras, bonificaciones, descuentos).
+2. Genere la **quincena** (anticipo) en la fecha del calendario.
+3. Revise los roles y **cierre el mes**: la nómina pasa a Nóminas y se guarda el respaldo.` },
+  { id: 'descuentos', t: 'Descuentos e ingresos adicionales', v: 'descuentos', x: `Menú **Nómina › Descuentos**. Préstamos de empresa (valor, cuotas, semana de inicio), EPPs y uniformes, y movimientos (multas, comedor, anticipos, horas extras, bonificaciones, otros ingresos).
+- Las cuotas se aplican al **cerrar la semana**.
+- Los anticipos de décimos y utilidades se registran aquí y se descuentan al pagar el beneficio.` },
+  { id: 'nominas', t: 'Nóminas (consulta de meses cerrados)', v: 'nomina', x: `Menú **Nómina › Nóminas**. Pestañas: Nóminas mensuales (cerradas, operativas y administrativas), Nómina operativa del mes, Detalle semanal, Cálculo mensual y Liquidación de contratistas. Los meses en proceso se trabajan en Rol operativo y Rol administrativo; al cerrarse aparecen aquí.` },
+  { id: 'beneficios', t: 'Beneficios sociales (décimos y bonificaciones)', v: 'beneficios', x: `Menú **Nómina › Beneficios sociales**. Pestañas: Décimo tercero, Décimo cuarto, Bonificaciones adicionales, Periodos y estado.
+- **Décimo tercero**: 1/12 de lo aportable al IESS de diciembre del año anterior a noviembre; se descuenta lo mensualizado en rol y los anticipos.
+- **Décimo cuarto**: SBU × días × jornada ÷ 360, de marzo a febrero (región Costa).
+- Proceso: **abrir** (borrador para validar) → revisar → **cerrar**. Al cerrar se guarda un respaldo con código y un ZIP por empresa: archivo SUT, planilla, Banco Pichincha, Cooperco, cheques, resumen y asiento contable. Reabrir anula el cierre.
+- Bonificaciones: se generan como movimientos BONIFICACION y salen en la columna BONIFICACION de la nómina.` },
+  { id: 'cargas', t: 'Cargas familiares y utilidades', v: 'cargas', x: `Menú **Nómina › Cargas y utilidades**. Registre las cargas familiares (hijos, cónyuge; con fecha de nacimiento y discapacidad). Utilidades: 15% (10% por días trabajados y 5% por días × cargas familiares).` },
+  { id: 'reportes', t: 'Reportes de nómina', v: 'reportes', x: `Menú **Nómina › Reportes de nómina**. Elija año, semana o mes rápido, empresa y centro de costo (los filtros aplican a todos los reportes).
+- Roles individuales semanal/mensual (PDF o Excel), Nómina operativa, administrativa y consolidada, Archivo de pago bancario, Planilla IESS y provisiones, Nómina contable y asientos (una por empresa), Resumen de pago semanal, Resumen por centro de costo.
+- **Estudio actuarial**: un Excel por empresa con la plantilla del actuario (jubilación patronal y desahucio). Corte por meses (normalmente 1 de enero a 31 de diciembre). Toma las nóminas **cerradas**; los meses aún abiertos (p. ej. diciembre) se proyectan con el promedio de cada persona y el archivo sale PRELIMINAR; al cerrar el mes, descárguelo otra vez y sale DEFINITIVO. Está en la pestaña **📐 Estudio actuarial** (arriba, junto a «Reportes de nómina»): elija Desde/Hasta (mes), población y descargue por empresa o todas en ZIP. Registre una vez el RUC de cada empresa en esa pestaña y revise la hoja OBSERVACIONES (fichas sin fecha de nacimiento o sexo, más de 20 años de servicio).` },
+  { id: 'cierres', t: 'Cierres y respaldos (calendario de pagos)', v: 'cierres', x: `Menú **Nómina › Cierres y respaldos**. Siga el calendario: cierre cada semana (anticipo semanal), genere la quincena y cierre el fin de mes. Cada cierre guarda un **respaldo** con el detalle de pago para consultarlo o descargarlo después. Un respaldo reemplazado o anulado queda en el historial. «Reabrir mes» permite corregir y volver a cerrar.` },
+  { id: 'param', t: 'Parámetros', v: 'param', x: `Menú **Sistema › Parámetros** (administrador). Tarifarios de campo y contratistas, esquemas autorizados (FLA), labores por cargo, matriz de cargos, administradores por lote, calendario, configuración (SBU, % IESS, días de mes completo, etc.). Los cambios se aplican a los registros nuevos y a los cálculos.` },
+  { id: 'datos', t: 'Datos y reportes (importar / exportar)', v: 'datos', x: `Menú **Sistema › Datos y reportes**. Consulta de todas las labores (formato de 21 columnas de los archivos de ingreso), salidas a Excel, importación de archivos (paquetes de labores y nóminas entregadas) y respaldo del sistema.` },
+  { id: 'accesos', t: 'Accesos y seguridad', v: 'accesos', x: `Menú **Sistema › Accesos y seguridad** (superusuario). Usuarios (solo para colaboradores activos del personal), perfiles y permisos por módulo (ver / editar / exportar), llave de empresa y auditoría de cambios. Al procesar la salida de un colaborador su acceso se bloquea. Siempre debe quedar al menos un superusuario activo.` },
+  { id: 'ia', t: 'Asistente IA', v: '', x: `Botón de la nube (esquina inferior derecha). Responde preguntas sobre **cómo usar el sistema** (usa este manual) y **consulta datos ingresados**: personal y fichas, labores por semana/hacienda/labor, roles semanales, nóminas mensuales e historial, préstamos y descuentos, estado de cierres, décimos y estudio actuarial.
+- Solo lee información: no modifica datos. Para cambios indica la pantalla donde hacerlo.
+- Respeta los permisos del usuario: quien no tiene acceso a la nómina administrativa no recibe esos datos.
+- Ejemplos: «¿Cuánto se pagó la semana 49 por hacienda?», «¿Qué semanas de diciembre faltan cerrar?», «Ficha de Aguilera Byron», «¿Cómo cierro la quincena?».` },
+  { id: 'problemas', t: 'Problemas frecuentes', v: '', x: `- **No me deja editar labores de una semana**: la semana está cerrada; un administrador debe reabrirla (con motivo) y luego volver a cerrarla.
+- **La nómina del mes no cuadra con la entregada**: revise Rol operativo › Conciliación (lista las diferencias por persona).
+- **Falta una persona en el rol**: verifique que su ficha esté activa, con fecha de ingreso y en la empresa/centro de costo correctos, y que tenga labores registradas en la semana.
+- **El sistema no carga / “sin sesión”**: vuelva a ingresar; si persiste, el proyecto de Supabase puede estar pausado.
+- **Un usuario no ve un módulo**: revise su perfil en Accesos y seguridad.` }
+];
+function manualBuscar(q) {
+  const w = norm(q || '').split(/\s+/).filter(x => x.length > 2);
+  const sc = s => { const t = norm(s.t + ' ' + s.x); return w.reduce((a, x) => a + (norm(s.t).includes(x) ? 5 : 0) + (t.split(x).length - 1), 0); };
+  const R = MANUAL.map(s => ({ s, p: sc(s) })).filter(x => !w.length || x.p > 0).sort((a, b) => b.p - a.p).slice(0, w.length ? 3 : MANUAL.length);
+  return R.map(({ s }) => ({ seccion: s.t, pantalla: s.v || null, contenido: s.x }));
+}
+function manualHTML() { return MANUAL.map(s => `<section id="mn-${s.id}" style="margin-bottom:14px"><h3 style="margin:6px 0">${esc(s.t)}</h3><div class="small">${iaMd(s.x)}</div></section>`).join(''); }
+function verManual(id) {
+  modal(`<h3>📖 Manual de uso del sistema</h3><div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">${MANUAL.map(s => `<button class="btn sm" data-mn="${s.id}">${esc(s.t)}</button>`).join('')}</div>
+   <div id="mnBody" style="max-height:60vh;overflow:auto;padding-right:6px">${manualHTML()}</div>
+   <div class="row" style="margin-top:10px;justify-content:flex-end;gap:6px"><button class="btn" id="mnPr">Imprimir / PDF</button><button class="btn pri" id="mnX">Cerrar</button></div>`, B => {
+    $('#mnX').onclick = closeModal;
+    $$('[data-mn]', B).forEach(b => b.onclick = () => $('#mn-' + b.dataset.mn)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    $('#mnPr').onclick = async () => { const w = await ventanaImpresion('Manual del sistema de nómina'); if (!w) return; w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Manual del Sistema de Nómina</title><style>body{font:12px system-ui,Segoe UI,sans-serif;margin:24px;max-width:820px}h1{font-size:20px}h3{border-bottom:1px solid #ccc;padding-bottom:3px}ul{margin:4px 0 4px 18px}</style></head><body><h1>${esc(DB.config.empresa || 'VIESFRUT')} · Manual de uso del Sistema de Nómina</h1><p>Actualizado ${fmtDate(todayIso())}</p>${manualHTML()}<script>setTimeout(()=>window.print(),400)<\/script></body></html>`); w.document.close(); };
+    if (id) setTimeout(() => $('#mn-' + id)?.scrollIntoView({ block: 'start' }), 50);
+  });
+}
+
+/* =====================================================================
    ASISTENTE IA · nube flotante para consultas rápidas (solo administrador)
    Usa la capacidad "sample" de Claude con herramientas que leen la base
    del sistema en el navegador. No modifica datos.
    ===================================================================== */
 const IA = { on: false, sample: undefined, msgs: [], busy: false, ctrl: null };
-const iaPuede = () => !!(USR && (USR.propietario || verAdmin()));
+const iaPuede = () => !!USR;
+const iaAdm = () => !!(USR && (USR.propietario || verAdmin())); // ve datos de la nómina administrativa
+const iaSinAdm = r => iaAdm() || (r.nomina !== 'ADMINISTRATIVA' && r.p?.nomina !== 'ADMINISTRATIVA');
 const r2n = v => Math.round(N(v) * 100) / 100;
 function iaTop(arr, n = 40) { return arr.length > n ? { filas: arr.slice(0, n), nota: `mostrando ${n} de ${arr.length}` } : { filas: arr }; }
 function iaRangoLab(a) {
@@ -6610,7 +6872,7 @@ const IA_TOOLS = [
       return { hoy: todayIso(), semanaActual: hoy.semana, anioOperativo: hoy.anio, personalActivo: act.length, porNomina: Object.fromEntries([...groupBy(act, p => p.nomina || '?')].map(([k, v]) => [k, v.length])), porEmpresa: Object.fromEntries([...groupBy(act, p => p.empresa || '?')].map(([k, v]) => [k, v.length])),
         labores: { registros: DB.labores.length, desde: f.reduce((m, x) => x < m ? x : m, '9999'), hasta: IX.maxFecha }, haciendas: IX.haciendas, ultimasCargas: (DB.config.importaciones || []).slice(-3) }; } },
   { name: 'buscar_personal', description: 'Busca colaboradores por nombre, cédula, cargo, hacienda/centro de costo o empresa. Devuelve su ficha (sueldo, contrato, fechas, forma de pago).', inputSchema: { type: 'object', properties: { texto: { type: 'string' }, incluir_salidas: { type: 'boolean' } }, required: ['texto'] },
-    execute: a => { const q = norm(a.texto || ''); const L = DB.personal.filter(p => (a.incluir_salidas || !esPasivo(p)) && norm([p.nombre, p.cedula, p.cargo, p.subcargo, p.cc, p.empresa, p.nomina].join(' ')).includes(q));
+    execute: a => { const q = norm(a.texto || ''); const L = DB.personal.filter(p => (iaAdm() || p.nomina !== 'ADMINISTRATIVA') && (a.incluir_salidas || !esPasivo(p)) && norm([p.nombre, p.cedula, p.cargo, p.subcargo, p.cc, p.empresa, p.nomina].join(' ')).includes(q));
       return { total: L.length, ...iaTop(L.map(p => ({ cedula: p.cedula, nombre: p.nombre, empresa: p.empresa, nomina: p.nomina, cc: p.cc, cargo: p.cargo, subcargo: p.subcargo, contrato: p.contrato, horas: p.horas, sueldo: p.sueldo, fIngreso: p.fIngreso, fSalida: p.fSalida, d13: p.d13, d14: p.d14, fr: p.fr, tipoPago: p.tipoPago, cuenta: p.cuenta, estado: esPasivo(p) ? 'SALIDA' : 'ACTIVO' })), 25) }; } },
   { name: 'consultar_labores', description: 'Suma las labores reportadas (pagos por producción) con filtros y agrupación. Usar semana (y semana_hasta) o mes o desde/hasta (AAAA-MM-DD). area: CAMPO, COSECHA, EMPAQUE o NOVEDAD. agrupar: hacienda, labor, persona, semana, empresa, area, dia, lote.', inputSchema: { type: 'object', properties: { anio: { type: 'number' }, semana: { type: 'number' }, semana_hasta: { type: 'number' }, mes: { type: 'number' }, desde: { type: 'string' }, hasta: { type: 'string' }, hacienda: { type: 'string' }, texto_persona: { type: 'string' }, codigo_o_labor: { type: 'string' }, area: { type: 'string' }, empresa: { type: 'string' }, agrupar: { type: 'string' } } },
     execute: a => { const { desde, hasta } = iaRangoLab(a), qp = norm(a.texto_persona || ''), ql = norm(a.codigo_o_labor || ''), qh = norm(a.hacienda || ''), qa = norm(a.area || ''), qe = norm(a.empresa || '');
@@ -6619,37 +6881,60 @@ const IA_TOOLS = [
       const filas = [...groupBy(L, g)].map(([k, ls]) => ({ clave: k, registros: ls.length, cantidad: r2n(sum(ls, l => l.cant)), unidad: ls[0].uni, total: r2n(sum(ls, l => l.tot)), personas: uniq(ls.map(l => l.ced || l.nom)).length })).sort((x, y) => y.total - x.total);
       return { periodo: { desde, hasta }, registros: L.length, total: r2n(sum(L, l => l.tot)), personas: uniq(L.map(l => l.ced || l.nom)).length, ...iaTop(filas) }; } },
   { name: 'rol_semanal', description: 'Rol de pago semanal (operativa) de una semana: ingreso, IESS, descuentos y líquido por colaborador, con totales por empresa y hacienda.', inputSchema: { type: 'object', properties: { anio: { type: 'number' }, semana: { type: 'number' }, texto: { type: 'string' }, hacienda: { type: 'string' } }, required: ['semana'] },
-    execute: a => { const anio = +a.anio || opInfo(todayIso()).anio, q = norm(a.texto || ''), qh = norm(a.hacienda || ''); const R = calcRolSemanal(anio, +a.semana).filter(r => (!q || norm(r.nom + ' ' + r.ced).includes(q)) && (!qh || norm(r.hac).includes(qh)));
+    execute: a => { const anio = +a.anio || opInfo(todayIso()).anio, q = norm(a.texto || ''), qh = norm(a.hacienda || ''); const R = calcRolSemanal(anio, +a.semana).filter(iaSinAdm).filter(r => (!q || norm(r.nom + ' ' + r.ced).includes(q)) && (!qh || norm(r.hac).includes(qh)));
       const tot = ls => ({ personas: ls.length, ingreso: r2n(sum(ls, r => r.ingreso)), iess: r2n(sum(ls, r => r.iess)), descuentos: r2n(sum(ls, r => r.desc)), liquido: r2n(sum(ls, r => r.liquido)) });
       return { anio, semana: +a.semana, cerrada: !!DB.cierres?.[wkKey(anio, +a.semana)], total: tot(R), porEmpresa: Object.fromEntries([...groupBy(R, r => r.cia)].map(([k, v]) => [k, tot(v)])), porHacienda: Object.fromEntries([...groupBy(R, r => r.hac)].map(([k, v]) => [k, tot(v)])),
         ...iaTop(R.sort((x, y) => y.liquido - x.liquido).map(r => ({ cedula: r.ced, nombre: r.nom, empresa: r.cia, hacienda: r.hac, estatus: r.estatus, diasTrab: r.nd, labores: r2n(r.total), ingreso: r2n(r.ingreso), iess: r2n(r.iess), descuentos: r2n(r.desc), liquido: r2n(r.liquido), pago: r.pago })), 30) }; } },
   { name: 'nomina_mensual', description: 'Nómina mensual consolidada (operativa y administrativa) del mes de pago: ingresos, beneficios, IESS, egresos y líquido.', inputSchema: { type: 'object', properties: { anio: { type: 'number' }, mes: { type: 'number' }, nomina: { type: 'string' }, empresa: { type: 'string' }, texto: { type: 'string' } }, required: ['mes'] },
     execute: a => { const anio = +a.anio || opInfo(todayIso()).anio, c = cortesDe(anio).find(x => x.m === +a.mes); if (!c) return { error: 'Sin corte para ese mes' };
-      const q = norm(a.texto || ''); const R = calcNominaMensual(anio, c.sIni, c.sFin, { anticipos: true }).filter(r => (!a.nomina || r.nomina === norm(a.nomina)) && (!a.empresa || norm(r.cia).includes(norm(a.empresa))) && (!q || norm(r.nom + ' ' + r.ced).includes(q)));
+      const q = norm(a.texto || ''); const R = calcNominaMensual(anio, c.sIni, c.sFin, { anticipos: true }).filter(iaSinAdm).filter(r => (!a.nomina || r.nomina === norm(a.nomina)) && (!a.empresa || norm(r.cia).includes(norm(a.empresa))) && (!q || norm(r.nom + ' ' + r.ced).includes(q)));
       const tot = ls => ({ personas: ls.length, totalIngresos: r2n(sum(ls, r => r.totIng)), aportable: r2n(sum(ls, r => r.aport)), iess: r2n(sum(ls, r => r.eg['APORTE PERSONAL IESS'])), totalEgresos: r2n(sum(ls, r => r.totEg)), liquido: r2n(sum(ls, r => r.liquido)) });
       return { anio, mes: MESES[+a.mes - 1], semanas: `${c.sIni}-${c.sFin}`, total: tot(R), porEmpresa: Object.fromEntries([...groupBy(R, r => r.cia)].map(([k, v]) => [k, tot(v)])), ...iaTop(R.map(r => ({ cedula: r.ced, nombre: r.nom, empresa: r.cia, nomina: r.nomina, dias: r.dias, totalIngresos: r2n(r.totIng), totalEgresos: r2n(r.totEg), liquido: r2n(r.liquido) })), 25) }; } },
   { name: 'roles_administrativos', description: 'Roles de pago del personal administrativo de un mes calendario (sueldo, días, beneficios, IESS, quincena, préstamos, líquido).', inputSchema: { type: 'object', properties: { anio: { type: 'number' }, mes: { type: 'number' }, texto: { type: 'string' }, empresa: { type: 'string' } }, required: ['mes'] },
-    execute: a => { const anio = +a.anio || +todayIso().slice(0, 4), q = norm(a.texto || ''); const R = calcRolesAdmin(anio, +a.mes).filter(r => (!q || norm(r.nom + ' ' + r.ced + ' ' + r.cargo).includes(q)) && (!a.empresa || norm(r.cia).includes(norm(a.empresa))));
+    execute: a => { if (!iaAdm()) return { error: 'El usuario no tiene acceso a la nómina administrativa.' }; const anio = +a.anio || +todayIso().slice(0, 4), q = norm(a.texto || ''); const R = calcRolesAdmin(anio, +a.mes).filter(r => (!q || norm(r.nom + ' ' + r.ced + ' ' + r.cargo).includes(q)) && (!a.empresa || norm(r.cia).includes(norm(a.empresa))));
       return { anio, mes: MESES[+a.mes - 1], personas: R.length, totalIngresos: r2n(sum(R, r => r.totIng)), totalDescuentos: r2n(sum(R, r => r.totEg)), liquido: r2n(sum(R, r => r.liq)), cerrado: !!respVig('ADMINISTRATIVA', anio, String(+a.mes)),
         ...iaTop(R.map(r => ({ cedula: r.ced, nombre: r.nom, empresa: r.cia, cargo: r.cargo, sueldo: r.sueldo, dias: r.dias, ingresos: Object.fromEntries(Object.entries(r.ing).filter(([, v]) => v).map(([k, v]) => [k, r2n(v)])), descuentos: Object.fromEntries(Object.entries(r.eg).filter(([, v]) => v).map(([k, v]) => [k, r2n(v)])), liquido: r.liq })), 25) }; } },
   { name: 'historial_nominas', description: 'Nóminas mensuales consolidadas ya pagadas (archivos de Compensación y Remuneraciones): totales por mes y detalle por persona. mes en formato AAAA-MM; sin mes devuelve la evolución de todos los meses.', inputSchema: { type: 'object', properties: { mes: { type: 'string' }, nomina: { type: 'string' }, empresa: { type: 'string' }, texto: { type: 'string' } } },
-    execute: a => { const ks = Object.keys(DB.nomHist || {}).sort(); const f = r => (!a.nomina || r.nomina === norm(a.nomina)) && (!a.empresa || norm(r.emp).includes(norm(a.empresa))) && (!a.texto || norm(r.nombre + ' ' + r.ced + ' ' + r.cargo).includes(norm(a.texto)));
+    execute: a => { const ks = Object.keys(DB.nomHist || {}).sort(); const f = r => (iaAdm() || r.nomina !== 'ADMINISTRATIVA') && (!a.nomina || r.nomina === norm(a.nomina)) && (!a.empresa || norm(r.emp).includes(norm(a.empresa))) && (!a.texto || norm(r.nombre + ' ' + r.ced + ' ' + r.cargo).includes(norm(a.texto)));
       const tot = R => ({ personas: R.length, ingresos: r2n(sum(R, r => r.totIng)), aportable: r2n(sum(R, r => r.aport)), iess: r2n(sum(R, r => r.iess)), egresos: r2n(sum(R, r => r.totEg)), liquido: r2n(sum(R, r => r.liq)) });
       if (!a.mes) return { meses: ks.map(k => ({ mes: k, ...tot(histRows(k).filter(f)) })) };
       const R = histRows(a.mes).filter(f); if (!DB.nomHist?.[a.mes]) return { error: 'No hay nómina cargada para ' + a.mes, disponibles: ks };
       return { mes: a.mes, total: tot(R), ...iaTop(R.map(r => ({ cedula: r.ced, nombre: r.nombre, empresa: r.emp, nomina: r.nomina, cargo: r.cargo, sueldo: r.sueldo, dias: r.dias, ingresos: r.totIng, iess: r.iess, egresos: r.totEg, liquido: r.liq, pago: r.tipoPago })), 25) }; } },
   { name: 'prestamos_y_descuentos', description: 'Préstamos empresariales con saldo y movimientos (ingresos/descuentos) registrados, filtrando por persona.', inputSchema: { type: 'object', properties: { texto: { type: 'string' }, solo_con_saldo: { type: 'boolean' } } },
-    execute: a => { const q = norm(a.texto || ''); const P = DB.prestamos.filter(p => (!q || norm((p.nombre || '') + ' ' + p.cedula).includes(q))).map(p => ({ cedula: p.cedula, nombre: p.nombre || IX.pByCed.get(p.cedula)?.nombre, razon: p.razon, valor: prestBase(p), saldo: prestSaldo(p) })).filter(p => !a.solo_con_saldo || p.saldo > 0.01);
-      const M = DB.movimientos.filter(m => !q || norm(m.nom + ' ' + m.ced).includes(q)).slice(-40).map(m => ({ fecha: m.fecha, nombre: m.nom, tipo: m.tipo, valor: m.valor, obs: m.obs }));
+    execute: a => { const q = norm(a.texto || ''); const P = DB.prestamos.filter(p => (iaAdm() || IX.pByCed.get(p.cedula)?.nomina !== 'ADMINISTRATIVA') && (!q || norm((p.nombre || '') + ' ' + p.cedula).includes(q))).map(p => ({ cedula: p.cedula, nombre: p.nombre || IX.pByCed.get(p.cedula)?.nombre, razon: p.razon, valor: prestBase(p), saldo: prestSaldo(p) })).filter(p => !a.solo_con_saldo || p.saldo > 0.01);
+      const M = DB.movimientos.filter(m => (iaAdm() || IX.pByCed.get(m.ced)?.nomina !== 'ADMINISTRATIVA') && (!q || norm(m.nom + ' ' + m.ced).includes(q))).slice(-40).map(m => ({ fecha: m.fecha, nombre: m.nom, tipo: m.tipo, valor: m.valor, obs: m.obs }));
       return { prestamos: iaTop(P, 30), saldoTotal: r2n(sum(P, p => p.saldo)), movimientos: M }; } }
 ];
+IA_TOOLS.push(
+  { name: 'manual_sistema', description: 'Manual de uso del sistema: pasos para operar cada pantalla (personal, campo, empaque, cosecha, novedades, aprobaciones, rol operativo, rol administrativo, descuentos, nóminas, beneficios, reportes, estudio actuarial, cierres, parámetros, accesos, problemas frecuentes). Usar SIEMPRE para preguntas de cómo hacer algo.', inputSchema: { type: 'object', properties: { tema: { type: 'string', description: 'palabras clave del tema; vacío = índice completo' } } },
+    execute: a => ({ secciones: manualBuscar(a.tema || '') }) },
+  { name: 'estado_periodos', description: 'Estado operativo de un año: semanas cerradas/abiertas y aprobación, meses con nómina cerrada (entregada o cierre del sistema), quincenas y fines de mes generados. Útil para saber qué falta cerrar.', inputSchema: { type: 'object', properties: { anio: { type: 'number' }, mes: { type: 'number' } } },
+    execute: a => { const anio = +a.anio || opInfo(todayIso()).anio, L = cortesDe(anio).filter(c => !a.mes || c.m === +a.mes);
+      return { anio, semanaActual: opInfo(todayIso()).semana, meses: L.map(c => { const ws = []; for (let s = c.sIni; s <= c.sFin; s++) { const k = wkKey(anio, s); ws.push({ semana: s, estado: DB.cierres?.[k] ? 'CERRADA' : 'ABIERTA', aprobacion: (DB.aprobNomina || {})['SEM|' + k]?.estado || 'SIN APROBAR' }); }
+        const mk = `${anio}-${String(c.m).padStart(2, '0')}`; return { mes: MESES[c.m - 1], semanas: `${c.sIni}-${c.sFin}`, detalleSemanas: ws, nominaMensual: estadoMesNom(mk), operativaCerrada: !!respVig('OPERATIVA', anio, String(c.m)), administrativaCerrada: iaAdm() ? !!respVig('ADMINISTRATIVA', anio, String(c.m)) : 'sin acceso', quincena: !!respVig('QUINCENA', anio, String(c.m)), finDeMes: !!respVig('FIN DE MES', anio, String(c.m)) }; }) }; } },
+  { name: 'decimos', description: 'Cálculo de décimo tercero (d13) o décimo cuarto (d14) de un año: periodo, meses cerrados, valor devengado, pagado en rol, anticipos y saldo a pagar por persona.', inputSchema: { type: 'object', properties: { tipo: { type: 'string', enum: ['d13', 'd14'] }, anio: { type: 'number' }, texto: { type: 'string' }, empresa: { type: 'string' } }, required: ['tipo'] },
+    execute: a => { const anio = +a.anio || +todayIso().slice(0, 4), D = calcDecimo(a.tipo, anio, { proy: true }), q = norm(a.texto || '');
+      const R = D.rows.filter(r => (iaAdm() || r.nomina !== 'ADMINISTRATIVA') && (!q || norm(r.nom + ' ' + r.ced).includes(q)) && (!a.empresa || norm(r.cia).includes(norm(a.empresa))));
+      const v = (r, ...k) => { for (const x of k) if (r[x] != null) return r2n(r[x]); return null; };
+      return { tipo: a.tipo === 'd13' ? 'DECIMO TERCERO' : 'DECIMO CUARTO', periodo: D.P.lbl, mesesCerrados: D.meses.filter(k => D.est[k] === 'CERRADA'), mesesProyectados: D.abiertos, personas: R.length, totalNeto: r2n(sum(R, r => N(r.neto))), yaPagado: r2n(sum(R, r => N(r.pagado))), pendiente: r2n(sum(R, r => N(r.pend))),
+        ...iaTop(R.map(r => ({ cedula: r.ced, nombre: r.nom, empresa: r.cia, nomina: r.nomina, base: v(r, 'base'), dias: v(r, 'dias'), devengado: v(r, 'dev'), pagadoEnRol: v(r, 'pagRol'), anticipos: v(r, 'ant'), neto: v(r, 'neto'), pagado: v(r, 'pagado'), pendiente: v(r, 'pend') })), 25) }; } },
+  { name: 'estudio_actuarial', description: 'Datos del estudio actuarial (jubilación patronal y desahucio) por empresa para un corte de meses (AAAA-MM): estado PRELIMINAR/DEFINITIVO, meses cerrados o proyectados, activos y salidas, observaciones y la fila de un colaborador.', inputSchema: { type: 'object', properties: { desde: { type: 'string' }, hasta: { type: 'string' }, empresa: { type: 'string' }, texto: { type: 'string' } } },
+    execute: a => { const d = actDefault(), A = calcActuarial({ ...ACT, desde: a.desde || ACT.desde || d.desde, hasta: a.hasta || ACT.hasta || d.hasta }), q = norm(a.texto || '');
+      const emp = [...A.porEmp].filter(([c]) => !a.empresa || norm(c).includes(norm(a.empresa)));
+      return { corte: `${A.ini} a ${A.corte}`, estado: A.estado, meses: A.est.map(e => ({ mes: e.k, estado: e.est, fuente: e.fuente })), empresas: emp.map(([c, L]) => ({ empresa: c, activos: L.filter(f => f.tipo === 'A').length, salidas: L.filter(f => f.tipo === 'S').length, observaciones: A.obs.filter(o => o.cia === c).length })),
+        filas: q ? emp.flatMap(([, L]) => L).filter(f => norm(f.nom + ' ' + f.ced).includes(q)).slice(0, 10).map(f => Object.fromEntries(ACT_CAB.map((h, i) => [h.replace(/\s+/g, ' ').trim(), f.xl[i]]))) : undefined,
+        observaciones: iaTop(A.obs.filter(o => emp.some(([c]) => c === o.cia)).map(o => ({ empresa: o.cia, nombre: o.nom, obs: o.t })), 20) }; } }
+);
 function iaSistema() {
   const hoy = opInfo(todayIso());
-  return `Eres el asistente de consultas del Sistema de Nómina VIESFRUT (grupo VIESHOLD S.A., Ecuador: VIESFRUT, Frutesca, Ximena Viteri, Rodrigo Viteri). Respondes al administrador de Recursos Humanos en español, breve y directo.
+  return `Eres el asistente del Sistema de Nómina VIESFRUT (grupo VIESHOLD S.A., Ecuador: VIESFRUT, Frutesca, Ximena Viteri, Rodrigo Viteri). Atiendes al personal de Recursos Humanos y Nómina en español, claro y breve.
+Usuario: ${USR?.nombre || USR?.usuario || ''} (perfil ${PERF()?.nombre || ''}${iaAdm() ? '' : '; SIN acceso a la nómina administrativa'}).
 Hoy es ${todayIso()} (semana operativa ${hoy.semana} de ${hoy.anio}; la semana va de lunes a domingo). Moneda: dólares (formato $ 1.234,56).
-Usa SIEMPRE las herramientas para obtener cifras; nunca inventes datos. Si algo no está en el sistema, dilo. Si la pregunta es ambigua (semana, mes, persona), asume lo más razonable (la semana o mes actual/anterior cerrado) y dilo en una línea.
+Dos funciones:
+1) GUIAR la operación: para preguntas de cómo hacer algo usa la herramienta manual_sistema y responde con pasos numerados indicando el menú y la pantalla exactos (p. ej. «Nómina › Reportes de nómina › pestaña Estudio actuarial»). Si el manual no cubre algo, dilo y sugiere consultar al superusuario.
+2) ENTREGAR DATOS: usa SIEMPRE las herramientas para obtener cifras; nunca inventes datos. Si algo no está en el sistema, dilo. Si la pregunta es ambigua (semana, mes, persona), asume lo más razonable (la semana o mes actual/anterior cerrado) y dilo en una línea.
 Formato: primero la respuesta en una o dos frases con la cifra clave; luego, si ayuda, una lista corta o una tabla markdown pequeña (máx. 12 filas). No expliques cómo usaste las herramientas.
-Solo consultas: no puedes modificar datos; si piden cambiar algo, indica en qué pantalla del sistema hacerlo.`;
+Solo lectura: no puedes modificar datos; si piden cambiar algo, indica los pasos y la pantalla donde hacerlo. No entregues datos de la nómina administrativa a quien no tiene acceso.`;
 }
 function iaMd(t) {
   let h = esc(t || '');
@@ -6659,38 +6944,66 @@ function iaMd(t) {
 }
 function iaPintar() {
   const b = $('#iaMsgs'); if (!b) return;
-  b.innerHTML = IA.msgs.length ? IA.msgs.map(m => `<div class="iaM ${m.role}">${m.role === 'user' ? esc(m.content) : iaMd(m.content)}</div>`).join('') : `<div class="iaHi">Hola ${esc(nomP((USR?.nombre || '').split(' ').slice(-2).join(' ')))}. Pregúntame lo que necesites del sistema:<div class="iaSug">${['¿Cuánto se pagó en la semana pasada por hacienda?', '¿Cuál es el líquido de la nómina administrativa de este mes?', '¿Qué labores costaron más en noviembre?', 'Buscar la ficha de un colaborador'].map(s => `<button data-s="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>`;
+  b.innerHTML = IA.msgs.length ? IA.msgs.map(m => `<div class="iaM ${m.role}">${m.role === 'user' ? esc(m.content) : iaMd(m.content)}</div>`).join('') : `<div class="iaHi">Hola ${esc(nomP((USR?.nombre || '').split(' ').slice(-2).join(' ')))}. Te guío en el uso del sistema y te entrego los datos ingresados. Pregúntame:<div class="iaSug">${['¿Cómo cierro la semana y genero los pagos?', '¿Qué semanas y meses faltan cerrar este año?', '¿Cuánto se pagó en la semana pasada por hacienda?', '¿Cómo descargo el estudio actuarial por empresa?', 'Buscar la ficha de un colaborador'].map(s => `<button data-s="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>`;
   $$('#iaMsgs [data-s]').forEach(x => x.onclick = () => { $('#iaIn').value = x.dataset.s; if (!/Buscar la ficha/.test(x.dataset.s)) iaEnviar(); else $('#iaIn').focus(); });
   b.scrollTop = b.scrollHeight;
+}
+/* Conexión a la IA: dentro de Claude usa window.claude; en el enlace del sistema (GitHub + Supabase) usa la función segura «asistente-ia» de la base, que guarda la clave de la IA. */
+const IA_FN = '/functions/v1/asistente-ia';
+async function iaApi(system, messages, signal) {
+  const at = await sbToken();
+  const r = await fetch(SB.url + IA_FN, { method: 'POST', signal, headers: { apikey: SB.key, Authorization: 'Bearer ' + at, 'Content-Type': 'application/json' }, body: JSON.stringify({ system, messages, tools: IA_TOOLS.map(t => ({ name: t.name, description: t.description, input_schema: t.inputSchema })) }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || j.message || ('Error ' + r.status)), { status: r.status, code: j.code });
+  return j;
+}
+async function iaCiclo(hist, ans, signal) { // ciclo de herramientas: la IA pide datos, el navegador los calcula con la base cargada y se los devuelve
+  const msgs = hist.map(m => ({ role: m.role, content: m.content })); let texto = '';
+  for (let i = 0; i < 10; i++) {
+    const r = await iaApi(iaSistema(), msgs, signal), C = r.content || [];
+    const t = C.filter(c => c.type === 'text').map(c => c.text).join('\n').trim(); if (t) { texto = t; ans.content = t; iaPintar(); }
+    msgs.push({ role: 'assistant', content: C });
+    const uses = C.filter(c => c.type === 'tool_use'); if (r.stop_reason !== 'tool_use' || !uses.length) break;
+    ans.content = (texto ? texto + '\n\n' : '') + 'Consultando datos…'; iaPintar();
+    msgs.push({ role: 'user', content: uses.map(u => { let out; try { const tl = IA_TOOLS.find(x => x.name === u.name); out = tl ? tl.execute(u.input || {}) : { error: 'herramienta desconocida' }; } catch (e) { out = { error: String(e?.message || e) }; }
+      return { type: 'tool_result', tool_use_id: u.id, content: JSON.stringify(out).slice(0, 60000) }; }) });
+  }
+  return texto || 'No obtuve respuesta. Intente reformular la consulta.';
 }
 async function iaEnviar() {
   const inp = $('#iaIn'), q = inp.value.trim(); if (!q || IA.busy) return;
   if (IA.sample === undefined) { try { IA.sample = window.claude?.use ? await conTiempo(window.claude.use('sample'), 12000, 'sin respuesta') : null; } catch (e) { IA.sample = null; } }
-  if (!IA.sample) { IA.msgs.push({ role: 'user', content: q }, { role: 'assistant', content: 'El asistente solo funciona en el sistema en línea (publicado en Claude). Abra el enlace del sistema para usarlo.' }); inp.value = ''; return iaPintar(); }
+  const viaBase = !IA.sample && typeof SB !== 'undefined' && SB.on;
+  if (!IA.sample && !viaBase) { IA.msgs.push({ role: 'user', content: q }, { role: 'assistant', content: 'El asistente necesita la conexión a la base en línea. Abra el sistema desde su enlace normal (sin ?dropbox=1).' }); inp.value = ''; return iaPintar(); }
   inp.value = ''; IA.msgs.push({ role: 'user', content: q }); const ans = { role: 'assistant', content: 'Consultando…' }; IA.msgs.push(ans); IA.busy = true; $('#iaGo').textContent = '■'; iaPintar();
   let H0 = IA.msgs.slice(0, -1).slice(-10); while (H0.length && H0[0].role !== 'user') H0 = H0.slice(1);
-  const hist = H0.map((m, i, a) => ({ role: m.role, content: i === a.length - 1 ? iaSistema() + '\n\nPregunta: ' + m.content : m.content }));
   IA.ctrl = new AbortController();
   try {
-    const r = await IA.sample(hist, { tools: IA_TOOLS, modelTier: 'default', cache: false, signal: IA.ctrl.signal, onText: ({ text }) => { ans.content = text || 'Consultando…'; const last = $('#iaMsgs .iaM.assistant:last-child'); if (last) { last.innerHTML = iaMd(ans.content); $('#iaMsgs').scrollTop = 1e9; } } });
-    ans.content = r.text || ans.content;
+    if (viaBase) ans.content = await iaCiclo(H0, ans, IA.ctrl.signal);
+    else {
+      const hist = H0.map((m, i, a) => ({ role: m.role, content: i === a.length - 1 ? iaSistema() + '\n\nPregunta: ' + m.content : m.content }));
+      const r = await IA.sample(hist, { tools: IA_TOOLS, modelTier: 'default', cache: false, signal: IA.ctrl.signal, onText: ({ text }) => { ans.content = text || 'Consultando…'; const last = $('#iaMsgs .iaM.assistant:last-child'); if (last) { last.innerHTML = iaMd(ans.content); $('#iaMsgs').scrollTop = 1e9; } } });
+      ans.content = r.text || ans.content;
+    }
   } catch (e) {
-    ans.content = e?.code === 'not_granted' ? 'No se concedió permiso para usar el asistente.' : e?.code === 'rate_limited' ? 'Demasiadas consultas seguidas. Espere un momento e intente otra vez.' : e?.name === 'AbortError' ? (e?.text || ans.content) + ' (detenido)' : 'No se pudo responder: ' + (e?.message || e);
+    ans.content = e?.code === 'not_granted' ? 'No se concedió permiso para usar el asistente.' : e?.code === 'rate_limited' || e?.status === 429 ? 'Demasiadas consultas seguidas. Espere un momento e intente otra vez.' : e?.name === 'AbortError' ? (e?.text || ans.content) + ' (detenido)'
+      : e?.status === 404 ? 'El asistente todavía no está instalado en la base (función «asistente-ia» de Supabase). Avise al superusuario.' : e?.code === 'sin_clave' ? 'Falta registrar la clave de la IA en la base (secreto ANTHROPIC_API_KEY en Supabase). Avise al superusuario.' : e?.sinSes || e?.status === 401 ? 'Su sesión expiró: vuelva a ingresar al sistema.' : 'No se pudo responder: ' + (e?.message || e);
     if (e?.code === 'not_granted') IA.sample = undefined;
   }
   IA.busy = false; IA.ctrl = null; if ($('#iaGo')) $('#iaGo').textContent = '➤'; iaPintar();
 }
 function iaMontar() {
   let w = $('#iaW');
-  if (GH_MODE || !iaPuede()) { if (w) w.remove(); IA.msgs = []; return; }
+  if (!iaPuede()) { if (w) w.remove(); IA.msgs = []; return; }
   if (w) return;
   w = document.createElement('div'); w.id = 'iaW'; w.className = 'noprint';
-  w.innerHTML = `<button id="iaBtn" title="Asistente IA · consultas rápidas" aria-label="Asistente IA"><svg viewBox="0 0 64 44" width="34" height="24" aria-hidden="true"><path d="M50 40H16A12 12 0 0 1 14.6 16 17 17 0 0 1 47 13.5 13.5 13.5 0 0 1 50 40Z" fill="currentColor"/><circle cx="25" cy="27" r="2.6" fill="#1b4f8a"/><circle cx="35" cy="27" r="2.6" fill="#1b4f8a"/><circle cx="45" cy="27" r="2.6" fill="#1b4f8a"/></svg></button>
-   <div id="iaP" role="dialog" aria-label="Asistente IA"><div class="iaH"><b>Asistente IA</b><span>consultas del sistema · solo administrador</span><button id="iaClr" title="Nueva conversación">↺</button><button id="iaX" title="Cerrar">✕</button></div>
+  w.innerHTML = `<button id="iaBtn" title="Asistente IA · guía y consultas" aria-label="Asistente IA"><svg viewBox="0 0 64 44" width="34" height="24" aria-hidden="true"><path d="M50 40H16A12 12 0 0 1 14.6 16 17 17 0 0 1 47 13.5 13.5 13.5 0 0 1 50 40Z" fill="currentColor"/><circle cx="25" cy="27" r="2.6" fill="#1b4f8a"/><circle cx="35" cy="27" r="2.6" fill="#1b4f8a"/><circle cx="45" cy="27" r="2.6" fill="#1b4f8a"/></svg></button>
+   <div id="iaP" role="dialog" aria-label="Asistente IA"><div class="iaH"><b>Asistente IA</b><span>guía de uso y consultas del sistema</span><button id="iaMan" title="Manual de uso">📖</button><button id="iaClr" title="Nueva conversación">↺</button><button id="iaX" title="Cerrar">✕</button></div>
    <div id="iaMsgs"></div><div class="iaF"><textarea id="iaIn" rows="1" placeholder="Escriba su consulta…"></textarea><button id="iaGo" title="Enviar">➤</button></div></div>`;
   document.body.appendChild(w);
   $('#iaBtn').onclick = () => { w.classList.toggle('open'); if (w.classList.contains('open')) { iaPintar(); setTimeout(() => $('#iaIn').focus(), 50); } };
   $('#iaX').onclick = () => w.classList.remove('open');
+  $('#iaMan').onclick = () => verManual();
   $('#iaClr').onclick = () => { if (IA.ctrl) IA.ctrl.abort(); IA.msgs = []; iaPintar(); };
   $('#iaGo').onclick = () => IA.busy ? IA.ctrl?.abort() : iaEnviar();
   $('#iaIn').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); iaEnviar(); } };
