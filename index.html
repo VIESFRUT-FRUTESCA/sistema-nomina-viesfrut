@@ -2446,6 +2446,42 @@ const empresaDeHac = h => (DB.config.empresaHac || {})[h] || 'VIESFRUT';
 const IC = { fecha: '', hac: '', col: 'VIESFRUT', plan: {}, grp: '', key: '', resumen: false, open: new Set() };
 const esPersonalCampo = p => p && !esPasivo(p) && p.nomina !== 'ADMINISTRATIVA' && IX.haciendas.includes(hacBase(p.cc)) && !/EMPAQUE/.test(norm(p.cargo));
 function laboresCampoList() { return DB.tarCampo.filter(t => areaDe(t.cod) === 'CAMPO' && norm(t.status) !== 'INACTIVO'); }
+/* ---------- División de una hacienda entre administradores por lotes (Configuración › Administradores por lote) ---------- */
+const loteKey = x => { const s = String(x ?? '').trim().toUpperCase(); return /^\d+$/.test(s) ? String(+s) : s; };
+const parseLotes = s => { const out = []; String(s || '').replace(/(\d)\s*(?:-|al|a|hasta)\s*(\d)/gi, '$1-$2').split(/[,;\s]+/).filter(Boolean).forEach(t => { const m = t.match(/^(\d+)-(\d+)$/); if (m) { const a = +m[1], b = +m[2]; for (let i = Math.min(a, b); i <= Math.max(a, b); i++) out.push(String(i)); } else if (!/^(Y|E|DEL|LOTE|LOTES)$/i.test(t)) out.push(loteKey(t)); }); return uniq(out); };
+const rangoTxt = L => { const n = L.filter(x => /^\d+$/.test(x)).map(Number).sort((a, b) => a - b), o = L.filter(x => !/^\d+$/.test(x)), r = []; for (let i = 0; i < n.length; i++) { let j = i; while (j + 1 < n.length && n[j + 1] === n[j] + 1) j++; r.push(j > i ? n[i] + '-' + n[j] : String(n[i])); i = j; } return [...r, ...o].join(', '); };
+function adminsHac(hac) {
+  const C = DB.config; if (!C.adminLotes) C.adminLotes = {};
+  if (!C.adminLotesIni) {
+    C.adminLotesIni = 1; const h = (IX.haciendas || []).find(x => norm(x) === 'PORVENIR');
+    if (h && !C.adminLotes[h]) { const busca = ap => { const L = DB.personal.filter(p => !esPasivo(p) && norm(p.nombre).startsWith(ap)), A = L.filter(p => /MAYORDOMO|ADMINISTRADOR/.test(norm((p.cargo || '') + ' ' + (p.subcargo || '')))), x = A.length === 1 ? A[0] : L.length === 1 ? L[0] : null; return x ? { ced: x.cedula, nombre: x.nombre } : { ced: '', nombre: ap }; }; C.adminLotes[h] = [['CAMACHO', '9-20'], ['LUNA', '6, 21-23'], ['CALDERON', '1-9']].map(([ap, l]) => ({ ...busca(ap), lotes: parseLotes(l) })); }
+  }
+  return C.adminLotes[hac] || [];
+}
+const adminsDeLote = (hac, lote) => adminsHac(hac).filter(a => (a.lotes || []).includes(loteKey(lote)));
+function lotesDeUsuario(hac) { const L = DB.lotes.filter(l => l.hacienda === hac); if (!USR || USR.superusuario || esPriv()) return L; const yo = adminsHac(hac).find(a => a.ced && a.ced === USR.cedula); return yo ? L.filter(l => (yo.lotes || []).includes(loteKey(l.lote))) : L; }
+function renderAdminLotes(B, done) {
+  const ed = can('param', 'editar'); if (!PR.alH || !IX.haciendas.includes(PR.alH)) PR.alH = IX.haciendas.find(h => norm(h) === 'PORVENIR') || IX.haciendas[0];
+  const hac = PR.alH, A = adminsHac(hac), lotes = DB.lotes.filter(l => l.hacienda === hac).sort((a, b) => String(a.lote).localeCompare(String(b.lote), 'es', { numeric: true }));
+  const cands = DB.personal.filter(p => !esPasivo(p) && (hacBase(p.cc) === hac || /MAYORDOMO|ADMINISTRADOR/.test(norm((p.cargo || '') + ' ' + (p.subcargo || ''))))).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const optP = ced => '<option value="">— vincular colaborador —</option>' + cands.map(p => `<option value="${esc(p.cedula)}"${p.cedula === ced ? ' selected' : ''}>${esc(p.nombre)} · ${esc(p.subcargo || p.cargo || '')} · ${esc(p.cc || '')}</option>`).join('');
+  const porLote = lotes.map(l => ({ l, a: adminsDeLote(hac, l.lote) })), sinA = porLote.filter(x => !x.a.length), comp = porLote.filter(x => x.a.length > 1);
+  B.innerHTML = `<h3>Administradores por lote</h3><p class="sub">Divida una hacienda entre dos o más administradores: escriba los lotes de cada uno (rangos como 9-20 y lotes sueltos separados por comas). Un lote puede ser compartido. Para reasignar, cambie los lotes o el colaborador vinculado. Cada administrador vinculado a un usuario del sistema queda con acceso a esta hacienda y ve en el ingreso de campo y en la asignación por lote solo sus lotes.</p>
+   <div class="row" style="margin-bottom:10px;align-items:flex-end"><label class="f">Hacienda<select id="alH">${opts(IX.haciendas, hac)}</select></label>${ed ? '<button class="btn pri" id="alAdd">+ Administrador</button>' : ''}<span class="small muted">${lotes.length} lotes · ${fmt(sum(lotes, l => N(l.ha)), 2)} ha · ${A.length ? A.length + ' administradores' : 'sin división (un solo administrador)'}</span></div>
+   ${A.length ? `<div class="tw"><table class="t"><thead><tr><th>Administrador</th><th>Colaborador vinculado</th><th>Lotes</th><th class="n">Lotes</th><th class="n">Ha</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>${A.map((a, i) => { const Ls = lotes.filter(l => (a.lotes || []).includes(loteKey(l.lote))); return `<tr><td>${ed ? `<input type="text" data-aln="${i}" value="${esc(a.nombre || '')}" style="width:170px">` : esc(a.nombre)}</td><td>${ed ? `<select data-alp="${i}" style="max-width:320px">${optP(a.ced)}</select>` : esc(IX.pByCed.get(a.ced)?.nombre || '—')}${a.ced && DB.usuarios.some(u => u.cedula === a.ced) ? ' <span class="pill ok">con usuario</span>' : a.ced ? ' <span class="pill nd">sin usuario</span>' : ''}</td><td>${ed ? `<input type="text" data-all="${i}" value="${esc(rangoTxt(a.lotes || []))}" style="width:220px" placeholder="ej.: 9-20 o 6, 21-23">` : esc(rangoTxt(a.lotes || []))}</td><td class="n">${Ls.length}</td><td class="n">${fmt(sum(Ls, l => N(l.ha)), 2)}</td>${ed ? `<td><button class="btn sm dan" data-ald="${i}" title="Quitar de la división">✕</button></td>` : ''}</tr>`; }).join('')}</tbody></table></div>
+   <h4 style="margin-top:14px">Lotes de ${esc(hac)}</h4><div style="display:flex;flex-wrap:wrap;gap:6px">${porLote.map(({ l, a }) => `<span class="pill ${!a.length ? 'cr' : a.length > 1 ? 'wa' : 'ok'}" title="${esc(a.map(x => x.nombre).join(' y ') || 'sin administrador')}">Lote ${esc(l.lote)} · ${esc(a.map(x => (x.nombre || '').split(' ')[0]).join(' / ') || '—')}</span>`).join('')}</div>
+   <p class="small muted" style="margin-top:6px">${comp.length ? 'Compartidos: ' + comp.map(x => esc(x.l.lote)).join(', ') + '. ' : ''}${sinA.length ? '<b class="c-cr">Sin administrador: ' + sinA.map(x => esc(x.l.lote)).join(', ') + '.</b>' : 'Todos los lotes tienen administrador.'}</p>` : '<div class="note">Esta hacienda no está dividida. Pulse “+ Administrador” para asignar lotes a dos o más administradores.</div>'}`;
+  $('#alH').onchange = e => { PR.alH = e.target.value; renderParametros(PR._last); };
+  if (!ed) return;
+  const C = () => { const M = DB.config.adminLotes; if (!M[hac]) M[hac] = []; return M[hac]; };
+  const acceso = () => { for (const a of C()) if (a.ced) for (const u of DB.usuarios.filter(u => u.cedula === a.ced)) { if (perfilDe(u)?.alcance === 'HACIENDA' && !(u.haciendas || []).includes(hac)) u.haciendas = [...(u.haciendas || []), hac]; if (perfilDe(u)?.alcance === 'SECTOR') { const sc = IX.fla.get(hac)?.sector; if (sc && !(u.sectores || []).includes(sc)) u.sectores = [...(u.sectores || []), sc]; } } }; // cada administrador queda con acceso a su hacienda/sector
+  const ok = det => { acceso(); audit('Administradores por lote', hac + ': ' + det); done(); renderParametros(PR._last); };
+  $('#alAdd').onclick = () => { C().push({ ced: '', nombre: 'ADMINISTRADOR ' + (C().length + 1), lotes: [] }); ok('nuevo administrador'); };
+  $$('[data-aln]').forEach(x => x.onchange = () => { C()[+x.dataset.aln].nombre = norm(x.value); ok('nombre ' + norm(x.value)); });
+  $$('[data-alp]').forEach(x => x.onchange = () => { const a = C()[+x.dataset.alp], p = IX.pByCed.get(x.value); a.ced = x.value; if (p) a.nombre = p.nombre; ok('vinculado ' + (p?.nombre || '—')); });
+  $$('[data-all]').forEach(x => x.onchange = () => { const a = C()[+x.dataset.all]; a.lotes = parseLotes(x.value); ok((a.nombre || '') + ' → lotes ' + rangoTxt(a.lotes)); });
+  $$('[data-ald]').forEach(b => b.onclick = async () => { const i = +b.dataset.ald, a = C()[i]; if (!await confirmar('¿Quitar a ' + (a.nombre || 'este administrador') + ' de la división de ' + hac + '?')) return; C().splice(i, 1); ok('quitado ' + (a.nombre || '')); });
+}
 function adminCampo(hac) {
   if (PERF()?.id === 'JEFE_CAMPO' && (USR.haciendas || []).includes(hac)) return { p: IX.pByCed.get(USR.cedula), fuente: 'clave' };
   const u = DB.usuarios.find(u => u.perfil === 'JEFE_CAMPO' && (u.haciendas || []).includes(hac) && estadoUsuario(u).ok);
@@ -2588,7 +2624,7 @@ function renderCampo() {
   if (IC.tab === 'rep' || IC.tab === 'cfg') { if (!campTabOk(IC.tab)) IC.tab = 'prog'; else return renderCampoExtra(IC.tab); }
   const dk = IC.fecha + '|' + IC.hac;
   if (IC.key !== dk) { IC.key = dk; IC.grp = ''; IC.resumen = false; IC.col = empresaDeHac(IC.hac); const g = DB.labores.find(l => l.f === IC.fecha && hacBase(l.hac) === IC.hac && l.grp && l.grp.startsWith('CAM-')); if (g) { cargarProgramaCampo(g.grp); IC.resumen = true; } else generarProgramaCampo(); }
-  const f = IX.fla.get(IC.hac), lotes = DB.lotes.filter(l => l.hacienda === IC.hac), adm = adminCampo(IC.hac);
+  const f = IX.fla.get(IC.hac), lotes = lotesDeUsuario(IC.hac), adm = adminCampo(IC.hac);
   const labs = laboresCampoList(), tarOf = cod => IX.tar.get(cod);
   const IDX = indiceAvance();
   const filas = ordenCargos(CARGOS).map(c => ({ c, aut: N(f?.cargos[c]), L: IC.plan[c] || [] }));
@@ -2837,7 +2873,7 @@ const capSem = c => N(progCfg(c === 'DESTALLADOR' ? 'DESHOJADOR' : c).max) * 6;
 function elegiblesCol(hac, col) { const ok = ELEG_COL[col] || [col]; return DB.personal.filter(p => esPersonalCampo(p) && hacBase(p.cc) === hac && ok.includes(cargoNorm(p.subcargo))).sort((a, b) => a.nombre.localeCompare(b.nombre)); }
 const puedeAsig = () => verAdmin() || can('param', 'editar') || !!restrPerfil().asignar;
 function renderAsigLotes() {
-  const hac = IC.hac, L = DB.lotes.filter(l => l.hacienda === hac).sort((a, b) => String(a.lote).localeCompare(String(b.lote), 'es', { numeric: true })), haT = sum(L, l => N(l.ha)), ed = puedeAsig();
+  const hac = IC.hac, L = lotesDeUsuario(hac).sort((a, b) => String(a.lote).localeCompare(String(b.lote), 'es', { numeric: true })), haT = sum(L, l => N(l.ha)), ed = puedeAsig();
   const cols = COL_LOTE.filter(c => (c !== 'DESTALLADOR' || DB.config.destalleSeparado) && (c !== 'REGADOR' || L.some(l => l.REGADOR) || elegiblesCol(hac, c).length));
   const E = Object.fromEntries(cols.map(c => [c, elegiblesCol(hac, c)]));
   const coh = (c, n) => !n ? '' : E[c].some(p => norm(p.nombre) === norm(n)) ? 'ok' : 'inc';
@@ -2859,7 +2895,7 @@ function renderAsigLotes() {
    </tbody></table></div></div>
   <div class="card"><h3>Asignación por lote</h3><p class="sub">Cada lote tiene un responsable por labor. Solo aparecen los trabajadores del cargo correspondiente en la hacienda.</p>
    <div class="tw"><table class="t alT"><thead><tr><th>Lote</th><th class="n">Ha</th>${cols.map(c => `<th class="cat${catCargo(c)}">${esc(c)}<div class="small" style="font-weight:400">${freqTxt(c)}</div></th>`).join('')}</tr></thead><tbody>
-   ${L.map(l => `<tr><td><b>${esc(l.lote)}</b> <span class="small muted">${esc(l.area || '')}</span></td><td class="n">${fmt(N(l.ha), 2)}</td>${cols.map(c => { const V = respDe(l, c), slots = V.length && V.length < MAX_RESP && ed ? [...V, ''] : V.length ? V : [''];
+   ${L.map(l => `<tr><td><b>${esc(l.lote)}</b> <span class="small muted">${esc(l.area || '')}</span>${adminsHac(hac).length ? `<div class="small muted" title="Administrador del lote">${esc(adminsDeLote(hac, l.lote).map(a => (a.nombre || '').split(' ')[0]).join(' / ') || 'sin adm.')}</div>` : ''}</td><td class="n">${fmt(N(l.ha), 2)}</td>${cols.map(c => { const V = respDe(l, c), slots = V.length && V.length < MAX_RESP && ed ? [...V, ''] : V.length ? V : [''];
      return `<td data-l="${esc(c)}" class="alC ${V.length ? (V.some(v => coh(c, v) === 'inc') ? 'inc' : 'ok') : 'vac'}">${slots.map((v, j) => { const k = coh(c, v); return `<div class="alR"><select class="alS${j ? ' alS2' : ''}${k === 'inc' ? ' inc' : ''}" data-lote="${esc(l.lote)}" data-c="${esc(c)}" data-j="${j}"${ed ? '' : ' disabled'}>${opt('', j ? '＋ compartir' : '— sin asignar —', !v)}${k === 'inc' ? opt(v, '⚠ ' + v, true) : ''}${E[c].filter(p => norm(p.nombre) === norm(v) || !V.some(x => norm(x) === norm(p.nombre))).map(p => opt(p.nombre, p.nombre, norm(p.nombre) === norm(v))).join('')}</select>${V.length > 1 && v ? `<input type="number" step="0.01" min="0" class="alHa" data-lote="${esc(l.lote)}" data-c="${esc(c)}" data-n="${esc(v)}" value="${r2(haParte(l, c, v))}" title="hectáreas de ${esc(v)} en este lote"${ed ? '' : ' disabled'}>` : ''}</div>`; }).join('')}${V.length > 1 ? (() => { const sm = sum(V, v => haParte(l, c, v)); return `<div class="small ${Math.abs(sm - N(l.ha)) > 0.009 ? 'bad' : 'muted'}">reparto ${fmt(sm, 2)} de ${fmt(N(l.ha), 2)} ha</div>`; })() : ''}</td>`; }).join('')}</tr>`).join('')}
    </tbody><tfoot><tr><td>Sin asignar</td><td></td>${cols.map(c => { const sa = L.filter(l => !respDe(l, c).length); return `<td class="${sa.length ? 'bad' : ''}">${sa.length ? sa.length + ' lotes · ' + fmt(sum(sa, l => N(l.ha)), 2) + ' ha' : '✓ completo'}</td>`; }).join('')}</tr></tfoot></table></div></div>
   <div class="card"><h3>Carga por trabajador</h3><p class="sub">Hectáreas asignadas y carga semanal según la frecuencia. Toque un trabajador para asignarle lotes marcándolos.</p>
@@ -6326,7 +6362,7 @@ function renderCampReportes(B) {
   document.addEventListener('click', function cierra(e) { if (!mnu.isConnected) return document.removeEventListener('click', cierra); if (!e.target.closest('.dlSplit')) { mnu.classList.add('hide'); umn?.classList.add('hide'); } });
 }
 function renderCampConfig(B) {
-  const tabs = [['fla', 'Esquema autorizado (FLA)'], ['prog', 'Programa de campo'], ['lc', 'Labores por cargo'], ['lot', 'Lotes y asignaciones']];
+  const tabs = [['fla', 'Esquema autorizado (FLA)'], ['prog', 'Programa de campo'], ['lc', 'Labores por cargo'], ['adm', 'Administradores por lote'], ['lot', 'Lotes y asignaciones']];
   B.innerHTML = `<div class="note">Esquemas y parámetros que usa el ingreso de campo: personal autorizado por hacienda y cargo, programa diario, labores permitidas por cargo y lotes. ${PERF()?.id === 'ADMIN' ? 'Los cambios se guardan al salir de cada casilla y quedan en auditoría.' : ''}</div>
    <div class="tabs2 sub">${tabs.map(([k, l]) => `<button data-ccf="${k}" class="${CR.cfg === k ? 'on' : ''}">${l}</button>`).join('')}</div><div class="card" id="ccfBody"></div>`;
   $$('[data-ccf]', B).forEach(b => b.onclick = () => { CR.cfg = b.dataset.ccf; renderCampConfig(B); });
@@ -7184,7 +7220,7 @@ function bindGrid(root, rows, onChange, onDel) {
 const PR = { tab: 'gen', hac: '' };
 function renderParametros(host) {
   PR._last = host || null;
-  const tabs = [['gen', 'Configuración'], ['tc', 'Tarifario campo'], ['lc', 'Labores por cargo'], ['tco', 'Tarifario contratista'], ['cal', 'Calendario'], ['cortes', 'Calendario de pagos'], ['mc', 'Matriz de cargos']];
+  const tabs = [['gen', 'Configuración'], ['tc', 'Tarifario campo'], ['lc', 'Labores por cargo'], ['adm', 'Administradores por lote'], ['tco', 'Tarifario contratista'], ['cal', 'Calendario'], ['cortes', 'Calendario de pagos'], ['mc', 'Matriz de cargos']];
   $$('#prBody').forEach(e => e.remove()); // evita dos #prBody (Parámetros y Configuración de campo)
   if (host) { const vp = $('#v-param'); if (vp) vp.innerHTML = ''; PR.tab = host.tab; $(host.el).innerHTML = '<div id="prBody"></div>'; }
   else { if (['fla', 'prog', 'lot'].includes(PR.tab)) PR.tab = 'gen';
@@ -7194,6 +7230,7 @@ function renderParametros(host) {
   }
   const B = $('#prBody'), done = () => { reindex(); audit('Parámetro modificado', PR.tab); save(); toast('Parámetro actualizado'); };
   if (PR.tab === 'cortes') return renderCortesParam(B);
+  if (PR.tab === 'adm') return renderAdminLotes(B, done);
   if (PR.tab === 'mc') return renderMatrizCargosParam(B);
   if (PR.tab === 'gen') {
     const C = DB.config, F = [['empresa', 'Empresa (encabezado de roles)', 's'], ['sbu', 'Salario básico unificado (SBU)', 'n'], ['valorDiaGanado', 'Valor por día ganado (fin de semana)', 'n'], ['ganados5', 'Días ganados si trabaja ≥ 5 días', 'n'], ['ganados4', 'Días ganados si trabaja 4 días', 'n'], ['iess', 'Aporte personal IESS (fracción)', 'n'], ['iessDirectivo', 'Aporte IESS gerente/presidente', 'n'], ['diasMesCompleto', 'Días trabajados para mes completo (30)', 'n'], ['racimosPersonaDia', 'Racimos por persona/día (cosecha autorizada)', 'n'], ['integral', 'Integral por persona ($/día)', 'n'], ['tarifaCosechaContratista', 'Tarifa racimo contratista ($)', 'n'], ['bonoCosechaFinde', 'Bono cosecha sáb/dom ($)', 'n'], ['inicioAprob', 'Inicio del flujo de aprobación (AAAA-MM-DD)', 's']];
