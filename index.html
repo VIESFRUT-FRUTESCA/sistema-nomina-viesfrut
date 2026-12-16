@@ -1690,29 +1690,41 @@ async function sbMezclarRemotoUsuarios() { try { const r = await sbFetch('/rest/
 async function sbClaveNube(pw) { if (!SB.on || !pw) return; try { const at = await sbToken(); const r = await fetch(SB.url + '/auth/v1/user', { method: 'PUT', headers: { apikey: SB.key, Authorization: 'Bearer ' + at, 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) }); if (!r.ok) { const j = await r.json().catch(() => ({})); if (!/same/i.test((j.error_code || '') + (j.msg || ''))) throw new Error(j.msg || j.message || ('error ' + r.status)); } } catch (e) { console.warn('clave nube', e); toast('Atención: la nueva contraseña no se pudo registrar en la base en línea (' + (e.message || e) + '). Intente cambiarla de nuevo.'); } }
 async function sbSync() {
   if (!SB.on || !SB.listo) return;
+  if (typeof USR === 'undefined' || !USR) { sbEstado('Sesión cerrada: ingrese de nuevo para guardar sus cambios', true); return; } // una pestaña sin usuario no escribe en la base
   if (SB.busy) { SB.again = true; return; }
   SB.busy = true; clearTimeout(SB.timer);
   try {
     if (SB.snap.d.get('usuarios') !== JSON.stringify(DB.usuarios ?? null)) await sbMezclarRemotoUsuarios();
     const meta = `,"dev":${JSON.stringify(SB.dev)},"por":${JSON.stringify(USR?.usuario || '')}`;
-    const dUp = [], dS = [], dDel = [], vis = new Set();
-    for (const k of Object.keys(DB)) { if (SB_SKIP.has(k)) continue; vis.add(k); const s = JSON.stringify(DB[k] ?? null); if (SB.snap.d.get(k) !== s) { dUp.push(`{"k":${JSON.stringify(k)},"v":${s}${meta}}`); dS.push([k, s]); } }
+    const dCh = [], dDel = [], vis = new Set();
+    for (const k of Object.keys(DB)) { if (SB_SKIP.has(k)) continue; vis.add(k); if (SB.snap.d.get(k) !== JSON.stringify(DB[k] ?? null)) dCh.push(k); }
     for (const k of SB.snap.d.keys()) if (!vis.has(k)) dDel.push(k);
-    const pUp = [], pS = [], pDel = [], pv = new Set();
-    for (const p of DB.personal) { const c = String(p.cedula); pv.add(c); const s = JSON.stringify(p); if (SB.snap.p.get(c) !== s) { pUp.push(`{"cedula":${JSON.stringify(c)},"v":${s}${meta}}`); pS.push([c, s]); } }
+    const pCh = [], pDel = [], pv = new Set();
+    for (const p of DB.personal) { const c = String(p.cedula); pv.add(c); if (SB.snap.p.get(c) !== JSON.stringify(p)) pCh.push(p); }
     for (const c of SB.snap.p.keys()) if (!pv.has(c)) pDel.push(c);
-    const lUp = [], lS = [], lDel = [], lv = new Set();
-    for (const l of DB.labores) { const id = String(l.id); lv.add(id); const s = JSON.stringify(sbLab(l)); if (SB.snap.l.get(id) !== s) { lUp.push(`{"id":${JSON.stringify(id)},"v":${s}${meta}}`); lS.push([id, s]); } }
+    const lCh = [], lDel = [], lv = new Set();
+    for (const l of DB.labores) { const id = String(l.id); lv.add(id); if (SB.snap.l.get(id) !== JSON.stringify(sbLab(l))) lCh.push(l); }
     for (const id of SB.snap.l.keys()) if (!lv.has(id)) lDel.push(id);
-    const n = dUp.length + dDel.length + pUp.length + pDel.length + lUp.length + lDel.length;
+    const n = dCh.length + dDel.length + pCh.length + pDel.length + lCh.length + lDel.length;
     if (n) {
-      sbEstado('Guardando en la nube…');
-      if (dUp.length) { await sbEnviar('docs', dUp); dS.forEach(([k, s]) => SB.snap.d.set(k, s)); }
+      sbEstado('Guardando en la nube…'); let mezclo = false;
+      const base = (m, k) => { const t = m.get(k); return t === undefined ? undefined : JSON.parse(t); };
+      if (dCh.length) { const R = await sbRemotos('docs', 'k', dCh), up = [], S = [];
+        for (const k of dCh) { const loc = DB[k] ?? null, rem = R.has(k) ? R.get(k) : undefined, b = base(SB.snap.d, k); const v = rem === undefined || b === undefined ? loc : sbMerge(b, loc, rem);
+          if (!sbEq(v, loc)) { DB[k] = v; mezclo = true; } const t = JSON.stringify(v ?? null); if (rem === undefined || !sbEq(v, rem)) up.push(`{"k":${JSON.stringify(k)},"v":${t}${meta}}`); S.push([k, t]); }
+        if (up.length) await sbEnviar('docs', up); S.forEach(([k, t]) => SB.snap.d.set(k, t)); }
       if (dDel.length) { await sbBorrar('docs', 'k', dDel); dDel.forEach(k => SB.snap.d.delete(k)); }
-      if (pUp.length) { await sbEnviar('personal', pUp); pS.forEach(([c, s]) => SB.snap.p.set(c, s)); }
+      if (pCh.length) { const R = await sbRemotos('personal', 'cedula', pCh.map(p => String(p.cedula))), up = [], S = [];
+        for (const p of pCh) { const c = String(p.cedula), rem = R.get(c), b = base(SB.snap.p, c); const v = rem === undefined || b === undefined ? p : sbMerge(b, p, rem);
+          if (!sbEq(v, p)) { sbFijar(p, v); mezclo = true; } const t = JSON.stringify(p); if (rem === undefined || !sbEq(p, rem)) up.push(`{"cedula":${JSON.stringify(c)},"v":${t}${meta}}`); S.push([c, t]); }
+        if (up.length) await sbEnviar('personal', up); S.forEach(([c, t]) => SB.snap.p.set(c, t)); }
       if (pDel.length) { await sbBorrar('personal', 'cedula', pDel); pDel.forEach(c => SB.snap.p.delete(c)); }
-      if (lUp.length) { await sbEnviar('labores', lUp); lS.forEach(([id, s]) => SB.snap.l.set(id, s)); }
+      if (lCh.length) { const R = await sbRemotos('labores', 'id', lCh.map(l => String(l.id))), up = [], S = [];
+        for (const l of lCh) { const id = String(l.id), loc = sbLab(l), rem = R.get(id), b = base(SB.snap.l, id); const v = rem === undefined || b === undefined ? loc : sbMerge(b, loc, rem);
+          if (!sbEq(v, loc)) { const a = l._a; sbFijar(l, v); if (a !== undefined) l._a = a; mezclo = true; } const t = JSON.stringify(sbLab(l)); if (rem === undefined || !sbEq(sbLab(l), rem)) up.push(`{"id":${JSON.stringify(id)},"v":${t}${meta}}`); S.push([id, t]); }
+        if (up.length) await sbEnviar('labores', up); S.forEach(([id, t]) => SB.snap.l.set(id, t)); }
       if (lDel.length) { await sbBorrar('labores', 'id', lDel); lDel.forEach(id => SB.snap.l.delete(id)); }
+      if (mezclo) sbRefrescar(); // se incorporaron cambios de otros usuarios: se recalcula la vista
     }
     if (!SB.again) { _pend = false; sbEstado('Guardado en la nube ' + new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit' })); }
   } catch (e) {
@@ -1741,6 +1753,36 @@ function sbRealtime() {
   ws.onerror = () => { try { ws.close(); } catch (e) { } };
 }
 function sbFijar(dest, src) { for (const k of Object.keys(dest)) if (!(k in src)) delete dest[k]; Object.assign(dest, src); }
+/* ---------- mezcla en 3 vías: base (lo último que este equipo vio en la nube), local (lo de este equipo) y remoto (lo que hay hoy en la nube).
+   Solo se aplican los campos que este equipo cambió; lo que otros usuarios guardaron se conserva. Si ambos cambiaron el mismo dato, prevalece el cambio más reciente (local). */
+const sbSt = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.keys(x).sort().reduce((o, q) => (o[q] = x[q], o), {}) : x);
+const sbEq = (a, b) => sbSt(a) === sbSt(b);
+const sbObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+function sbMerge(b, l, r) {
+  if (sbEq(l, b)) return r;                 // este equipo no cambió el dato: vale lo de la nube
+  if (sbEq(r, b) || sbEq(l, r)) return l;   // nadie más lo cambió
+  if (sbObj(l) && sbObj(r)) { const B = sbObj(b) ? b : {}, o = {}; for (const k of new Set([...Object.keys(r), ...Object.keys(l)])) { const v = sbMerge(B[k], l[k], r[k]); if (v !== undefined) o[k] = v; } return o; }
+  if (Array.isArray(l) && Array.isArray(r) && [...l, ...r].every(sbObj)) return sbMergeLista(Array.isArray(b) ? b : [], l, r);
+  return l;
+}
+function sbMergeLista(b, l, r) { // listas de registros: por id (o por contenido si no tienen id); se suman los nuevos de ambos lados
+  const key = x => x.id != null ? 'i:' + x.id : 'j:' + sbSt(x);
+  const mB = new Map(b.filter(sbObj).map(x => [key(x), x])), mL = new Map(l.map(x => [key(x), x])), out = [], vistos = new Set();
+  for (const rv of r) { const k = key(rv); if (vistos.has(k)) continue; vistos.add(k); const bv = mB.get(k), lv = mL.get(k);
+    if (lv === undefined) { if (bv !== undefined && sbEq(bv, rv)) continue; out.push(rv); continue; } // borrado aquí y sin cambios en la nube: se borra
+    out.push(bv === undefined ? lv : sbMerge(bv, lv, rv)); }
+  for (const [k, lv] of mL) if (!vistos.has(k) && !mB.has(k)) { out.push(lv); vistos.add(k); } // nuevos de este equipo
+  return out;
+}
+async function sbRemotos(tabla, col, ids) { // valor actual en la nube de los registros que se van a guardar
+  const M = new Map();
+  for (let i = 0; i < ids.length; i += 120) {
+    const lista = ids.slice(i, i + 120).map(x => '"' + String(x).replace(/["\\]/g, '\\$&') + '"').join(',');
+    const r = await sbFetch(`/rest/v1/${tabla}?select=${col},v&${col}=in.(${encodeURIComponent(lista)})`); if (!r.ok) throw new Error('No se pudo leer la nube (' + tabla + ' ' + r.status + ')');
+    for (const x of await r.json()) M.set(String(x[col]), x.v);
+  }
+  return M;
+}
 async function sbCambio(d) {
   const rec = d.record || {}, old = d.old_record || {}, tipo = d.type || d.eventType;
   if (d.commit_timestamp && d.commit_timestamp > SB.ultimo) SB.ultimo = d.commit_timestamp;
@@ -1750,25 +1792,30 @@ async function sbCambio(d) {
     const k = rec.k || old.k; if (!k || SB_SKIP.has(k)) return;
     if (tipo === 'DELETE') { delete DB[k]; SB.snap.d.delete(k); }
     else {
-      if (SB.snap.d.get(k) !== JSON.stringify(DB[k] ?? null)) { if (k === 'usuarios') sbMezclarUsuarios(rec.v); return; } // hay cambios locales sin subir de este dato: prevalecen
       let v = rec.v; if (v === undefined || d.errors) { const r = await sbFetch('/rest/v1/docs?select=v&k=eq.' + encodeURIComponent(k)); const j = r.ok ? await r.json() : []; if (!j.length) return; v = j[0].v; }
-      DB[k] = v; SB.snap.d.set(k, JSON.stringify(v ?? null));
+      const sb0 = SB.snap.d.get(k);
+      if (sb0 !== undefined && sb0 !== JSON.stringify(DB[k] ?? null)) { // hay cambios locales sin subir: se combinan con los de la nube
+        if (k === 'usuarios') { sbMezclarUsuarios(v); return; }
+        DB[k] = sbMerge(JSON.parse(sb0), DB[k] ?? null, v); SB.snap.d.set(k, JSON.stringify(v ?? null)); sbProgramar();
+      } else { DB[k] = v; SB.snap.d.set(k, JSON.stringify(v ?? null)); }
     }
   } else if (d.table === 'personal') {
     const c = String(rec.cedula || old.cedula || ''); if (!c) return; const i = DB.personal.findIndex(p => String(p.cedula) === c);
     if (tipo === 'DELETE') { if (i >= 0) DB.personal.splice(i, 1); SB.snap.p.delete(c); }
     else {
-      if (i >= 0 && SB.snap.p.get(c) !== JSON.stringify(DB.personal[i])) return;
       let v = rec.v; if (v === undefined || d.errors) { const r = await sbFetch('/rest/v1/personal?select=v&cedula=eq.' + encodeURIComponent(c)); const j = r.ok ? await r.json() : []; if (!j.length) return; v = j[0].v; }
-      if (i >= 0) sbFijar(DB.personal[i], v); else DB.personal.push(v); SB.snap.p.set(c, JSON.stringify(v));
+      const sb0 = SB.snap.p.get(c);
+      if (i >= 0 && sb0 !== undefined && sb0 !== JSON.stringify(DB.personal[i])) { sbFijar(DB.personal[i], sbMerge(JSON.parse(sb0), DB.personal[i], v)); SB.snap.p.set(c, JSON.stringify(v)); sbProgramar(); } // cambios locales pendientes: se combinan
+      else { if (i >= 0) sbFijar(DB.personal[i], v); else DB.personal.push(v); SB.snap.p.set(c, JSON.stringify(v)); }
     }
   } else if (d.table === 'labores') {
     const id = String(rec.id || old.id || ''); if (!id) return; const i = DB.labores.findIndex(l => String(l.id) === id);
     if (tipo === 'DELETE') { if (i >= 0) DB.labores.splice(i, 1); SB.snap.l.delete(id); }
     else {
-      if (i >= 0 && SB.snap.l.get(id) !== JSON.stringify(sbLab(DB.labores[i]))) return;
       let v = rec.v; if (v === undefined || d.errors) { const r = await sbFetch('/rest/v1/labores?select=v&id=eq.' + encodeURIComponent(id)); const j = r.ok ? await r.json() : []; if (!j.length) return; v = j[0].v; }
-      if (i >= 0) sbFijar(DB.labores[i], v); else DB.labores.push(v); SB.snap.l.set(id, JSON.stringify(v));
+      const sb0 = SB.snap.l.get(id);
+      if (i >= 0 && sb0 !== undefined && sb0 !== JSON.stringify(sbLab(DB.labores[i]))) { const a = DB.labores[i]._a; sbFijar(DB.labores[i], sbMerge(JSON.parse(sb0), sbLab(DB.labores[i]), v)); if (a !== undefined) DB.labores[i]._a = a; SB.snap.l.set(id, JSON.stringify(v)); sbProgramar(); }
+      else { if (i >= 0) sbFijar(DB.labores[i], v); else DB.labores.push(v); SB.snap.l.set(id, JSON.stringify(v)); }
     }
   } else return;
   sbRefrescar();
