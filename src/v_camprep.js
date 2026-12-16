@@ -82,7 +82,7 @@ function renderCampReportes(B) {
   document.addEventListener('click', function cierra(e) { if (!mnu.isConnected) return document.removeEventListener('click', cierra); if (!e.target.closest('.dlSplit')) { mnu.classList.add('hide'); umn?.classList.add('hide'); } });
 }
 function renderCampConfig(B) {
-  const tabs = [['fla', 'Esquema autorizado (FLA)'], ['prog', 'Programa de campo'], ['lc', 'Labores por cargo'], ['lot', 'Lotes y asignaciones']];
+  const tabs = [['fla', 'Esquema autorizado (FLA)'], ['prog', 'Programa de campo'], ['lc', 'Labores por cargo'], ['adm', 'Administradores por lote'], ['lot', 'Lotes y asignaciones']];
   B.innerHTML = `<div class="note">Esquemas y parámetros que usa el ingreso de campo: personal autorizado por hacienda y cargo, programa diario, labores permitidas por cargo y lotes. ${PERF()?.id === 'ADMIN' ? 'Los cambios se guardan al salir de cada casilla y quedan en auditoría.' : ''}</div>
    <div class="tabs2 sub">${tabs.map(([k, l]) => `<button data-ccf="${k}" class="${CR.cfg === k ? 'on' : ''}">${l}</button>`).join('')}</div><div class="card" id="ccfBody"></div>`;
   $$('[data-ccf]', B).forEach(b => b.onclick = () => { CR.cfg = b.dataset.ccf; renderCampConfig(B); });
