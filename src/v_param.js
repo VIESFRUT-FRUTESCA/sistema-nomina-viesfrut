@@ -23,7 +23,7 @@ function bindGrid(root, rows, onChange, onDel) {
 const PR = { tab: 'gen', hac: '' };
 function renderParametros(host) {
   PR._last = host || null;
-  const tabs = [['gen', 'Configuración'], ['tc', 'Tarifario campo'], ['lc', 'Labores por cargo'], ['adm', 'Administradores por lote'], ['tco', 'Tarifario contratista'], ['cal', 'Calendario'], ['cortes', 'Calendario de pagos'], ['mc', 'Matriz de cargos']];
+  const tabs = [['gen', 'Configuración'], ['tc', 'Tarifario campo'], ['lc', 'Labores por cargo'], ['adm', 'Administradores por lote'], ['tco', 'Tarifario contratista'], ['cal', 'Calendario'], ['cortes', 'Calendario de pagos'], ['mc', 'Matriz de cargos'], ['mlot', 'Lotes y áreas de producción']];
   $$('#prBody').forEach(e => e.remove()); // evita dos #prBody (Parámetros y Configuración de campo)
   if (host) { const vp = $('#v-param'); if (vp) vp.innerHTML = ''; PR.tab = host.tab; $(host.el).innerHTML = '<div id="prBody"></div>'; }
   else { if (['fla', 'prog', 'lot'].includes(PR.tab)) PR.tab = 'gen';
@@ -35,6 +35,7 @@ function renderParametros(host) {
   if (PR.tab === 'cortes') return renderCortesParam(B);
   if (PR.tab === 'adm') return renderAdminLotes(B, done);
   if (PR.tab === 'mc') return renderMatrizCargosParam(B);
+  if (PR.tab === 'mlot') return renderMatrizLotes(B, done);
   if (PR.tab === 'gen') {
     const C = DB.config, F = [['empresa', 'Empresa (encabezado de roles)', 's'], ['sbu', 'Salario básico unificado (SBU)', 'n'], ['valorDiaGanado', 'Valor por día ganado (fin de semana)', 'n'], ['ganados5', 'Días ganados si trabaja ≥ 5 días', 'n'], ['ganados4', 'Días ganados si trabaja 4 días', 'n'], ['iess', 'Aporte personal IESS (fracción)', 'n'], ['iessDirectivo', 'Aporte IESS gerente/presidente', 'n'], ['diasMesCompleto', 'Días trabajados para mes completo (30)', 'n'], ['racimosPersonaDia', 'Racimos por persona/día (cosecha autorizada)', 'n'], ['integral', 'Integral por persona ($/día)', 'n'], ['tarifaCosechaContratista', 'Tarifa racimo contratista ($)', 'n'], ['bonoCosechaFinde', 'Bono cosecha sáb/dom ($)', 'n'], ['inicioAprob', 'Inicio del flujo de aprobación (AAAA-MM-DD)', 's']];
     B.innerHTML = `<h3>Reglas de cálculo</h3><div class="fgrid">${F.map(([k, l, t]) => `<label class="f">${l}<input type="${t === 'n' ? 'number' : 'text'}" step="any" data-k="${k}" value="${esc(C[k])}"></label>`).join('')}

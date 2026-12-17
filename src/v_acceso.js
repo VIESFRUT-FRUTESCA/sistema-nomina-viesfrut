@@ -434,6 +434,7 @@ function iniciarSesion(u) {
   audit('Inicio de sesión'); save(); if (GH_MODE) llaveUsuario(); $('#login').classList.remove('on'); $('#login').innerHTML = '';
   applyNav(); const h = (location.hash || '').slice(1); go(VIEWS[h] && can(h) ? h : primeraVista());
   if (u.debeCambiar) cambiarClave(true);
+  setTimeout(() => { try { const n = typeof lotMigrarMatriz === 'function' ? lotMigrarMatriz() : 0; if (n) { reindex(); save(); toast('Matriz de lotes y áreas actualizada con la matriz oficial (17/12/2026)', 6000); } } catch (e) { console.warn(e); } }, 4000);
 }
 function cerrarSesion(motivo) { if (USR) audit('Cierre de sesión', motivo || ''); save(); USR = null; try { iaMontar(); } catch (e) { } try { sessionStorage.removeItem('vf_sess'); sessionStorage.setItem('vf_noauto', '1'); } catch (e) { } closeModal(); $$('.view').forEach(v => v.innerHTML = ''); loginScreen(motivo); }
 function cambiarClave(oblig) {
