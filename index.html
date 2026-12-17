@@ -3595,21 +3595,24 @@ function editPersona(ced, tab) {
   modal(`<h3>${nuevo ? 'Nuevo colaborador' : esc(p.nombre)} ${!nuevo ? `<span class="muted small">· ${esc(p.cedula)} · ficha ${Math.round(fichaPct(p) * 100)}% ${esPasivo(p) ? '· <span class="pill cr">PASIVO</span>' : ''}</span>` : ''}</h3>
    ${!nuevo ? `<div class="tabs2" id="ptabs"><button type="button" data-pt="ficha" class="on">Ficha del colaborador</button><button type="button" data-pt="cargas">Cargas familiares (${cg.length})</button><button type="button" data-pt="hlab">Historial laboral (${(p.histEmp || []).length})</button></div>` : ''}
    <form id="pForm" autocomplete="off"><div class="psec" data-sec="ficha">
-   ${paso(1, 'Ingreso primario · Lista de personal', 'Identificación, cargo y centro de costo', `<div class="fgrid">
+   ${paso(1, 'Ingreso primario · Lista de personal', 'Identificación, nómina, centro de costo y cargo según la matriz', `<div class="fgrid">
      <label class="f">Condición<select name="condicion">${opts([{v: 'EMPRESA', l: 'Empleado de la empresa'}, {v: 'CONTRATISTA', l: 'Colaborador de contratista'}], nuevo ? '' : (esContrP(p) ? 'CONTRATISTA' : 'EMPRESA'), nuevo ? '— seleccione —' : undefined)}</select></label>
      <label class="f" id="lbContr">Contratista (con el que se registran sus pagos)<select name="contratista">${opts(uniq([...DB.cuadrillas.filter(esContratista), ...fromData('empresa').filter(esContratista)]).sort(), esContrP(p) ? p.empresa : '', '— seleccione —')}</select></label>
      <label class="f">Nacionalidad<select name="nacionalidad">${opts(['ECUATORIANA', 'EXTRANJERA'], p.nacionalidad || 'ECUATORIANA')}</select></label>
      <label class="f"><span id="lblId">${(p.nacionalidad || 'ECUATORIANA') === 'EXTRANJERA' ? 'Pasaporte' : 'Cédula de ciudadanía'}</span><input type="text" name="cedula" value="${esc(p.cedula || '')}" ${nuevo ? '' : 'readonly'} maxlength="20"><span class="small" id="idMsg"></span></label>
      <label class="f">Apellidos completos<input type="text" name="apellidos" value="${esc(ape)}"></label><label class="f">Nombres completos<input type="text" name="nombres" value="${esc(nom)}"></label>
      ${F('genero', 'Género', 'sel', [{v: 'M', l: 'Masculino'}, {v: 'F', l: 'Femenino'}])}
+     <label class="f">Centro de costo<select name="cc"><option value="">— seleccione —</option><optgroup label="Centros de costo">${uniq([...ccEmpresa, 'COSECHA']).map(c => opt(c, c, c === p.cc)).join('')}</optgroup>${ccContr.length ? `<optgroup label="Contratistas">${ccContr.map(c => opt(c, c, c === p.cc)).join('')}</optgroup>` : ''}</select></label>
+     <span id="lbNom" style="display:contents">${F('nomina', 'Nómina', 'sel', verAdmin() ? ['OPERATIVA', 'ADMINISTRATIVA'] : ['OPERATIVA'])}</span>
+     <label class="f">Sub cargo (matriz de cargos)<select name="subcargo"></select><span class="small muted" id="subMsg"></span></label>
      <label class="f">Cargo (según matriz de cargos)<input type="text" name="cargo" value="${esc(p.cargo || '')}" readonly data-ro="1" style="background:#f4f6f8" title="Se completa al elegir el sub cargo"></label>
-     <label class="f">Centro de costo<select name="cc"><option value="">— seleccione —</option><optgroup label="Centros de costo">${uniq([...ccEmpresa, 'COSECHA']).map(c => opt(c, c, c === p.cc)).join('')}</optgroup>${ccContr.length ? `<optgroup label="Contratistas">${ccContr.map(c => opt(c, c, c === p.cc)).join('')}</optgroup>` : ''}</select></label></div>
+</div>
      <div id="contrMsg" class="note small hide">Colaborador de contratista: solo se registran identificación, cargo, centro de costo y el contratista con el que se le paga. Si no tiene cédula ni pasaporte, deje el documento vacío y el sistema genera un código único (${esc(codigoContr())}). No aparece en los datos de empleado ni de empresa/IESS.</div>`, 'p1')}
    ${paso(2, 'Datos del trabajador', 'Información personal que la empresa resguarda, empresa y tipo de contrato', `
      <div class="small" style="font-weight:700;margin:4px 0">Datos personales</div><div class="fgrid">${['fNac', 'lugarNac', 'estadoCivil', 'tipoSangre', 'nivelEstudios', 'tipoVivienda', 'provincia', 'canton', 'parroquia', 'direccion', 'referencia', 'celular', 'telefono2', 'correo', 'licencia', 'tipoDiscap', 'pctDiscap', 'contactoEmerg', 'celEmerg'].map(FF).join('')}</div>
      <div class="small" style="font-weight:700;margin:12px 0 4px">Empresa, ingreso y pago</div><div class="fgrid">
-      ${F('empresa', 'Empresa', 'sel', ['VIESFRUT', 'FRUTESCA', ...fromData('empresa').filter(e => !['VIESFRUT', 'FRUTESCA'].includes(e))])}${F('nomina', 'Nómina', 'sel', verAdmin() ? ['OPERATIVA', 'ADMINISTRATIVA'] : ['OPERATIVA'])}
-      <label class="f">Sub cargo (matriz de cargos)<select name="subcargo"></select><span class="small muted" id="subMsg"></span></label>${FF('cargoFinca')}${FF('depto')}
+      ${F('empresa', 'Empresa', 'sel', ['VIESFRUT', 'FRUTESCA', ...fromData('empresa').filter(e => !['VIESFRUT', 'FRUTESCA'].includes(e))])}
+      ${FF('cargoFinca')}${FF('depto')}
       ${F('fIngresoReal', 'F. ingreso real (empezó a trabajar)', 'd')}${F('fIngreso', 'F. ingreso al sistema (pagos)', 'd')}
       ${F('contrato', 'Tipo de contrato', 'sel', ['CONTRATO EVENTUAL', 'CONTRATO INDEFINIDO', 'CONTRATO T PARCIAL', 'CONTRATO FACTURACIÓN', 'CONTRATO POR OBRA', 'CONTRATO DE TEMPORADA'])}
       ${F('sueldo', 'Sueldo mensual $ (condición de pago)', 'n')}${FF('tipoPago')}${FF('banco')}${FF('tipoCuenta')}${FF('cuenta')}</div>`, 'p2')}
@@ -3642,7 +3645,7 @@ function editPersona(ced, tab) {
     const flujo = () => {
       const cond = g('condicion').value, contr = cond === 'CONTRATISTA', emp = cond === 'EMPRESA';
       const okId = validaId(), p1 = !!cond && okId && g('apellidos').value.trim() && g('nombres').value.trim() && g('genero').value && g('cargo').value.trim() && g('cc').value && (!contr || g('contratista').value);
-      $('#contrMsg').classList.toggle('hide', !contr); $('#lbContr').classList.toggle('hide', !contr); $('#p2')?.classList.toggle('hide', !emp); /* la ficha siguiente aparece solo al elegir «Empleado de la empresa» */
+      $('#contrMsg').classList.toggle('hide', !contr); $('#lbNom')?.classList.toggle('hide', contr); $('#lbContr').classList.toggle('hide', !contr); $('#p2')?.classList.toggle('hide', !emp); /* la ficha siguiente aparece solo al elegir «Empleado de la empresa» */
       setPaso('p1', true, !cond ? '<span class="pill wa">ELIJA LA CONDICIÓN</span>' : p1 ? '<span class="pill ok">COMPLETO</span>' : '<span class="pill wa">PENDIENTE</span>');
       const on2 = emp; setPaso('p2', on2, (g('fNac').value && g('fIngresoReal').value && g('contrato').value) ? '<span class="pill ok">COMPLETO</span>' : '<span class="pill wa">PENDIENTE</span>');
       const on3 = on2 && conContrato(g('contrato').value);
