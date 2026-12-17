@@ -23,10 +23,10 @@ function bindGrid(root, rows, onChange, onDel) {
 const PR = { tab: 'gen', hac: '' };
 function renderParametros(host) {
   PR._last = host || null;
-  const tabs = [['gen', 'Configuración'], ['tc', 'Tarifario campo'], ['lc', 'Labores por cargo'], ['adm', 'Administradores por lote'], ['tco', 'Tarifario contratista'], ['cal', 'Calendario'], ['cortes', 'Calendario de pagos'], ['mc', 'Matriz de cargos'], ['mlot', 'Lotes y áreas de producción']];
+  const tabs = [['gen', 'Configuración'], ['mc', 'Matriz de cargos'], ['mlot', 'Lotes y áreas de producción'], ['lot', 'Lotes y asignaciones'], ['fla', 'Esquema autorizado (FLA)'], ['prog', 'Programa de campo'], ['lc', 'Labores por cargo'], ['adm', 'Administradores por lote'], ['tc', 'Tarifario campo'], ['tco', 'Tarifario contratista'], ['cal', 'Calendario'], ['cortes', 'Calendario de pagos']];
   $$('#prBody').forEach(e => e.remove()); // evita dos #prBody (Parámetros y Configuración de campo)
   if (host) { const vp = $('#v-param'); if (vp) vp.innerHTML = ''; PR.tab = host.tab; $(host.el).innerHTML = '<div id="prBody"></div>'; }
-  else { if (['fla', 'prog', 'lot'].includes(PR.tab)) PR.tab = 'gen';
+  else {
   $('#v-param').innerHTML = `<h1 class="vt">Parámetros del sistema</h1><p class="vs">Tarifarios, esquemas autorizados y reglas de cálculo. Los cambios se aplican a los nuevos registros y a todos los cálculos de cumplimiento y nómina.</p>
   <div class="tabs2">${tabs.map(([k, l]) => `<button data-t="${k}" class="${PR.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div><div class="card" id="prBody"></div>`;
   $$('#v-param [data-t]').forEach(b => b.onclick = () => { PR.tab = b.dataset.t; renderParametros(PR._last); });

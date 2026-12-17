@@ -148,7 +148,7 @@ const MZ_AREAS = { CAMPO: 'Campo', COSECHA: 'Cosecha', EMPAQUE: 'Empaque', OTROS
 function mzAll() { const C = DB?.config; return C && Array.isArray(C.matrizCargos) && C.matrizCargos.length ? C.matrizCargos : MATRIZ_BASE; }
 function mzEditable() { if (!Array.isArray(DB.config.matrizCargos) || !DB.config.matrizCargos.length) DB.config.matrizCargos = MATRIZ_BASE.map(r => ({ ...r })); return DB.config.matrizCargos; }
 const MZ_ALIAS = { 'CHOFER CUSTODIO': 'CHOFER', 'RECIBIDOR DE FRUTA': 'ANOTADORA DE CINTA', 'ANOTADOR DE CINTA': 'ANOTADORA DE CINTA', 'ANOTADORA': 'ANOTADORA DE CINTA', 'SACADOR DE TALLO': 'SACADOR DE TALLOS', 'CONTROLADOR': 'CONTROLADOR DE MALEZA', 'FERTILIZADOR': 'TRABAJADOR DE FERTILIZACION', 'ADMINISTRADOR': 'ADMINISTRADOR AGRICOLA', 'CONTADORA': 'CONTADOR' };
-const mzKey = s => { const k = norm(s).replace(/\s+/g, ' ').trim(); return MZ_ALIAS[k] || k; };
+const mzKey = s => { const k = norm(s).replace(/\s+/g, ' ').trim(); return MZ_ALIAS[k] || (typeof DB !== 'undefined' && DB?.config?.mzAlias?.[k]) || k; };
 const mzIgual = (r, k) => norm(r.s) === k || norm(r.s).replace(/S$/, '') === k.replace(/S$/, '');
 function matrizDe(sub, nomina) { const k = mzKey(sub); if (!k) return null; const L = mzAll().filter(r => mzIgual(r, k)); return L.find(r => r.n === norm(nomina || '') && !r.bloq) || L.find(r => r.n === norm(nomina || '')) || L.find(r => !r.bloq) || L[0] || null; }
 function areaCargo(nomina, cc, contr) { if (norm(nomina) === 'ADMINISTRATIVA') return 'ADMIN'; const c = norm(cc); if (/EMPAQUE/.test(c)) return 'EMPAQUE'; if (/COSECHA/.test(c)) return 'COSECHA'; if (contr || /FERTILIZ/.test(c) || (IX.haciendas || []).includes(hacBase(cc)) || IX.fla?.has?.(cc)) return 'CAMPO'; return 'OTROS'; }
@@ -164,16 +164,77 @@ function renderMatrizCargosParam(B) {
   B.innerHTML = '<h3>Matriz de cargos</h3><p class="sub">Cargos y sub cargos que se pueden asignar en la ficha del personal. El <b>área</b> define en qué centros de costo aparece cada sub cargo (campo, cosecha, empaque, apoyo operativo o administrativo). Un sub cargo <b>bloqueado</b> deja de aparecer para nuevas asignaciones (quien ya lo tiene lo conserva); uno <b>suprimido</b> sale de la matriz.</p>'
     + (ed ? '<div class="row" style="align-items:flex-end;margin-bottom:10px"><label class="f">Nómina<select id="mcN"><option>OPERATIVA</option><option>ADMINISTRATIVA</option></select></label><label class="f">Cargo<input type="text" id="mcC" list="mcDl"><datalist id="mcDl">' + uniq(L.map(r => r.c)).sort().map(c => '<option value="' + esc(c) + '">').join('') + '</datalist></label><label class="f">Sub cargo<input type="text" id="mcS"></label><label class="f">Área' + selA('CAMPO', 'id="mcA"') + '</label><button class="btn pri" id="mcAdd">+ Agregar</button></div>' : '')
     + '<div class="row" style="margin-bottom:8px;align-items:flex-end"><label class="f w2">Buscar<input type="search" id="mcQ" value="' + esc(PR.mcQ || '') + '" placeholder="cargo, sub cargo, área…"></label><span class="small muted">' + L.length + ' sub cargos · ' + L.filter(r => r.bloq).length + ' bloqueados</span><button class="btn" id="mcX">Exportar (Excel)</button></div>'
-    + '<div class="tw"><table class="t"><thead><tr><th>Nómina</th><th>Cargo</th><th>Sub cargo</th><th>Área</th><th class="n">Activos</th><th>Estado</th>' + (ed ? '<th></th>' : '') + '</tr></thead><tbody>'
-    + V.map(r => { const i = L.indexOf(r); return '<tr' + (r.bloq ? ' style="opacity:.6"' : '') + '><td>' + esc(r.n) + '</td><td>' + esc(r.c) + '</td><td><b>' + esc(r.s) + '</b></td><td>' + (ed ? selA(r.a, 'data-mca="' + i + '"') : esc(AR[r.a] || r.a || '')) + '</td><td class="n">' + (uso.get(r) || 0) + '</td><td>' + (r.bloq ? '<span class="pill wa">BLOQUEADO</span>' : '<span class="pill ok">ACTIVO</span>') + '</td>' + (ed ? '<td style="white-space:nowrap"><button class="btn sm" data-mcb="' + i + '">' + (r.bloq ? 'Desbloquear' : 'Bloquear') + '</button> <button class="btn sm" data-mcd="' + i + '">🗑 Suprimir</button></td>' : '') + '</tr>'; }).join('') + '</tbody></table></div>';
+    + '<div class="tw" style="max-height:620px"><table class="t mzT" style="width:100%;table-layout:auto"><thead><tr>' + (ed ? '<th style="width:1%">Editar</th>' : '') + '<th>Nómina</th><th>Cargo</th><th>Sub cargo</th><th>Área</th><th class="n">Activos</th><th>Estado</th>' + (ed ? '<th style="width:1%">Acciones</th>' : '') + '</tr></thead><tbody>'
+    + V.map(r => { const i = L.indexOf(r); return '<tr' + (r.bloq ? ' style="opacity:.6"' : '') + '>' + (ed ? '<td><button class="btn sm pri" data-mce="' + i + '" title="Editar nómina, cargo, sub cargo o área (muestra a las personas afectadas)">✏️ Editar</button></td>' : '') + '<td class="small">' + esc(r.n) + '</td><td>' + esc(r.c) + '</td><td><b>' + esc(r.s) + '</b></td><td>' + (ed ? selA(r.a, 'data-mca="' + i + '" style="width:160px"') : esc(AR[r.a] || r.a || '')) + '</td><td class="n">' + (uso.get(r) || 0) + '</td><td>' + (r.bloq ? '<span class="pill wa">BLOQUEADO</span>' : '<span class="pill ok">ACTIVO</span>') + '</td>' + (ed ? '<td><div style="display:flex;gap:4px;flex-wrap:nowrap"><button class="btn sm" data-mcb="' + i + '" title="' + (r.bloq ? 'Volver a ofrecerlo en nuevas asignaciones' : 'Deja de ofrecerse para nuevas asignaciones') + '">' + (r.bloq ? '🔓 Desbloquear' : '🔒 Bloquear') + '</button><button class="btn sm dan" data-mcd="' + i + '" title="Quitar de la matriz">🗑</button></div></td>' : '') + '</tr>'; }).join('') + '</tbody></table></div>';
   const guardar = (acc, det) => { audit(acc, det); save(); toast(acc); renderParametros(PR._last); };
   $('#mcQ').oninput = e => { PR.mcQ = e.target.value; clearTimeout(PR._mcT); PR._mcT = setTimeout(() => { renderParametros(PR._last); const x = $('#mcQ'); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } }, 350); };
   $('#mcX').onclick = () => XL.write('MATRIZ DE CARGOS.xlsx', [{ name: 'MATRIZ', rows: [['NOMINA', 'CARGO', 'SUB CARGO', 'AREA', 'ESTADO', 'ACTIVOS'], ...L.map(r => [r.n, r.c, r.s, AR[r.a] || r.a || '', r.bloq ? 'BLOQUEADO' : 'ACTIVO', uso.get(r) || 0])], widths: [16, 34, 34, 24, 12, 9] }]);
   if (!ed) return;
   $('#mcAdd').onclick = () => { const n = $('#mcN').value, c = norm($('#mcC').value).replace(/\s+/g, ' ').trim(), s = norm($('#mcS').value).replace(/\s+/g, ' ').trim(), a = $('#mcA').value; if (!c || !s) return toast('Ingrese el cargo y el sub cargo'); const M = mzEditable(); if (M.some(r => r.n === n && norm(r.s) === s)) return toast('Ese sub cargo ya existe en la nómina ' + n); M.push({ n, c, s, a: n === 'ADMINISTRATIVA' && a !== 'ADMIN' && a !== 'EMPAQUE' ? 'ADMIN' : a }); guardar('Cargo agregado a la matriz', n + ' · ' + c + ' / ' + s); };
   $$('[data-mca]').forEach(x => x.onchange = () => { const r = mzEditable()[+x.dataset.mca]; r.a = x.value; guardar('Área de cargo modificada', r.c + ' / ' + r.s + ' → ' + AR[r.a]); });
-  $$('[data-mcb]').forEach(b => b.onclick = () => { const r = mzEditable()[+b.dataset.mcb]; r.bloq = !r.bloq; guardar(r.bloq ? 'Cargo bloqueado' : 'Cargo desbloqueado', r.c + ' / ' + r.s); });
-  $$('[data-mcd]').forEach(b => b.onclick = async () => { const i = +b.dataset.mcd, u = uso.get(L[i]) || 0, r = L[i]; if (!await confirmar('¿Eliminar de la matriz el sub cargo ' + r.s + ' (' + r.c + ')?' + (u ? ' Hay ' + u + ' colaboradores activos con este sub cargo: quedarán «fuera de la matriz» hasta asignarles otro. Si solo quiere evitar nuevas asignaciones, use Bloquear.' : ''))) return; mzEditable().splice(i, 1); guardar('Cargo suprimido de la matriz', r.c + ' / ' + r.s); });
+  $$('[data-mce]').forEach(b => b.onclick = () => mzEditar(+b.dataset.mce));
+  $$('[data-mcb]').forEach(b => b.onclick = () => { const r = mzEditable()[+b.dataset.mcb]; if (!r.bloq && mzAfectados(r).length) return mzRevisar(r, 'bloquear'); r.bloq = !r.bloq; guardar(r.bloq ? 'Cargo bloqueado' : 'Cargo desbloqueado', r.c + ' / ' + r.s); });
+  $$('[data-mcd]').forEach(b => b.onclick = async () => { const r = mzEditable()[+b.dataset.mcd]; if (mzAfectados(r).length) return mzRevisar(r, 'suprimir'); if (!await confirmar('¿Eliminar de la matriz el sub cargo ' + r.s + ' (' + r.c + ')? Nadie lo tiene asignado.')) return; mzEditable().splice(mzEditable().indexOf(r), 1); guardar('Cargo suprimido de la matriz', r.c + ' / ' + r.s); });
+}
+/* ---- Edición de la matriz con revisión de las personas afectadas ---- */
+const MZ_COL_LOTE = ['LOTERO', 'LOTERO POLIVALENTE', 'DESHOJADOR', 'DESTALLADOR', 'REGADOR', 'CONTROLADOR DE MALEZA', 'SELECTOR', 'DESCHANTADOR']; // nombres que también son columnas de responsables por lote
+function mzAfectados(r, todos) { return DB.personal.filter(p => (todos || !esPasivo(p)) && !esContrP?.(p) && matrizDe(p.subcargo, p.nomina) === r).sort((a, b) => a.nombre.localeCompare(b.nombre)); }
+function mzEditar(i) {
+  const M = mzEditable(), r = M[i], AR = MZ_AREAS, fijo = MZ_COL_LOTE.includes(norm(r.s)), af = mzAfectados(r);
+  modal(`<h3>✏️ Editar cargo de la matriz</h3><p class="sub">${esc(r.n)} · <b>${esc(r.c)} / ${esc(r.s)}</b> · ${af.length} colaborador(es) activo(s) con este sub cargo.</p>
+   <div class="fgrid"><label class="f">Nómina<select id="meN">${opts(['OPERATIVA', 'ADMINISTRATIVA'], r.n)}</select></label><label class="f">Cargo<input type="text" id="meC" value="${esc(r.c)}" list="mcDl2"><datalist id="mcDl2">${uniq(M.map(x => x.c)).sort().map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
+   <label class="f">Sub cargo<input type="text" id="meS" value="${esc(r.s)}" ${fijo ? 'readonly style="background:#f4f6f8" title="Es una columna de responsables por lote (Asignación de lotes): su nombre no se cambia"' : ''}></label><label class="f">Área<select id="meA">${Object.entries(AR).map(([k, l]) => `<option value="${k}"${r.a === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
+   ${fijo ? '<div class="note small">Este sub cargo es también una columna de responsables por lote y de labores por cargo; puede cambiar su cargo, nómina o área, pero no su nombre.</div>' : ''}
+   <div class="row" style="margin-top:12px"><button class="btn pri" id="meOk">Revisar cambio</button><button class="btn" onclick="closeModal()">Cancelar</button></div>`, () => {
+    $('#meOk').onclick = () => {
+      const nv = { n: $('#meN').value, c: norm($('#meC').value).replace(/\s+/g, ' ').trim(), s: norm($('#meS').value).replace(/\s+/g, ' ').trim(), a: $('#meA').value };
+      if (nv.n === 'ADMINISTRATIVA' && nv.a !== 'ADMIN' && nv.a !== 'EMPAQUE') nv.a = 'ADMIN';
+      if (!nv.c || !nv.s) return toast('Ingrese el cargo y el sub cargo');
+      if (M.some(x => x !== r && x.n === nv.n && norm(x.s) === nv.s)) return toast('Ya existe el sub cargo ' + nv.s + ' en la nómina ' + nv.n);
+      if (nv.n === r.n && nv.c === r.c && nv.s === r.s && nv.a === r.a) return closeModal();
+      mzRevisar(r, 'editar', nv);
+    };
+  });
+}
+/* accion: editar (nv = nuevos valores) · bloquear · suprimir. Muestra a las personas afectadas con la opción de corregir o ajustar cada una. */
+function mzRevisar(r, accion, nv) {
+  const M = mzEditable(), af = mzAfectados(r), AR = MZ_AREAS, ren = accion === 'editar';
+  const otros = M.filter(x => x !== r && !x.bloq).sort((a, b) => (a.n + a.c + a.s).localeCompare(b.n + b.c + b.s));
+  const defOpc = ren ? 'NUEVO' : accion === 'bloquear' ? 'MANTENER' : '';
+  const sel = p => `<select data-mz="${esc(p.cedula)}"><option value="NUEVO"${defOpc === 'NUEVO' ? ' selected' : ''}${ren ? '' : ' hidden'}>Aplicar el cambio: ${ren ? esc(nv.c + ' / ' + nv.s) : ''}</option><option value="MANTENER"${defOpc === 'MANTENER' ? ' selected' : ''}${ren ? ' hidden' : ''}>${accion === 'suprimir' ? 'Dejar como está (quedará fuera de la matriz)' : 'Mantener ' + esc(r.c + ' / ' + r.s) + (accion === 'editar' ? ' (sin cambio en su ficha)' : '')}</option>${accion === 'suprimir' ? `<option value=""${defOpc === '' ? ' selected' : ''}>— elegir otro sub cargo —</option>` : ''}<optgroup label="Reasignar a otro sub cargo">${otros.filter(x => x.n === p.nomina || !p.nomina).map(x => `<option value="M${M.indexOf(x)}">${esc(x.c)} / ${esc(x.s)}</option>`).join('')}</optgroup></select>`;
+  const titulo = ren ? `Cambio en la matriz: <b>${esc(r.c)} / ${esc(r.s)}</b> → <b>${esc(nv.c)} / ${esc(nv.s)}</b>${nv.n !== r.n ? ' · nómina ' + esc(nv.n) : ''}${nv.a !== r.a ? ' · área ' + esc(AR[nv.a]) : ''}` : accion === 'bloquear' ? `Bloquear <b>${esc(r.c)} / ${esc(r.s)}</b>: deja de ofrecerse para nuevos ingresos` : `Suprimir <b>${esc(r.c)} / ${esc(r.s)}</b> de la matriz`;
+  const lc = (DB.laboresCargo || []).filter(x => norm(x.cargo) === norm(r.s)).length;
+  modal(`<h3>Personas afectadas por el cambio</h3><p class="sub">${titulo}</p>
+   ${af.length ? `<p class="small">${af.length} colaborador(es) activo(s) tienen este sub cargo. Elija para cada uno si se aplica el cambio o se reasigna a otro sub cargo. Con <b>Abrir ficha</b> puede revisar y corregir la ficha completa.</p>
+   <div class="row" style="gap:6px;margin-bottom:6px">${ren ? '<button class="btn sm" data-todo="NUEVO">Aplicar el cambio a todos</button>' : ''}${ren ? '' : '<button class="btn sm" data-todo="MANTENER">Mantener a todos</button>'}<label class="f" style="margin:0">Reasignar a todos a<select id="mzTodos"><option value="">—</option>${otros.map(x => `<option value="M${M.indexOf(x)}">${esc(x.n.slice(0, 3))} · ${esc(x.c)} / ${esc(x.s)}</option>`).join('')}</select></label><button class="btn sm" id="mzXls">⬇ Exportar lista</button></div>
+   <div class="tw" style="max-height:380px"><table class="t"><thead><tr><th>Colaborador</th><th>Nómina · centro de costo</th><th>Ajuste</th><th></th></tr></thead><tbody>
+   ${af.map(p => `<tr><td><b>${esc(p.nombre)}</b><div class="small muted">${esc(p.cedula)}</div></td><td class="small">${esc(p.nomina || '')} · ${esc(p.cc || '')}</td><td>${sel(p)}</td><td><button class="btn sm" data-fi="${esc(p.cedula)}">Abrir ficha</button></td></tr>`).join('')}
+   </tbody></table></div>` : '<div class="note">Ningún colaborador activo tiene este sub cargo.</div>'}
+   ${ren && nv.s !== r.s && lc ? `<div class="note small">También se actualiza el nombre en Labores por cargo (${lc} labor(es)).</div>` : ''}
+   ${ren && nv.s !== r.s ? '<div class="small muted">El nombre anterior queda como equivalencia: importaciones, nóminas cerradas y fichas pasivas que lo usen se reconocen con el nuevo nombre.</div>' : ''}
+   <div id="mzMsg"></div><div class="row" style="margin-top:12px"><button class="btn pri" id="mzOk">${ren ? 'Aplicar cambio' : accion === 'bloquear' ? 'Bloquear' : 'Suprimir'}</button><button class="btn" onclick="closeModal()">Cancelar</button></div>`, () => {
+    $$('[data-todo]').forEach(b => b.onclick = () => $$('[data-mz]').forEach(s => s.value = b.dataset.todo));
+    if ($('#mzTodos')) $('#mzTodos').onchange = e => { if (e.target.value) $$('[data-mz]').forEach(s => s.value = e.target.value); };
+    if ($('#mzXls')) $('#mzXls').onclick = () => XL.write(`AFECTADOS ${r.s} ${todayIso()}.xlsx`, [{ name: 'AFECTADOS', rows: [['CEDULA', 'NOMBRES', 'NOMINA', 'CENTRO DE COSTO', 'CARGO ACTUAL', 'SUB CARGO ACTUAL', 'AJUSTE PROPUESTO'], ...af.map(p => { const v = $(`[data-mz="${p.cedula}"]`)?.value || ''; const d = v === 'NUEVO' ? nv.c + ' / ' + nv.s : v === 'MANTENER' ? 'Mantener' : v ? M[+v.slice(1)].c + ' / ' + M[+v.slice(1)].s : 'Sin definir'; return [p.cedula, p.nombre, p.nomina, p.cc, p.cargo, p.subcargo, d]; })] }]);
+    $$('[data-fi]').forEach(b => b.onclick = () => { closeModal(); editPersona(b.dataset.fi); });
+    $('#mzOk').onclick = () => {
+      const dec = af.map(p => ({ p, v: $(`[data-mz="${p.cedula}"]`).value }));
+      if (accion === 'suprimir' && dec.some(d => d.v === '')) { $('#mzMsg').innerHTML = '<div class="errbox">Elija para cada colaborador un sub cargo de reemplazo o «Dejar como está».</div>'; return; }
+      DB.respaldoPersonal = { ts: new Date().toISOString(), motivo: 'antes de cambiar la matriz de cargos: ' + r.c + ' / ' + r.s, personal: JSON.parse(JSON.stringify(af)) };
+      const ant = { ...r }; let nP = 0;
+      if (ren) {
+        if (nv.s !== r.s) { DB.config.mzAlias = { ...(DB.config.mzAlias || {}), [norm(r.s)]: nv.s }; (DB.laboresCargo || []).forEach(x => { if (norm(x.cargo) === norm(r.s)) x.cargo = nv.s; }); }
+        Object.assign(r, nv);
+      } else if (accion === 'bloquear') r.bloq = true;
+      for (const { p, v } of dec) {
+        let dest = null; if (v === 'NUEVO' && ren) dest = r; else if (v && v[0] === 'M') dest = M[+v.slice(1)];
+        if (dest) { const a0 = (p.cargo || '') + ' / ' + (p.subcargo || ''); p.cargo = dest.c; p.subcargo = dest.s; nP++; audit('Cargo de colaborador ajustado por la matriz', `${p.cedula} ${p.nombre}: ${a0} → ${dest.c} / ${dest.s}`); }
+      }
+      if (accion === 'suprimir') M.splice(M.indexOf(r), 1);
+      audit(ren ? 'Cargo de la matriz modificado' : accion === 'bloquear' ? 'Cargo bloqueado' : 'Cargo suprimido de la matriz', `${ant.n} · ${ant.c} / ${ant.s}${ren ? ` → ${r.n} · ${r.c} / ${r.s} · área ${MZ_AREAS[r.a]}` : ''} · ${nP} ficha(s) ajustada(s)`);
+      reindex(); save(); closeModal(); toast(`Matriz actualizada · ${nP} ficha(s) ajustada(s)`); renderParametros(PR._last);
+    };
+  });
 }
 function regularizarCargos() {
   const cambios = [], pend = [];

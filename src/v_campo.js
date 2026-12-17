@@ -195,7 +195,8 @@ function renderCampo() {
   if (IC.tab === 'lotes') return renderAsigLotes();
   if (IC.tab === 'mat') return renderLotesCampo();
   if (IC.tab === 'eq') return renderEquiposCampo();
-  if (IC.tab === 'rep' || IC.tab === 'cfg') { if (!campTabOk(IC.tab)) IC.tab = 'prog'; else return renderCampoExtra(IC.tab); }
+  if (IC.tab === 'cfg') IC.tab = 'prog'; // la configuración de campo está en Parámetros generales
+  if (IC.tab === 'rep') { if (!campTabOk(IC.tab)) IC.tab = 'prog'; else return renderCampoExtra(IC.tab); }
   const dk = IC.fecha + '|' + IC.hac;
   if (IC.key !== dk) { IC.key = dk; IC.grp = ''; IC.resumen = false; IC.col = empresaDeHac(IC.hac); const g = DB.labores.find(l => l.f === IC.fecha && hacBase(l.hac) === IC.hac && l.grp && l.grp.startsWith('CAM-')); if (g) { cargarProgramaCampo(g.grp); IC.resumen = true; } else generarProgramaCampo(); }
   const f = IX.fla.get(IC.hac), lotes = lotesDeUsuario(IC.hac), adm = adminCampo(IC.hac);
@@ -440,7 +441,7 @@ function verSolNov(cod) { const n = (DB.novSol || []).find(x => x.codDoc === cod
 /* ================= ASIGNACIÓN DE LOTES POR TRABAJADOR ================= */
 const COL_LOTE = ['LOTERO', 'DESHOJADOR', 'DESTALLADOR', 'SELECTOR', 'CONTROLADOR DE MALEZA', 'DESCHANTADOR', 'REGADOR'];
 const ELEG_COL = { LOTERO: ['LOTERO', 'LOTERO POLIVALENTE'], DESHOJADOR: ['DESHOJADOR', 'LOTERO POLIVALENTE'], DESTALLADOR: ['DESHOJADOR', 'LOTERO POLIVALENTE'] };
-function tabsCampo() { return `<div class="tabs2">${[['prog', 'Programa del día'], ['lotes', 'Asignación de lotes'], ['mat', 'Lotes y áreas'], ['eq', 'Equipos y labores'], ['rep', 'Reportes'], ['cfg', 'Configuración']].filter(([k]) => campTabOk(k)).map(([k, l]) => `<button data-ct="${k}" class="${(IC.tab || 'prog') === k ? 'on' : ''}">${l}</button>`).join('')}</div>`; }
+function tabsCampo() { return `<div class="tabs2">${[['prog', 'Programa del día'], ['lotes', 'Asignación de lotes'], ['mat', 'Lotes y áreas'], ['eq', 'Equipos y labores'], ['rep', 'Reportes']].filter(([k]) => campTabOk(k)).map(([k, l]) => `<button data-ct="${k}" class="${(IC.tab || 'prog') === k ? 'on' : ''}">${l}</button>`).join('')}</div>`; }
 function bindTabsCampo() { $$('#v-campo [data-ct]').forEach(b => b.onclick = () => { IC.tab = b.dataset.ct; renderCampo(); applyPerms('campo'); }); }
 const semCiclo = c => catCargo(c) === 2 ? Math.max(1, Math.round(N(progCfg(c).ciclo || 30) / 6)) : 1;
 const capSem = c => N(progCfg(c === 'DESTALLADOR' ? 'DESHOJADOR' : c).max) * 6;
