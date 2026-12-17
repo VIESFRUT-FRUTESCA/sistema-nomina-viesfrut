@@ -122,7 +122,7 @@ function calcActuarial(o = ACT) {
 function libroActuarial(A, cia, o = ACT, tipo = '') { // tipo 'A' = solo activos (archivo para el actuario) · 'S' = solo salidas (guía)
   const L = (A.porEmp.get(cia) || []).filter(f => actFiltro(f, tipo, A)), enL = new Set(L.map(f => f.ced)), per = `${actFecha(A.ini)} al ${actFecha(A.corte)}`, O = A.obs.filter(x => x.cia === cia && (enL.has(x.ced) || (tipo !== 'S' && /^Representante legal/.test(x.t)))), proyK = A.est.filter(e => e.est === 'PROYECTADA').map(e => e.k);
   const plantilla = tipo !== 'A' ? { name: 'Plantilla de empleados', rows: [[...ACT_CAB, 'Causa de salida', 'Observación de la salida'], ...L.map(f => [...f.xl, f.tipo === 'S' ? f.motivo || 'SIN REGISTRAR' : '', f.tipo === 'S' ? f.obsSal || '' : ''])], widths: [...ACT_W, 34, 40] } : { name: 'Plantilla de empleados', rows: [ACT_CAB, ...L.map(f => f.xl)], widths: ACT_W };
-  const detCab = ['IDENTIFICACION', 'APELLIDOS Y NOMBRES', 'TIPO', 'CENTRO DE COSTOS', ...A.meses.map(k => actMesLbl(k) + (proyK.includes(k) ? ' (PROY.)' : '')), 'TOTAL APORTABLE', 'MESES', 'PROMEDIO APORTABLE', 'COMISIONES PROM. (NO APLICA = 0)', 'HORAS EXTRAS PROM.', 'OTROS PROM. (BONIFICACIONES)', 'ULTIMO SUELDO', 'AÑOS DE SERVICIO', 'EDAD AL CORTE'];
+  const detCab = ['IDENTIFICACION', 'APELLIDOS Y NOMBRES', 'TIPO', 'CENTRO DE COSTOS', ...A.meses.map(k => actMesLbl(k) + (proyK.includes(k) ? ' (PROY.)' : '')), 'TOTAL APORTABLE', 'MESES', 'PROMEDIO APORTABLE', 'COMISIONES PROM. (NO APLICA = 0)', 'HORAS EXTRAS PROM.', 'OTROS PROM. (BONIFICACIONES)', 'ULTIMO SUELDO', 'AÑOS COMPLETOS DE SERVICIO', 'EDAD AL CORTE'];
   const det = L.map(f => { const v = A.meses.map(k => f.m[k] ? r2(N(f.m[k].aport)) : f.proy[k] ? r2(f.proy[k].aport) : ''); return [f.ced, f.nom, f.tipo, f.xl[6], ...v, r2(sum(v, N)), f.nMes, f.prom, f.com, f.he, f.otros, f.sueldo, r2(f.anios), f.edad]; });
   const detalle = { name: 'DETALLE MENSUAL', rows: [detCab, ...det, ['', 'TOTAL · ' + L.length + ' personas', '', '', ...A.meses.map((_, i) => r2(sum(det, r => N(r[4 + i])))), r2(sum(det, r => N(r[4 + A.meses.length])))]], widths: [13, 36, 6, 18, ...A.meses.map(() => 12), 13, 7, 12, 14, 12, 14, 11, 9, 8] };
   const nA = L.filter(f => f.tipo === 'A').length, nS = L.length - nA;
@@ -137,8 +137,9 @@ function libroActuarial(A, cia, o = ACT, tipo = '') { // tipo 'A' = solo activos
 function actDesahucio(f) {
   const ks = (f.ks || []).slice().sort(), comp = ks.filter(k => N(f.m[k]?.dias) >= 30 && N(f.m[k]?.aport) > 0), k = comp.length ? comp[comp.length - 1] : ks.filter(k => N(f.m[k]?.aport) > 0).pop();
   const base = k ? r2(N(f.m[k].aport)) : 0, tr = /TRASPASO/.test(norm(f.motivo || ''));
-  const anios = f.fIng && f.fSal ? Math.max(0, (isoToT(f.fSal) - isoToT(f.fIng)) / DAY + 1) / 365 : 0;
-  return { mes: k || '', completo: !!comp.length, base, anios: r2(anios), valor: tr ? 0 : r2(base * 0.25 * anios), tr };
+  // años COMPLETOS de servicio (sin proporcional): aniversarios cumplidos hasta el día de salida inclusive
+  let anios = 0; if (f.fIng && f.fSal) { const [y1, m1, d1] = f.fIng.split('-').map(Number), fin = new Date(isoToT(f.fSal) + DAY), y2 = fin.getUTCFullYear(), m2 = fin.getUTCMonth() + 1, d2 = fin.getUTCDate(); anios = Math.max(0, y2 - y1 - (m2 < m1 || (m2 === m1 && d2 < d1) ? 1 : 0)); }
+  return { mes: k || '', completo: !!comp.length, base, anios, valor: tr ? 0 : r2(base * 0.25 * anios), tr };
 }
 /* Entregable de salidas para el actuario: formato «Pagos por trabajador» */
 function libroPagosSalidas(A, cia, tipo = 'S') {
@@ -149,7 +150,7 @@ function libroPagosSalidas(A, cia, tipo = 'S') {
 }
 function hojaDesahucio(A, cia) {
   const L = (A.porEmp.get(cia) || []).filter(f => f.tipo === 'S');
-  return { name: 'DESAHUCIO (CÁLCULO)', widths: [13, 36, 12, 12, 30, 10, 16, 14, 14, 40], rows: [['IDENTIFICACION', 'APELLIDOS Y NOMBRES', 'FECHA CONTRATO', 'FECHA SALIDA', 'CAUSA DE SALIDA', 'AÑOS DE SERVICIO', 'ÚLTIMO MES APORTABLE COMPLETO', 'BASE (APORTABLE)', 'DESAHUCIO (25 % × AÑOS)', 'NOTA'],
+  return { name: 'DESAHUCIO (CÁLCULO)', widths: [13, 36, 12, 12, 30, 10, 16, 14, 14, 40], rows: [['IDENTIFICACION', 'APELLIDOS Y NOMBRES', 'FECHA CONTRATO', 'FECHA SALIDA', 'CAUSA DE SALIDA', 'AÑOS COMPLETOS DE SERVICIO', 'ÚLTIMO MES APORTABLE COMPLETO', 'BASE (APORTABLE)', 'DESAHUCIO (25 % × AÑOS)', 'NOTA'],
     ...L.map(f => { const d = actDesahucio(f); return [f.ced, f.nom, actFecha(f.fIng), actFecha(f.fSal), f.motivo || 'SIN REGISTRAR', d.anios, d.mes ? actMesLbl(d.mes) : '', d.base, d.valor, d.tr ? 'Traspaso entre empresas del grupo: sin liquidación de desahucio' : d.completo ? '' : 'Sin mes completo: se usó el último mes con aporte']; }),
     ['', 'TOTAL', '', '', '', '', '', '', r2(sum(L, f => actDesahucio(f).valor)), '']] };
 }
