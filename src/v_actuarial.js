@@ -111,7 +111,7 @@ function calcActuarial(o = ACT) {
     if (!/^\d{10}$/.test(x.ced)) O('Identificación distinta de cédula de 10 dígitos: se informa como pasaporte (P)');
     const sueldo = r2((N(last.sueldo) || N(p?.sueldo) || DB.config.sbu) * Math.min(1, N(last.horas) || 1));
     const fila = { cia: x.cia, ced: x.ced, nom, tipo, fSal, motivo, obsSal: tipo === 'S' ? (p?.obsSalida || '') : '', ruc, fIng, anios, proy, m: x.m, ks, sueldo, com: 0 /* la nómina no tiene comisiones */, he: r2(sum(filas, r => r.he) / n), otros: r2(sum(filas, r => r.otros) / n), prom: r2(sum(filas, r => r.aport) / n), nMes: filas.length,
-      xl: [/^\d{10}$/.test(x.ced) ? 'C' : 'P', x.ced, tipo, ape, nmb, last.cargo || p?.cargo || '', last.cc || p?.cc || '', (p?.genero || last.genero || '').slice(0, 1).toUpperCase(), ruc, sueldo, 0, 0, 0, actFecha(actIso(p?.fNac)), ...bloques.map(b => b == null ? '' : b), actFecha(fIng), actFecha(fSal)], edad: p?.fNac ? edadA(p.fNac, corte) : '' };
+      xl: [/^\d{10}$/.test(x.ced) ? 'C' : 'P', x.ced, tipo, ape, nmb, last.cargo || p?.cargo || '', last.cc || p?.cc || '', (p?.genero || last.genero || '').slice(0, 1).toUpperCase(), ruc || actRuc(x.cia), sueldo, /* RUC: el de la empresa que se reporta; en traspasos, el de la empresa de origen/destino */ 0, 0, 0, actFecha(actIso(p?.fNac)), ...bloques.map(b => b == null ? '' : b), actFecha(fIng), actFecha(fSal)], edad: p?.fNac ? edadA(p.fNac, corte) : '' };
     fila.xl[10] = fila.com; fila.xl[11] = fila.he; fila.xl[12] = fila.otros;
     if (!porEmp.has(x.cia)) porEmp.set(x.cia, []); porEmp.get(x.cia).push(fila);
   }
