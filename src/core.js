@@ -205,6 +205,7 @@ const LC_ESTANDAR = [['Enfunde - Proteccion', 'LOTERO'], ['Ensunche (Tarifa Nuev
 const lcK = s => String(norm(s)).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]/g, '');
 function aplicarLcEstandar() { const T = DB.tarCampo || [], ok = [], pend = []; let LC = DB.laboresCargo || []; for (const [lab, cargo] of LC_ESTANDAR) { const k = lcK(lab), M = T.filter(x => lcK(x.labor) === k); if (!M.length) { pend.push(lab); continue; } for (const t of M) { const cod = String(t.cod).toUpperCase(); LC = LC.filter(x => String(x.cod || '').toUpperCase() !== cod); LC.push({ cod, labor: t.labor, cargo }); ok.push(cod); } } DB.laboresCargo = LC; DB.config.lcEstandar = { ts: new Date().toISOString(), ok: ok.length, pend }; return { ok, pend }; }
 function reindex() {
+  try { aplicarEmpresas(); } catch (e) { }
   IX.pByCed = new Map(DB.personal.map(p => [p.cedula, p]));
   IX.pByNom = new Map(DB.personal.map(p => [norm(p.nombre), p]));
   IX.tar = new Map(DB.tarCampo.map(t => [t.cod.toUpperCase(), t]));
@@ -260,6 +261,29 @@ function migrarHistCont() { // arma el historial de contratos con las nóminas e
   DB.config.histContMig = true; if (n) audit('Historial de contratos', `${n} colaborador(es) con cambio de contrato tomado de las nóminas entregadas`); return n; }
 /* Fecha del contrato (aviso de entrada al IESS): es la fecha legal para todos los archivos y cálculos (IESS, SUT, décimos, fondos de reserva, vacaciones, roles, estudio actuarial).
    La fecha de ingreso real es solo una referencia histórica y no se usa en reportes legales. */
+/* ---------- Empresas del grupo (Parámetros › Configuración › Empresas del grupo) ----------
+   estado: ACTIVA = opera en el sistema (personal, nómina, reportes) · HISTÓRICA = sin personal actual: aparece en historial, nóminas cerradas y reportes, no para nuevos ingresos · NO APLICA = solo registrada (no se usa).
+   tipo: SOCIEDAD y PERSONA NATURAL llevan RUC de 13 dígitos (termina en 001); EMPLEADOR DOMÉSTICO se registra con la cédula (10 dígitos). */
+const EMP_TIPOS = ['SOCIEDAD', 'PERSONA NATURAL', 'EMPLEADOR DOMÉSTICO'], EMP_ESTADOS = ['ACTIVA', 'HISTÓRICA', 'NO APLICA'];
+const EMP_DEF = [
+  { cod: 'VIESFRUT', razon: 'VIESFRUT S.A.', ruc: '0992556978001', tipo: 'SOCIEDAD', estado: 'ACTIVA', contableEn: '' },
+  { cod: 'FRUTESCA', razon: 'FRUTESCA S.A.', ruc: '0992617632001', tipo: 'SOCIEDAD', estado: 'ACTIVA', contableEn: '' },
+  { cod: 'XIMENA VITERI', razon: 'XIMENA VITERI', ruc: '0703735498', tipo: 'EMPLEADOR DOMÉSTICO', estado: 'ACTIVA', contableEn: 'VIESFRUT' },
+  { cod: 'RODRIGO VITERI', razon: 'RODRIGO VITERI', ruc: '0701102618001', tipo: 'PERSONA NATURAL', estado: 'ACTIVA', contableEn: 'VIESFRUT' },
+  { cod: 'PRODUBAVI', razon: 'PRODUBAVI S.A.', ruc: '0993399236001', tipo: 'SOCIEDAD', estado: 'HISTÓRICA', contableEn: '' },
+  { cod: 'IOSPA', razon: 'IOSPA S.A.', ruc: '0993390307001', tipo: 'SOCIEDAD', estado: 'NO APLICA', contableEn: '' }];
+const empresasGrupo = () => (Array.isArray(DB?.config?.empresasGrupo) && DB.config.empresasGrupo.length ? DB.config.empresasGrupo : EMP_DEF);
+const empDe = c => empresasGrupo().find(e => e.cod === c);
+const empRuc = c => String(empDe(c)?.ruc || DB?.config?.rucEmpresa?.[c] || '');
+const empRazon = c => empDe(c)?.razon || c;
+const empEnUso = (incluirHist = true) => empresasGrupo().filter(e => e.estado === 'ACTIVA' || (incluirHist && e.estado === 'HISTÓRICA')).map(e => e.cod);
+function empValidaRuc(e) { const r = String(e.ruc || '').replace(/\D/g, ''); if (!r) return 'Falta el RUC'; if (e.tipo === 'EMPLEADOR DOMÉSTICO') return /^\d{10}$/.test(r) || /^\d{13}$/.test(r) ? '' : 'Empleador doméstico: cédula de 10 dígitos'; return /^\d{10}001$/.test(r) ? '' : 'El RUC debe tener 13 dígitos y terminar en 001'; }
+function aplicarEmpresas() { // actualiza en el sitio las listas de empresas que usan las pantallas y reportes
+  const todas = empEnUso(true), act = empEnUso(false), put = (A, L) => { if (Array.isArray(A)) A.splice(0, A.length, ...L); };
+  if (typeof EMPRESAS_NOM !== 'undefined') put(EMPRESAS_NOM, todas);
+  if (typeof EMPRESAS_ADM !== 'undefined') put(EMPRESAS_ADM, todas);
+  if (typeof EMPRESAS_GRUPO !== 'undefined') put(EMPRESAS_GRUPO, act);
+}
 const fechaContrato = p => p?.fIess || p?.fIngreso || '';
 const fIngresoSistema = p => (p?.histCont?.length && p.histCont[0].desde < (p.fIngreso || '9')) ? p.histCont[0].desde : p?.fIngreso;
 function diasNoPagados(p, ini, fin) { const fs = fIngresoSistema(p); if (!p?.fIngresoReal || !fs || p.fIngresoReal >= fs || fs < ini || fs > fin) return 0; return Math.round((isoToT(fs) - isoToT(p.fIngresoReal)) / DAY); }

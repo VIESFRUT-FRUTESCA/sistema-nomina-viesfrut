@@ -222,7 +222,7 @@ function editPersona(ced, tab) {
     if (t === 'sel') return `<label class="f">${l}<select name="${k}" ${extra}>${opts(list, v, list.some(x => (x.v ?? x) === '') ? null : '—')}</select></label>`;
     if (t === 'd') return `<label class="f">${l}<input type="date" name="${k}" value="${esc(v)}" ${extra}></label>`;
     if (t === 'n') return `<label class="f">${l}<input type="number" step="0.01" name="${k}" value="${esc(v)}" ${extra}></label>`;
-    if (t === 'dl') { const items = uniq([...(list || []), ...fromData(k)]); return `<label class="f">${l}<input type="text" name="${k}" value="${esc(v)}" list="dlp_${k}" ${extra}><datalist id="dlp_${k}">${items.map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>`; }
+    if (t === 'dl') { const items = uniq([...(k === 'empresa' ? empEnUso(false) : (list || [])), ...fromData(k)]); return `<label class="f">${l}<input type="text" name="${k}" value="${esc(v)}" list="dlp_${k}" ${extra}><datalist id="dlp_${k}">${items.map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>`; }
     return `<label class="f">${l}<input type="text" name="${k}" value="${esc(v)}" ${extra}></label>`;
   };
   const L = k => PGROUPS.lista.f.find(f => f[0] === k) || PGROUPS.contrato.f.find(f => f[0] === k) || PGROUPS.empresa.f.find(f => f[0] === k);

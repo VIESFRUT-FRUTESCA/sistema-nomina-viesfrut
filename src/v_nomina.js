@@ -148,7 +148,7 @@ function renderNomina() {
   <div class="tabs2">${TABS_NM.map(([k, l]) => `<button data-m="${k}" class="${NM.modo === k ? 'on' : ''}">${l}</button>`).join('')}</div>
   <div class="card noprint"><div class="row"><label class="f">Año<select id="nmA">${opts(anios, NM.anio)}</select></label>
   ${NM.modo === 'semanal' ? `<label class="f">Semana<select id="nmS">${opts(semList, NM.sem)}</select></label>` : `<label class="f">Desde semana<select id="nmS1">${opts(semList, NM.sIni)}</select></label><label class="f">Hasta semana<select id="nmS2">${opts(semList, NM.sFin)}</select></label><label class="f">Mes rápido<select id="nmMes">${opts(MESES.map((m, i) => ({v: i + 1, l: m})), '', '—')}</select></label>`}
-  <label class="f">Empresa<select id="nmC">${opts(['VIESFRUT', 'FRUTESCA', 'XIMENA VITERI', 'RODRIGO VITERI', 'PRODUBAVI'], NM.cia, 'TODAS')}</select></label>
+  <label class="f">Empresa<select id="nmC">${opts(EMPRESAS_NOM, NM.cia, 'TODAS')}</select></label>
   ${NM.modo !== 'contr' ? `<label class="f">Hacienda / C. costo<select id="nmH"></select></label><label class="f">Estatus<select id="nmE">${opts(['AFILIADO', 'EVENTUAL'], NM.est, 'TODOS')}</select></label>${NM.modo === 'mensual' ? `<label class="f">Nómina<select id="nmN">${opts(['OPERATIVA', 'ADMINISTRATIVA'], NM.nomina, 'TODAS')}</select></label>` : ''}<label class="f w2">Buscar<input type="search" id="nmQ" value="${esc(NM.q)}"></label>` : ''}</div></div><div id="nmBody"></div>`;
   $('#v-nomina').innerHTML = h;
   $$('#v-nomina [data-m]').forEach(b => b.onclick = () => { NM.modo = b.dataset.m; renderNomina(); });
