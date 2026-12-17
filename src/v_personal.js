@@ -233,7 +233,7 @@ function editPersona(ced, tab) {
    ${!nuevo ? `<div class="tabs2" id="ptabs"><button type="button" data-pt="ficha" class="on">Ficha del colaborador</button><button type="button" data-pt="cargas">Cargas familiares (${cg.length})</button><button type="button" data-pt="hlab">Historial laboral (${(p.histEmp || []).length})</button></div>` : ''}
    <form id="pForm" autocomplete="off"><div class="psec" data-sec="ficha">
    ${paso(1, 'Ingreso primario · Lista de personal', 'Identificación, cargo y centro de costo', `<div class="fgrid">
-     <label class="f">Condición<select name="condicion">${opts([{v: 'EMPRESA', l: 'Empleado de la empresa'}, {v: 'CONTRATISTA', l: 'Colaborador de contratista'}], esContrP(p) ? 'CONTRATISTA' : 'EMPRESA')}</select></label>
+     <label class="f">Condición<select name="condicion">${opts([{v: 'EMPRESA', l: 'Empleado de la empresa'}, {v: 'CONTRATISTA', l: 'Colaborador de contratista'}], nuevo ? '' : (esContrP(p) ? 'CONTRATISTA' : 'EMPRESA'), nuevo ? '— seleccione —' : undefined)}</select></label>
      <label class="f" id="lbContr">Contratista (con el que se registran sus pagos)<select name="contratista">${opts(uniq([...DB.cuadrillas.filter(esContratista), ...fromData('empresa').filter(esContratista)]).sort(), esContrP(p) ? p.empresa : '', '— seleccione —')}</select></label>
      <label class="f">Nacionalidad<select name="nacionalidad">${opts(['ECUATORIANA', 'EXTRANJERA'], p.nacionalidad || 'ECUATORIANA')}</select></label>
      <label class="f"><span id="lblId">${(p.nacionalidad || 'ECUATORIANA') === 'EXTRANJERA' ? 'Pasaporte' : 'Cédula de ciudadanía'}</span><input type="text" name="cedula" value="${esc(p.cedula || '')}" ${nuevo ? '' : 'readonly'} maxlength="20"><span class="small" id="idMsg"></span></label>
@@ -277,12 +277,13 @@ function editPersona(ced, tab) {
       $('#idMsg').innerHTML = msg; return ok || !nuevo;
     };
     const flujo = () => {
-      const contr = g('condicion').value === 'CONTRATISTA';
-      const okId = validaId(), p1 = okId && g('apellidos').value.trim() && g('nombres').value.trim() && g('genero').value && g('cargo').value.trim() && g('cc').value && (!contr || g('contratista').value);
-      $('#contrMsg').classList.toggle('hide', !contr); $('#lbContr').classList.toggle('hide', !contr); ['p2', 'p3'].forEach(id => $('#' + id)?.classList.toggle('hide', contr));
-      setPaso('p1', true, p1 ? '<span class="pill ok">COMPLETO</span>' : '<span class="pill wa">PENDIENTE</span>');
-      const on2 = !!p1 && !contr; setPaso('p2', on2, contr ? '<span class="pill nd">NO APLICA (CONTRATISTA)</span>' : !p1 ? '<span class="pill nd">COMPLETE EL PASO 1</span>' : (g('fNac').value && g('fIngresoReal').value && g('contrato').value) ? '<span class="pill ok">COMPLETO</span>' : '<span class="pill wa">PENDIENTE</span>');
+      const cond = g('condicion').value, contr = cond === 'CONTRATISTA', emp = cond === 'EMPRESA';
+      const okId = validaId(), p1 = !!cond && okId && g('apellidos').value.trim() && g('nombres').value.trim() && g('genero').value && g('cargo').value.trim() && g('cc').value && (!contr || g('contratista').value);
+      $('#contrMsg').classList.toggle('hide', !contr); $('#lbContr').classList.toggle('hide', !contr); $('#p2')?.classList.toggle('hide', !emp); /* la ficha siguiente aparece solo al elegir «Empleado de la empresa» */
+      setPaso('p1', true, !cond ? '<span class="pill wa">ELIJA LA CONDICIÓN</span>' : p1 ? '<span class="pill ok">COMPLETO</span>' : '<span class="pill wa">PENDIENTE</span>');
+      const on2 = emp; setPaso('p2', on2, (g('fNac').value && g('fIngresoReal').value && g('contrato').value) ? '<span class="pill ok">COMPLETO</span>' : '<span class="pill wa">PENDIENTE</span>');
       const on3 = on2 && conContrato(g('contrato').value);
+      $('#p3')?.classList.toggle('hide', !on3); /* datos del contrato solo para indefinido / tiempo parcial */
       const pv = { ...p, contrato: g('contrato').value, sueldo: N(g('sueldo').value), horas: N(g('horas').value) || 1, fIngreso: g('fIngreso').value, fIess: g('fIess').value, fIngresoReal: g('fIngresoReal').value, d13: g('d13').value, d14: g('d14').value, fr: g('fr').value, vacTomados: g('vacTomados').value, vacSaldoIni: g('vacSaldoIni').value, fSalida: g('fSalida')?.value || '' };
       $('#benBox').innerHTML = on3 ? beneficiosHTML(pv) : '';
       if ($('#motSal')) llenarCausas($('#motSal'), g('contrato').value, p.motivoSalida);
@@ -306,7 +307,7 @@ function editPersona(ced, tab) {
     flujo();
     if (!nuevo) { $$('#ptabs button').forEach(b => b.onclick = () => { $$('#ptabs button').forEach(x => x.classList.toggle('on', x === b)); $$('.psec').forEach(s => s.classList.toggle('hide', s.dataset.sec !== b.dataset.pt)); }); if (tab === 'cargas') $('#ptabs [data-pt="cargas"]').click(); if (conContrato(p.contrato)) bindCargasMini(ced); bindHistLab(ced); }
     const soloLectura = !nuevo && !can('personal', 'editar');
-    if (soloLectura) { $$('[data-sec="ficha"] input, [data-sec="ficha"] select').forEach(i => { i.disabled = true; i.dataset.ro = 1; }); ['#pBaja', '#pRe', '#pDel', '#pSave'].forEach(s => $(s) && $(s).classList.add('hide')); $('#pMsg').innerHTML = '<div class="note">Solo lectura: su perfil puede ingresar colaboradores nuevos pero no modificar los registrados.</div>'; }
+    if (soloLectura) { $$('[data-sec="ficha"] input, [data-sec="ficha"] select').forEach(i => { i.disabled = true; i.dataset.ro = 1; }); ['#pBaja', '#pRe', '#pDel', '#pSave'].forEach(s => $(s) && $(s).classList.add('hide')); $('#pMsg').innerHTML = '<div class="note">Solo lectura: su perfil puede ingresar colaboradores nuevos pero no modificar los ya registrados. Los cambios los realiza el Analista de nómina, el Administrador o la Gerencia de RRHH.</div>'; }
     if (!nuevo && !can('cargas', 'crear')) { const a = $('#cAdd'); a && a.closest('.fgrid').classList.add('hide'); }
     if (!nuevo && !can('cargas', 'editar')) $$('[data-dc]').forEach(b => b.classList.add('hide'));
     if ($('#pBaja')) $('#pBaja').onclick = () => { const fs = g('fSalida'); if (!fs.value) fs.value = todayIso(); g('estado').value = 'I'; $('#pSal').scrollIntoView({ behavior: 'smooth' }); g('motivoSalida').focus(); $('#pMsg').innerHTML = '<div class="warnbox">Confirme fecha y motivo de salida y pulse Guardar.</div>'; };
@@ -314,6 +315,7 @@ function editPersona(ced, tab) {
     if ($('#pDel')) $('#pDel').onclick = async () => { if (!await confirmar('¿Eliminar este colaborador del maestro? Sus labores registradas se conservan.')) return; audit('Colaborador eliminado', ced); DB.personal = DB.personal.filter(x => x.cedula !== ced); reindex(); save(); closeModal(); renderPersonal(); };
     form.onsubmit = async e => {
       e.preventDefault(); flujo();
+      if (!g('condicion').value) { $('#pMsg').innerHTML = '<div class="errbox">Elija la condición del colaborador (empleado de la empresa o colaborador de contratista).</div>'; $('#p1')?.scrollIntoView({ behavior: 'smooth' }); return; }
       const err = (m, paso) => { $('#pMsg').innerHTML = `<div class="errbox">${m}</div>`; if (paso) $('#' + paso)?.scrollIntoView({ behavior: 'smooth' }); avisar('No se guardó la ficha:\n\n' + String(m).replace(/<[^>]+>/g, '')); };
       const avisos = []; // ficha registrada: los datos faltantes no impiden actualizar (se advierten)
       const falta = (m, paso) => { if (nuevo) { err(m, paso); return true; } avisos.push(m); return false; };

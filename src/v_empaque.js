@@ -77,7 +77,7 @@ function empCalc() {
 }
 function renderEmpaque() {
   const tabs = [['reg', 'Registro de empaque'], ['conv', 'Conversión a 43 lb y catálogos'], ['rep', 'Reportes'], ['cfg', 'Configuración']].filter(([k]) => empTabOk(k));
-  if (!tabs.length) { $('#v-empaque').innerHTML = '<h1 class="vt">Ingreso de labores · Empaque</h1><div class="note">El registro de empaque lo ven solo el Jefe de empaque y el Mayordomo de empaque; la conversión, catálogos y reportes, los administradores y analistas de nómina.</div>'; return; }
+  if (!tabs.length) { $('#v-empaque').innerHTML = '<h1 class="vt">Ingreso de labores · Empaque</h1><div class="note">El registro de empaque lo ven el Jefe de empaque, el Mayordomo de empaque y (temporalmente) el Asistente de nómina; la conversión, catálogos y reportes, los administradores y analistas de nómina.</div>'; return; }
   if (!tabs.some(([k]) => k === EP.tab)) EP.tab = tabs[0][0];
   $('#v-empaque').innerHTML = `<h1 class="vt">Ingreso de labores · Empaque</h1><div class="tabs2">${tabs.map(([k, l]) => `<button data-et="${k}" class="${EP.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div><div id="epBody"></div>`;
   $$('#v-empaque [data-et]').forEach(b => b.onclick = () => { EP.tab = b.dataset.et; renderEmpaque(); applyPerms('empaque'); });

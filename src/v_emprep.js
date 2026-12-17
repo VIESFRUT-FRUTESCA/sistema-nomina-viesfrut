@@ -5,7 +5,7 @@ function mezclarCatalogoArchivo(rows) { const hi = rows.findIndex(r => r && r.so
   for (const r of rows.slice(hi + 1)) { const cod = norm(r?.[c.cod]); if (!cod || cod.length > 8 || !r[c.labor] || DB.tarCampo.some(t => String(t.cod).toUpperCase() === cod)) continue; const j = N(r[c.jornal]), i = N(r[c.integral]); DB.tarCampo.push({ cod, contab: r[c.contab] ?? '', grupo: r[c.grupo] || '', cc: r[c.cc] ?? '', labor: String(r[c.labor]), status: String(r[c.status] || 'activo').trim(), cuenta: r[c.cuenta] || '', subgrupo: r[c.grupo] || '', unidad: norm(r[c.unidad]) || 'JORNAL', jornal: j, integral: i, diario: r2(j + i) }); n++; }
   if (n) { reindex(); audit('Catálogo de labores', n + ' labores nuevas desde ' + 'archivo BASE EMPAQUE'); } return n; }
 /* ===== Empaque · Reportes: BASE EMPAQUE (ver, descargar y cargar en el mismo formato del archivo BASE EMPAQUE SEM xx) ===== */
-const EMP_TAB_ACC = { reg: ['JEFE_EMPAQUE', 'MAYORDOMO_EMP', 'ADMIN'], conv: ['ADMIN', 'ANALISTA'], rep: ['ADMIN', 'ANALISTA'] };
+const EMP_TAB_ACC = { reg: ['JEFE_EMPAQUE', 'MAYORDOMO_EMP', 'ADMIN', 'ASIST_NOM' /* temporal (17/12/2026): hasta que el registro lo maneje solo el jefe de empaque; quitar 'ASIST_NOM' para cerrarlo */], conv: ['ADMIN', 'ANALISTA'], rep: ['ADMIN', 'ANALISTA'] };
 const empTabOk = t => EMP_TAB_ACC[t].includes(PERF()?.id);
 const JEFE_EMP_DEF = { 'EMPAQUE A': 'QUIMI', 'EMPAQUE B': 'MOLINA', 'EMPAQUE C': 'CRUZ' };
 function jefesEmp() { const C = DB.config; C.jefesEmp = C.jefesEmp || {}; for (const g of EMP_CC) if (!C.jefesEmp[g]) C.jefesEmp[g] = { alias: JEFE_EMP_DEF[g], nombre: '', usuario: '', ced: '', desde: '' }; return C.jefesEmp; }
