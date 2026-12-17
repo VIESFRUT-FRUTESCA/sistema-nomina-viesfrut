@@ -217,6 +217,9 @@ function reindex() {
   ['LC17D', 'LC17B'].forEach(c => IX.codCargo.set(c, 'BOMBERO'));
   IX.empCod = new Map(DB.empAut.filas.map(f => [f.cod, f]));
   IX.haciendas = DB.fla.map(f => f.hacienda);
+  { const zh = new Map(); DB.fla.forEach(f => { const z = zonaTxt(f.sector); if (z !== f.sector) f.sector = z; zh.set(f.hacienda, z); });
+    DB.lotes.forEach(l => { const z = zh.get(l.hacienda) || zonaTxt(l.sector); if (z && z !== l.sector) l.sector = z; });
+    (DB.usuarios || []).forEach(u => { if (Array.isArray(u.sectores) && u.sectores.some(x => zonaTxt(x) !== x)) u.sectores = u.sectores.map(zonaTxt); }); }
   IX.sectores = uniq(DB.fla.map(f => f.sector));
   IX.maxFecha = DB.labores.reduce((m, l) => l.f > m ? l.f : m, '');
   const wk = {};
@@ -225,10 +228,49 @@ function reindex() {
   IX.refFecha = k ? wk[k].f : (IX.maxFecha || todayIso());
 }
 function personaDe(l) { return (l.ced && IX.pByCed.get(l.ced)) || IX.pByNom.get(norm(l.nom)) || null; }
-function sectorDe(h) {
-  const f = IX.fla.get(h); if (f) return f.sector;
-  const first = IX.haciendas.find(x => String(h || '').startsWith(x) || String(h || '').includes(x));
-  return first ? IX.fla.get(first).sector : 'OTROS';
+/* ---------- Zonas (grupos de haciendas, antes «sector») y sectores A/B/C dentro de cada hacienda (antes «área» del lote) ----------
+   Los cambios rigen desde una fecha de corte (inicio de mes o de año): los cortes anteriores conservan la estructura con que se trabajaron. */
+const zonaTxt = s => String(s || '').trim().toUpperCase().replace(/^SECTOR\s+(I{1,3}|IV|V)$/, 'ZONA $1');
+const secLote = a => { const s = String(a || '').trim().toUpperCase().replace(/^SECTOR\s+/, ''); if (!s) return 'A'; if (/^PREVISORA\s*1$/.test(s)) return 'A'; if (/^PREVISORA\s*2$/.test(s)) return 'B'; return s; };
+const ZONAS_BASE = ['ZONA I', 'ZONA II', 'ZONA III'], SECTORES_LOTE = ['A', 'B', 'C', 'D', 'E'];
+function vigenteEn(tipo, clave, actual, fecha) { // valor que regía en la fecha según el historial de cambios
+  if (!fecha) return actual; let v = actual;
+  const H = (DB.config.histEstructura || []).filter(h => h.tipo === tipo && h.clave === clave).sort((a, b) => b.desde.localeCompare(a.desde) || String(b.ts).localeCompare(String(a.ts)));
+  for (const h of H) if (fecha < h.desde) v = h.antes;
+  return v;
+}
+function regCambioEstructura(tipo, clave, antes, despues, desde) {
+  const H = (DB.config.histEstructura = DB.config.histEstructura || []), h0 = H.find(h => h.tipo === tipo && h.clave === clave && h.desde === desde);
+  if (h0) { h0.despues = despues; h0.ts = new Date().toISOString(); h0.u = USR?.usuario || ''; if (h0.antes === despues) H.splice(H.indexOf(h0), 1); } // varios ajustes en el mismo corte quedan como un solo cambio
+  else H.push({ tipo, clave, antes, despues, desde, u: USR?.usuario || '', ts: new Date().toISOString() });
+  audit(tipo === 'ZONA' ? 'Zona de hacienda cambiada' : 'Sector de lote cambiado', `${clave}: ${antes || '—'} → ${despues} · rige desde ${fmtDate(desde)}`);
+}
+function sectorDe(h, fecha) { // zona de la hacienda en la fecha (por defecto hoy: los cambios programados rigen desde su corte)
+  fecha = fecha || todayIso();
+  let f = IX.fla.get(h); if (!f) { const first = IX.haciendas.find(x => String(h || '').startsWith(x) || String(h || '').includes(x)); f = first ? IX.fla.get(first) : null; }
+  if (!f) return 'OTROS'; return vigenteEn('ZONA', f.hacienda, zonaTxt(f.sector), fecha);
+}
+const zonaDe = sectorDe;
+/* Sector de un lote: solo existe cuando la hacienda está dividida entre dos o más administradores (Parámetros › Administradores por sector):
+   cada administrador es un sector (A, B, C… en el orden de la división). Con un solo administrador toda la hacienda es Sector A.
+   El personal operativo se sigue asignando por lotes. */
+function sectorActualLote(l) {
+  const A = typeof adminsHac === 'function' ? adminsHac(l.hacienda) : []; if (A.length <= 1) return 'A';
+  const k = typeof loteKey === 'function' ? loteKey(l.lote) : String(l.lote), i = A.findIndex(a => (a.lotes || []).includes(k));
+  return i < 0 ? 'SIN ASIGNAR' : (SECTORES_LOTE[i] || String(i + 1));
+}
+const sectorLoteDe = (l, fecha) => vigenteEn('SECTOR', l.hacienda + '|' + String(l.lote).toUpperCase(), sectorActualLote(l), fecha || todayIso());
+const cambiosProgramados = () => (DB.config.histEstructura || []).filter(h => h.desde > todayIso()).sort((a, b) => a.desde.localeCompare(b.desde));
+function pedirVigencia(txt) {
+  return new Promise(res => {
+    const hoy = todayIso(), y = +hoy.slice(0, 4), m = +hoy.slice(5, 7), p2 = n => String(n).padStart(2, '0');
+    const m0 = hoy.slice(0, 7) + '-01', nx = m === 12 ? `${y + 1}-01-01` : `${y}-${p2(m + 1)}-01`, a0 = `${y}-01-01`, a1 = `${y + 1}-01-01`;
+    modal(`<h3>¿Desde qué corte rige el cambio?</h3><p class="sub">${txt}</p><p class="small">Los cortes anteriores (meses o años ya trabajados) conservan la estructura con que se registraron; reportes, cumplimiento y responsabilidades de esos periodos no cambian.</p>
+     <div class="fgrid"><label class="f w2">Vigente desde<select id="vgS">${opts([{ v: m0, l: 'Inicio de este mes · ' + fmtDate(m0) }, { v: nx, l: 'Inicio del próximo mes · ' + fmtDate(nx) }, { v: a0, l: 'Inicio de este año · ' + fmtDate(a0) }, { v: a1, l: 'Inicio del próximo año · ' + fmtDate(a1) }], m0)}</select></label></div>
+     <div class="row" style="margin-top:12px"><button class="btn pri" id="vgOk">Aplicar cambio</button><button class="btn" id="vgNo">Cancelar</button></div>`, () => {
+      $('#vgOk').onclick = () => { const v = $('#vgS').value; closeModal(); res(v); }; $('#vgNo').onclick = () => { closeModal(); res(null); };
+    });
+  });
 }
 function hacBase(h) { if (IX.fla.has(h)) return h; return IX.haciendas.find(x => String(h || '').startsWith(x)) || h; }
 function esAfiliado(p, est) {

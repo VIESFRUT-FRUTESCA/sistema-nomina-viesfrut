@@ -23,7 +23,7 @@ function bindGrid(root, rows, onChange, onDel) {
 const PR = { tab: 'gen', hac: '' };
 function renderParametros(host) {
   PR._last = host || null;
-  const tabs = [['gen', 'Configuración'], ['mc', 'Matriz de cargos'], ['mlot', 'Lotes y áreas de producción'], ['lot', 'Lotes y asignaciones'], ['fla', 'Esquema autorizado (FLA)'], ['prog', 'Programa de campo'], ['lc', 'Labores por cargo'], ['adm', 'Administradores por lote'], ['tc', 'Tarifario campo'], ['tco', 'Tarifario contratista'], ['cal', 'Calendario'], ['cortes', 'Calendario de pagos']];
+  const tabs = [['gen', 'Configuración'], ['mc', 'Matriz de cargos'], ['mlot', 'Lotes y áreas de producción'], ['lot', 'Lotes y asignaciones'], ['fla', 'Esquema autorizado (FLA)'], ['prog', 'Programa de campo'], ['lc', 'Labores por cargo'], ['adm', 'Administradores por sector'], ['tc', 'Tarifario campo'], ['tco', 'Tarifario contratista'], ['cal', 'Calendario'], ['cortes', 'Calendario de pagos']];
   $$('#prBody').forEach(e => e.remove()); // evita dos #prBody (Parámetros y Configuración de campo)
   if (host) { const vp = $('#v-param'); if (vp) vp.innerHTML = ''; PR.tab = host.tab; $(host.el).innerHTML = '<div id="prBody"></div>'; }
   else {
@@ -72,11 +72,11 @@ function renderParametros(host) {
     $$('.eaG').forEach(i => i.onchange = () => { T.filas[+i.dataset.fi].grupo = i.value; done(); });
     $$('.eaJ').forEach(i => i.onchange = () => { T.filas[+i.dataset.fi].jornal = i.value === '' ? null : N(i.value); done(); });
   } else if (PR.tab === 'fla') {
-    const F = [{k: 'sector', h: 'Sector', w: 90}, {k: 'hacienda', h: 'Hacienda', w: 150}, {k: 'ha', h: 'Hectáreas', type: 'n', w: 80}, ...CARGOS.map(c => ({k: 'cargos.' + c, h: c, type: 'n', w: 60, get: r => r.cargos[c]})), {k: 'tot', h: 'Total', ro: 1, type: 'n', d: 0, get: r => sum(CARGOS, c => r.cargos[c])}, {k: 'pha', h: 'Pers/ha', ro: 1, type: 'n', d: 3, get: r => r.ha ? sum(CARGOS, c => r.cargos[c]) / r.ha : 0}, {k: 'admin', h: 'Admin.', type: 'n', w: 55}, {k: 'bodeguero', h: 'Bodeg.', type: 'n', w: 55}];
+    const F = [{k: 'sector', h: 'Zona', ro: 1, get: r => zonaTxt(r.sector)}, {k: 'hacienda', h: 'Hacienda', w: 150}, {k: 'ha', h: 'Hectáreas', type: 'n', w: 80}, ...CARGOS.map(c => ({k: 'cargos.' + c, h: c, type: 'n', w: 60, get: r => r.cargos[c]})), {k: 'tot', h: 'Total', ro: 1, type: 'n', d: 0, get: r => sum(CARGOS, c => r.cargos[c])}, {k: 'pha', h: 'Pers/ha', ro: 1, type: 'n', d: 3, get: r => r.ha ? sum(CARGOS, c => r.cargos[c]) / r.ha : 0}, {k: 'admin', h: 'Admin.', type: 'n', w: 55}, {k: 'bodeguero', h: 'Bodeg.', type: 'n', w: 55}];
     B.innerHTML = `<h3>Fuerza laboral autorizada (FLA) por hacienda y cargo</h3><p class="sub">Personas autorizadas por día. Referencia: deshojador ≈ ha/14 y lotero ≈ ha/7.</p><div class="row" style="margin-bottom:10px"><button class="btn" id="flaAdd">+ Hacienda</button></div>${editGrid(DB.fla, F, {del: 1})}
     <p class="small">Total autorizado: <b>${fmt0(sum(DB.fla, f => sum(CARGOS, c => f.cargos[c])))}</b> personas en ${fmt(sum(DB.fla, f => f.ha))} ha.</p>`;
     bindGrid(B, DB.fla, () => { done(); }, () => { done(); renderParametros(PR._last); });
-    $('#flaAdd').onclick = async () => { const n = await pedir('Nombre de la hacienda:'); if (!n) return; DB.fla.push({ sector: 'SECTOR I', hacienda: norm(n), ha: 0, cargos: Object.fromEntries(CARGOS.map(c => [c, 0])), admin: 0, bodeguero: 0 }); done(); renderParametros(PR._last); };
+    $('#flaAdd').onclick = async () => { const n = await pedir('Nombre de la hacienda:'); if (!n) return; DB.fla.push({ sector: 'ZONA I', hacienda: norm(n), ha: 0, cargos: Object.fromEntries(CARGOS.map(c => [c, 0])), admin: 0, bodeguero: 0 }); done(); renderParametros(PR._last); };
   } else if (PR.tab === 'prog') {
     DB.config.progCampo = DB.config.progCampo || {}; DB.config.empresaHac = DB.config.empresaHac || {};
     const labs = DB.tarCampo.filter(t => areaDe(t.cod) === 'CAMPO');
@@ -115,11 +115,11 @@ function renderParametros(host) {
     const rows = DB.lotes.filter(l => l.hacienda === PR.hac);
     const asig = ['LOTERO', 'DESHOJADOR', 'DESTALLADOR', 'REGADOR', 'CONTROLADOR DE MALEZA', 'SELECTOR', 'DESCHANTADOR'].filter(c => c !== 'DESTALLADOR' || DB.config.destalleSeparado);
     B.innerHTML = `<div class="row" style="margin-bottom:10px"><label class="f">Hacienda<select id="loH">${opts(IX.haciendas, PR.hac)}</select></label><button class="btn" id="loAdd">+ Lote</button><span class="small muted">${rows.length} lotes · ${fmt(sum(rows, l => l.ha))} ha</span></div>
-    ${editGrid(rows, [{k: 'sector', h: 'Sector', w: 80}, {k: 'area', h: 'Área', w: 40}, {k: 'lote', h: 'Lote', w: 50}, {k: 'ha', h: 'Ha', type: 'n', w: 70}, ...asig.map(a => ({k: a, h: a, w: 210}))], {del: 1, h: 600})}<datalist id="dlNom">${DB.personal.map(p => `<option value="${esc(p.nombre)}">`).join('')}</datalist>`;
+    ${editGrid(rows, [{k: 'sector', h: 'Zona', ro: 1}, {k: 'area', h: 'Sector', ro: 1, get: r => sectorLoteDe(r)}, {k: 'lote', h: 'Lote', w: 50}, {k: 'ha', h: 'Ha', type: 'n', w: 70}, ...asig.map(a => ({k: a, h: a, w: 210}))], {del: 1, h: 600})}<datalist id="dlNom">${DB.personal.map(p => `<option value="${esc(p.nombre)}">`).join('')}</datalist>`;
     $$('#prBody input[type=text]').forEach(i => { if (asig.includes(i.dataset.k)) i.setAttribute('list', 'dlNom'); });
     bindGrid(B, rows, () => done(), () => { DB.lotes = DB.lotes.filter(l => l.hacienda !== PR.hac).concat(rows); done(); renderParametros(PR._last); });
     $('#loH').onchange = e => { PR.hac = e.target.value; renderParametros(PR._last); };
-    $('#loAdd').onclick = () => { DB.lotes.push({ sector: IX.fla.get(PR.hac)?.sector || '', hacienda: PR.hac, area: '', lote: String(rows.length + 1), ha: 0 }); done(); renderParametros(PR._last); };
+    $('#loAdd').onclick = () => { DB.lotes.push({ sector: sectorDe(PR.hac), hacienda: PR.hac, area: 'A', lote: String(rows.length + 1), ha: 0 }); done(); renderParametros(PR._last); };
   } else if (PR.tab === 'cal') {
     B.innerHTML = `<h3>Calendario operativo</h3><p class="sub">Semanas de lunes a domingo; 13 periodos de 4 semanas (el periodo 13 absorbe la semana 53).</p>${editGrid(DB.calendario, [{k: 'anio', h: 'Año operativo', type: 'n', w: 80}, {k: 'inicio', h: 'Inicio semana 1 (AAAA-MM-DD)', w: 120}, {k: 'fin', h: 'Fin del año', w: 120}, {k: 'semanas', h: '# semanas', type: 'n', w: 60}])}`;
     bindGrid(B, DB.calendario, () => { _opCache.clear(); done(); });

@@ -60,7 +60,7 @@ function renderBI(H) {
    <label class="f">Ver por<select id="biC">${opts(['Semana', 'Periodo'], BI.corte)}</select></label>
    <label class="f">Desde<select id="biD">${opts(Array.from({ length: BI.corte === 'Semana' ? weeksOfYear(BI.anio) : 13 }, (_, i) => ({ v: i + 1, l: (BI.corte === 'Semana' ? 'Sem ' : 'P') + (i + 1) })), BI.desde)}</select></label>
    <label class="f">Hasta<select id="biH">${opts(Array.from({ length: BI.corte === 'Semana' ? weeksOfYear(BI.anio) : 13 }, (_, i) => ({ v: i + 1, l: (BI.corte === 'Semana' ? 'Sem ' : 'P') + (i + 1) })), BI.hasta)}</select></label>
-   <label class="f">Sector<select id="biS">${opts(sectores, BI.sector, 'GENERAL (todos)')}</select></label>
+   <label class="f">Zona<select id="biS">${opts(sectores, BI.sector, 'GENERAL (todos)')}</select></label>
    <label class="f">Hacienda<select id="biHa">${opts(hacs, BI.hac, 'TODAS')}</select></label>
    ${BI.sector || BI.hac ? '<button class="btn" id="biX">✕ Quitar filtros</button>' : ''}<span class="small muted" style="margin-left:auto">${periodTxt}</span></div></div>
   <div class="kpis">
@@ -77,7 +77,7 @@ function renderBI(H) {
    ${BI.met === 'COSECHA' ? `<div class="card"><h3>Racimos cosechados por ${BI.corte.toLowerCase()}</h3><p class="sub">Autorizado = racimos ÷ ${fmt0(DB.config.racimosPersonaDia)} racimos por persona/día.</p>${biLine(serie.map(x => x.x), serie.map(x => x.lbl)).replace(/k<\/text>/g, 'k</text>')}</div>` : ''}
    ${cg.length ? `<div class="card"><h3>Campo por cargo · real vs autorizado</h3><p class="sub">Total de personas-día en el periodo.</p>${biHBar(cg.filter(x => x.a || x.r).map(x => ({ k: x.c, lbl: x.c.replace('CONTROLADOR DE ', 'CTRL. ').replace('LOTERO POLIVALENTE', 'POLIVALENTE'), r: x.r, a: x.a })))}</div>` : ''}
    <div class="card biW2"><h3>Mapa de calor · hacienda × ${BI.corte.toLowerCase()}</h3><p class="sub">% de cumplimiento ${M.l.toLowerCase()}. Verde en rango · ámbar desvío · rojo crítico. Clic en una hacienda para filtrar.</p>
-    <div class="tw" style="max-height:none"><table class="t biHeat"><thead><tr><th>Hacienda</th><th>Sector</th>${bks.map(b => `<th class="n">${pre}${b}</th>`).join('')}<th class="n">Prom./día</th><th class="n">Aut.</th>${BI.met !== 'CAMPO' ? `<th class="n">${BI.met === 'COSECHA' ? 'Racimos' : 'Cajas'}</th>` : ''}<th class="n">Total</th><th class="n">Costo</th></tr></thead><tbody>
+    <div class="tw" style="max-height:none"><table class="t biHeat"><thead><tr><th>Hacienda</th><th>Zona</th>${bks.map(b => `<th class="n">${pre}${b}</th>`).join('')}<th class="n">Prom./día</th><th class="n">Aut.</th>${BI.met !== 'CAMPO' ? `<th class="n">${BI.met === 'COSECHA' ? 'Racimos' : 'Cajas'}</th>` : ''}<th class="n">Total</th><th class="n">Costo</th></tr></thead><tbody>
     ${heat2.map(x => `<tr data-bh="${esc(x.h)}" class="${BI.hac === x.h ? 'sel' : ''}"><td><b>${esc(x.h)}</b></td><td class="small">${esc(x.sec)}</td>${x.c.map(s => `<td class="n" style="background:${biBg(s.cls)};color:${biCol(s.cls)}" title="${esc(x.h)} · ${fmtP(s.p)}">${s.p == null ? '·' : Math.round(s.p * 100)}</td>`).join('')}<td class="n">${fmt(x.tot.prom, 1)}</td><td class="n muted">${fmt(x.tot.aut, 1)}</td>${BI.met !== 'CAMPO' ? `<td class="n">${fmt0(x.tot.x)}</td>` : ''}<td class="n" style="background:${biBg(x.tot.s.cls)};color:${biCol(x.tot.s.cls)};font-weight:700">${fmtP(x.tot.s.p)}</td><td class="n">${fmt0(x.tot.costo)}</td></tr>`).join('')}</tbody></table></div></div>
   </div>`;
   const re = () => renderBI(H);

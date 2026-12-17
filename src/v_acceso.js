@@ -27,7 +27,7 @@ const MODS = [
   ['param', 'Parámetros', ['ver', 'editar']], ['datos', 'Datos y reportes', ['ver', 'exportar', 'importar']], ['accesos', 'Accesos y seguridad', ['ver', 'editar']]
 ];
 const ACT_LBL = { ver: 'Ver', crear: 'Ingresar', editar: 'Modificar / eliminar', aprobar: 'Aprobar', calcular: 'Calcular y exportar', cerrar: 'Cerrar semana', exportar: 'Exportar', importar: 'Importar / eliminar / restaurar' };
-const ALC_LBL = { TODO: 'Toda la empresa', SECTOR: 'Sectores asignados', HACIENDA: 'Haciendas asignadas', EMPAQUE: 'Empaques asignados' };
+const ALC_LBL = { TODO: 'Toda la empresa', SECTOR: 'Zonas asignadas', HACIENDA: 'Haciendas asignadas', EMPAQUE: 'Empaques asignados' };
 function darReportes(p) { if (p.permisos?.nomina?.includes('ver') || p.id === 'GG') p.permisos.reportes = ['ver', 'exportar']; if (p.permisos?.nomina?.includes('ver')) p.permisos.cierres = p.permisos.nomina.includes('cerrar') ? ['ver', 'cerrar'] : ['ver']; return p; }
 function perfilesBase() {
   const all = Object.fromEntries(MODS.map(([k, , a]) => [k, [...a]]));
@@ -51,7 +51,7 @@ function perfilesBase() {
       { dash: ['ver'], empaque: ['ver', 'crear', 'editar'], novedades: ['ver', 'crear'], personal: ['ver'] }),
     P('MAYORDOMO_EMP', 'Mayordomo de empaque', 'Registra a la gente de su empaque (A, B o C), la labor del día y sus novedades, igual que el jefe de empaque.', 'EMPAQUE', false,
       { dash: ['ver'], empaque: ['ver', 'crear', 'editar'], novedades: ['ver', 'crear'], personal: ['ver'] }),
-    P('SUPERVISOR', 'Supervisor de área', 'Revisa y aprueba (u observa) los días de campo, cosecha y empaque de su sector. Solo lectura del resto.', 'SECTOR', false,
+    P('SUPERVISOR', 'Supervisor de área', 'Revisa y aprueba (u observa) los días de campo, cosecha y empaque de su zona. Solo lectura del resto.', 'SECTOR', false,
       { dash: ['ver'], aprob: ['ver', 'aprobar'], registro: ['ver'], campo: ['ver', 'aprobar'], cosecha: ['ver', 'aprobar'], empaque: ['ver', 'aprobar'], novedades: ['ver'], personal: ['ver'] })
   ];
   L.forEach(darReportes); return L;
@@ -80,7 +80,7 @@ function estadoUsuario(u) {
 }
 function scopeHacs() {
   const p = PERF(); if (!p || p.alcance === 'TODO') return IX.haciendas;
-  if (p.alcance === 'SECTOR') return IX.haciendas.filter(h => (USR.sectores || []).includes(IX.fla.get(h)?.sector));
+  if (p.alcance === 'SECTOR') return IX.haciendas.filter(h => (USR.sectores || []).map(zonaTxt).includes(sectorDe(h)));
   if (p.alcance === 'HACIENDA') return IX.haciendas.filter(h => (USR.haciendas || []).includes(h));
   return [];
 }
@@ -124,11 +124,11 @@ function unidadesSemana(anio, sem) {
     if (!o) { o = { k, area: a, f: l.f, unidad: u, hac: hacBase(l.hac), n: 0, pers: new Set(), tot: 0, usrs: new Set() }; m.set(k, o); }
     o.n++; o.pers.add(l.ced || l.nom); o.tot += N(l.tot); if (l.usr) o.usrs.add(l.usr);
   }
-  return [...m.values()].map(o => ({ ...o, pers: o.pers.size, usrs: [...o.usrs].join(', '), st: estadoDia(o.area, o.f, o.unidad), sector: o.area === 'EMPAQUE' ? sectorDe(o.hac) : sectorDe(o.unidad) }));
+  return [...m.values()].map(o => ({ ...o, pers: o.pers.size, usrs: [...o.usrs].join(', '), st: estadoDia(o.area, o.f, o.unidad), sector: o.area === 'EMPAQUE' ? sectorDe(o.hac, o.f) : sectorDe(o.unidad, o.f) }));
 }
 function enScopeUnidad(o) {
   const p = PERF(); if (!p || p.alcance === 'TODO') return true;
-  if (p.alcance === 'SECTOR') return (USR.sectores || []).includes(o.sector);
+  if (p.alcance === 'SECTOR') return (USR.sectores || []).map(zonaTxt).includes(zonaTxt(o.sector));
   if (p.alcance === 'EMPAQUE') return o.area === 'EMPAQUE' && (USR.ccEmp || []).includes(o.unidad);
   return (USR.haciendas || []).includes(o.unidad);
 }
@@ -230,7 +230,7 @@ function renderPagos() {
   <div class="kpis">${k('Costo mano de obra · sem ' + PG.fin, money(last.costo || 0), vv(var_(last.costo, prev.costo)))}${k('Líquido pagado a trabajadores', money(last.liq || 0), `${fmt0(last.trab || 0)} trabajadores · IESS ${money(last.iess || 0)}`)}${k('Contratistas', money(last.contr || 0), vv(var_(last.contr, prev.contr)))}${k('Costo promedio por trabajador', money(last.trab ? last.ingreso / last.trab : 0), 'ingreso semanal por persona')}${k('Acumulado del periodo', money(sum(W, w => w.costo)), `${W.length} semanas · promedio ${money(sum(W, w => w.costo) / (W.length || 1))}`)}</div>
   <div class="card"><h3>Costo semanal por área</h3>${barChart(W.map(w => 'S' + w.s), [{name: 'Campo', values: W.map(w => w.CAMPO), color: '#2a78d6'}, {name: 'Cosecha', values: W.map(w => w.COSECHA), color: '#0c8f6b'}, {name: 'Empaque', values: W.map(w => w.EMPAQUE), color: '#b5602b'}, {name: 'Contratistas', values: W.map(w => w.contr), color: '#9aa0a6'}], {h: 280, bw: 90, dec: 0})}</div>
   <div class="card"><h3>Resumen por semana</h3>${tableHTML([{h: 'Semana', f: w => 'Sem ' + w.s}, {h: 'Desde', f: w => fmtDate(w.ini)}, {h: 'Trabajadores', k: 'trab', n: 1, d: 0}, {h: 'Campo', k: 'CAMPO', n: 1}, {h: 'Cosecha', k: 'COSECHA', n: 1}, {h: 'Empaque', k: 'EMPAQUE', n: 1}, {h: 'Novedades', k: 'NOVEDAD', n: 1}, {h: 'Ingreso semana (incl. ganados)', k: 'ingreso', n: 1}, {h: 'IESS', k: 'iess', n: 1}, {h: 'Descuentos', k: 'desc', n: 1}, {h: 'Líquido', k: 'liq', n: 1}, {h: 'Contratistas', k: 'contr', n: 1}, {h: 'Costo total', k: 'costo', n: 1}, {h: 'Estado nómina', html: w => `<span class="pill ${w.est === 'APROBADA' ? 'ok' : w.est === 'CERRADA' ? 'wa' : w.est === 'DEVUELTA' ? 'cr' : 'nd'}">${w.est}</span>`}], W, {foot: ['TOTAL', '', '', ...['CAMPO', 'COSECHA', 'EMPAQUE', 'NOVEDAD', 'ingreso', 'iess', 'desc', 'liq', 'contr', 'costo'].map(x => fmt(sum(W, w => w[x]))), '']})}</div>
-  <div class="card"><h3>Costo por hacienda en el periodo</h3>${tableHTML([{h: 'Hacienda', k: 'h'}, {h: 'Sector', k: 'sector'}, {h: 'Hectáreas', k: 'ha', n: 1}, {h: 'Personas', k: 'pers', n: 1, d: 0}, {h: 'Contratistas $', k: 'contr', n: 1}, {h: 'Costo total $', k: 'tot', n: 1}, {h: '$ por ha', f: x => x.ha ? x.tot / x.ha : 0, n: 1}, {h: '$ por ha/semana', f: x => x.ha ? x.tot / x.ha / (W.length || 1) : 0, n: 1}], byH, {foot: ['TOTAL', '', fmt(sum(byH, x => x.ha)), '', fmt(sum(byH, x => x.contr)), fmt(sum(byH, x => x.tot)), '', '']})}</div>`;
+  <div class="card"><h3>Costo por hacienda en el periodo</h3>${tableHTML([{h: 'Hacienda', k: 'h'}, {h: 'Zona', k: 'sector'}, {h: 'Hectáreas', k: 'ha', n: 1}, {h: 'Personas', k: 'pers', n: 1, d: 0}, {h: 'Contratistas $', k: 'contr', n: 1}, {h: 'Costo total $', k: 'tot', n: 1}, {h: '$ por ha', f: x => x.ha ? x.tot / x.ha : 0, n: 1}, {h: '$ por ha/semana', f: x => x.ha ? x.tot / x.ha / (W.length || 1) : 0, n: 1}], byH, {foot: ['TOTAL', '', fmt(sum(byH, x => x.ha)), '', fmt(sum(byH, x => x.contr)), fmt(sum(byH, x => x.tot)), '', '']})}</div>`;
   $('#pgA').onchange = e => { PG.anio = +e.target.value; renderPagos(); };
   $('#pgS').onchange = e => { PG.fin = +e.target.value; renderPagos(); };
   $('#pgN').onchange = e => { PG.n = +e.target.value; renderPagos(); };
@@ -241,7 +241,7 @@ function renderPagos() {
 /* ---------- ACCESOS Y SEGURIDAD (configuración) ---------- */
 const AC = { tab: 'usr', q: '' };
 function renderAccesos() {
-  const tabs = [['usr', 'Usuarios'], ['perf', 'Perfiles y permisos'], ['flujo', 'Flujo de trabajo y sectores'], ['aud', 'Auditoría']];
+  const tabs = [['usr', 'Usuarios'], ['perf', 'Perfiles y permisos'], ['flujo', 'Flujo de trabajo y zonas'], ['aud', 'Auditoría']];
   $('#v-accesos').innerHTML = `<h1 class="vt">Accesos y seguridad</h1><p class="vs">Solo se pueden crear usuarios para colaboradores registrados y activos en el sistema de nómina. Al procesar la salida del colaborador su acceso se bloquea automáticamente.</p>
   <div class="tabs2">${tabs.map(([k, l]) => `<button data-t="${k}" class="${AC.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div><div id="acBody"></div>`;
   $$('#v-accesos [data-t]').forEach(b => b.onclick = () => { AC.tab = b.dataset.t; renderAccesos(); });
@@ -285,9 +285,9 @@ function renderAccesos() {
      ${paso(6, 'Análisis', 'Gerencia General', 'Consulta el dashboard de cumplimiento y el análisis de pagos (costo por semana, área y hacienda).')}
     </div><div class="note">Buenas prácticas aplicadas: segregación de funciones (quien registra no aprueba, quien calcula no aprueba el pago), mínimo privilegio por alcance (hacienda, empaque o sector), bloqueo automático por salida, contraseñas cifradas (SHA-256 con sal), bloqueo por 5 intentos fallidos, cierre de sesión por 30 minutos de inactividad y auditoría de acciones. Los días anteriores al ${fmtDate(DB.config.inicioAprob)} (inicio del flujo de aprobación, configurable en Parámetros) se consideran carga histórica aprobada.</div>
     <div class="warnbox"><b>Limitación importante:</b> este sistema funciona como un archivo en el navegador de cada computadora. Los usuarios, datos y aprobaciones se guardan en esa computadora y navegador; no se sincronizan solos entre equipos (use Datos → Respaldo para trasladarlos). El control de accesos protege el uso normal, pero una persona con conocimientos técnicos y acceso al archivo podría saltarlo. Para trabajo simultáneo de varios usuarios en distintos equipos y seguridad completa se requiere llevar el sistema a un servidor con base de datos.</div></div>
-    <div class="card"><h3>Sectores de supervisión</h3><p class="sub">Cada supervisor aprueba los días de las haciendas de su(s) sector(es). El empaque se asigna al sector de la hacienda de donde viene la fruta.</p>
-     <table class="t"><thead><tr><th>Hacienda</th><th>Sector</th><th>Supervisores asignados</th></tr></thead><tbody>${DB.fla.map((f, i) => `<tr><td>${esc(f.hacienda)}</td><td>${ed ? `<select class="secSel" data-i="${i}">${opts(uniq([...DB.fla.map(x => x.sector), 'SECTOR I', 'SECTOR II', 'SECTOR III']).sort(), f.sector)}</select>` : esc(f.sector)}</td><td>${esc(DB.usuarios.filter(u => u.perfil === 'SUPERVISOR' && (u.sectores || []).includes(f.sector)).map(u => u.nombre).join(', ') || '—')}</td></tr>`).join('')}</tbody></table></div>`;
-    $$('.secSel').forEach(s => s.onchange = () => { DB.fla[+s.dataset.i].sector = s.value; reindex(); audit('Sector de hacienda cambiado', DB.fla[+s.dataset.i].hacienda + ' → ' + s.value); save(); renderAccesos(); });
+    <div class="card"><h3>Zonas de supervisión</h3><p class="sub">Cada supervisor aprueba los días de las haciendas de su(s) zona(s). El empaque se asigna a la zona de la hacienda de donde viene la fruta. Un cambio de zona rige desde el corte que elija (mes o año); los cortes anteriores conservan la zona anterior.</p>
+     <table class="t"><thead><tr><th>Hacienda</th><th>Zona</th><th>Supervisores asignados</th></tr></thead><tbody>${DB.fla.map((f, i) => `<tr><td>${esc(f.hacienda)}</td><td>${ed ? `<select class="secSel" data-i="${i}">${opts(uniq([...DB.fla.map(x => zonaTxt(x.sector)), ...ZONAS_BASE]).sort(), zonaTxt(f.sector))}</select>` : esc(f.sector)}</td><td>${esc(DB.usuarios.filter(u => u.perfil === 'SUPERVISOR' && (u.sectores || []).map(zonaTxt).includes(zonaTxt(f.sector))).map(u => u.nombre).join(', ') || '—')}</td></tr>`).join('')}</tbody></table></div>`;
+    $$('.secSel').forEach(s => s.onchange = async () => { const f = DB.fla[+s.dataset.i], antes = zonaTxt(f.sector), v = s.value; if (v === antes) return; const d = await pedirVigencia(`Zona de ${esc(f.hacienda)}: ${esc(antes)} → <b>${esc(v)}</b>`); if (d) { regCambioEstructura('ZONA', f.hacienda, antes, v, d); f.sector = v; DB.lotes.filter(l => l.hacienda === f.hacienda).forEach(l => l.sector = v); reindex(); save(); } renderAccesos(); });
   } else {
     const L = (DB.auditoria || []).slice().reverse().filter(a => !AC.q || norm(a.u + ' ' + a.n + ' ' + a.accion + ' ' + a.detalle).includes(norm(AC.q)));
     B.innerHTML = `<div class="card"><div class="row" style="margin-bottom:10px"><label class="f w2">Buscar<input type="search" id="uQ" value="${esc(AC.q)}"></label><button class="btn" id="auXls">Exportar</button><span class="small muted">${fmt0(L.length)} eventos (se guardan los últimos 6.000)</span></div>
@@ -332,7 +332,7 @@ async function eliminarUsuario(u) {
 function editUsuario(u) {
   const nuevo = !u; u = u || { id: 'U' + Date.now(), usuario: '', cedula: '', nombre: '', perfil: '', sectores: [], haciendas: [], ccEmp: [], activo: true };
   const activos = DB.personal.filter(p => !esPasivo(p));
-  const sectores = uniq(DB.fla.map(f => f.sector)).sort();
+  const sectores = uniq(DB.fla.map(f => zonaTxt(f.sector))).sort();
   modal(`<h3>${nuevo ? 'Nuevo usuario' : 'Editar usuario ' + esc(u.usuario)}</h3>
    <datalist id="dlAct">${activos.map(p => `<option value="${esc(p.cedula + ' - ' + p.nombre)}">${esc((p.cargo || '') + ' · ' + (p.cc || ''))}</option>`).join('')}</datalist>
    <div class="fgrid"><label class="f" style="grid-column:span 2">Colaborador (debe estar activo en nómina)<input type="text" id="uP" list="dlAct" value="${u.cedula ? esc(u.cedula + ' - ' + u.nombre) : ''}" ${nuevo ? '' : 'readonly'}></label>
@@ -343,11 +343,11 @@ function editUsuario(u) {
    <div class="card" style="margin-top:10px;padding:10px"><b class="small">Contraseña ${nuevo ? 'que usted asigna' : '(déjela vacía para no cambiarla)'}</b><div class="row" style="margin-top:6px"><label class="f">Contraseña<input type="text" id="uW" autocomplete="off" placeholder="mínimo 8 caracteres"></label><label class="f">Repetir<input type="text" id="uW2" autocomplete="off"></label><button class="btn sm" type="button" id="uWg">Generar</button></div>
     <label class="small" style="display:block;margin-top:6px"><input type="checkbox" id="uWc"> Pedir que la cambie en su primer ingreso</label></div>
    <div class="row" style="margin-top:12px"><button class="btn pri" id="uOk">Guardar</button><button class="btn" onclick="closeModal()">Cancelar</button>${!nuevo && u.id !== USR.id ? '<button class="btn dan right" id="uDel">Eliminar usuario</button>' : ''}</div>`, () => {
-    const sel = { sectores: new Set(u.sectores || []), haciendas: new Set(u.haciendas || []), ccEmp: new Set(u.ccEmp || []) };
+    const sel = { sectores: new Set((u.sectores || []).map(zonaTxt)), haciendas: new Set(u.haciendas || []), ccEmp: new Set(u.ccEmp || []) };
     const drawAlc = () => {
       const p = DB.perfiles.find(x => x.id === $('#uPf').value); if (!p) { $('#uAlc').innerHTML = ''; return; }
       const box = (k, list) => `<div class="chips" style="gap:10px;margin:6px 0 4px">${list.map(v => `<label class="small"><input type="checkbox" class="alc" data-k="${k}" value="${esc(v)}" ${sel[k].has(v) ? 'checked' : ''}> ${esc(v)}${k === 'sectores' ? ' <span class="muted">(' + esc(DB.fla.filter(f => f.sector === v).map(f => f.hacienda).join(', ')) + ')</span>' : ''}</label>`).join('')}</div>`;
-      $('#uAlc').innerHTML = `<p class="small"><b>${esc(p.nombre)}:</b> ${esc(p.desc)}</p>` + (p.alcance === 'SECTOR' ? '<b class="small">Sectores a cargo</b>' + box('sectores', sectores) : p.alcance === 'HACIENDA' ? '<b class="small">Haciendas a cargo</b>' + box('haciendas', IX.haciendas) : p.alcance === 'EMPAQUE' ? '<b class="small">Empaques a cargo</b>' + box('ccEmp', EMP_CC) : '<p class="small muted">Alcance: toda la empresa.</p>');
+      $('#uAlc').innerHTML = `<p class="small"><b>${esc(p.nombre)}:</b> ${esc(p.desc)}</p>` + (p.alcance === 'SECTOR' ? '<b class="small">Zonas a cargo</b>' + box('sectores', sectores) : p.alcance === 'HACIENDA' ? '<b class="small">Haciendas a cargo</b>' + box('haciendas', IX.haciendas) : p.alcance === 'EMPAQUE' ? '<b class="small">Empaques a cargo</b>' + box('ccEmp', EMP_CC) : '<p class="small muted">Alcance: toda la empresa.</p>');
       $$('.alc').forEach(c => c.onchange = () => c.checked ? sel[c.dataset.k].add(c.value) : sel[c.dataset.k].delete(c.value));
     };
     const info = () => {
@@ -372,7 +372,7 @@ function editUsuario(u) {
       if (nuevo && DB.usuarios.some(x => x.usuario === usr)) return err('Ese nombre de usuario ya existe.');
       if (nuevo && DB.usuarios.some(x => x.cedula === p.cedula)) return err('Este colaborador ya tiene un usuario. Edítelo en lugar de crear otro.');
       const pw = $('#uW').value.trim(); if (nuevo && !pw) return err('Asigne la contraseña del usuario.'); if (pw && pw.length < 8) return err('La contraseña debe tener al menos 8 caracteres.'); if (pw !== $('#uW2').value.trim()) return err('Las contraseñas no coinciden.');
-      if (pf.alcance === 'SECTOR' && !sel.sectores.size) return err('Asigne al menos un sector.');
+      if (pf.alcance === 'SECTOR' && !sel.sectores.size) return err('Asigne al menos una zona.');
       if (pf.alcance === 'HACIENDA' && !sel.haciendas.size) return err('Asigne al menos una hacienda.');
       if (pf.alcance === 'EMPAQUE' && !sel.ccEmp.size) return err('Asigne al menos un empaque.');
       if (u.id === USR.id && pf.id !== 'ADMIN' && !DB.usuarios.some(x => x.id !== USR.id && x.perfil === 'ADMIN' && estadoUsuario(x).ok)) return err('Debe existir al menos otro Administrador activo antes de cambiar su propio perfil.');
