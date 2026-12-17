@@ -90,6 +90,10 @@ function renderParametros(host) {
     <table class="t" style="max-width:520px"><thead><tr><th>Hacienda</th><th>Empresa</th></tr></thead><tbody>${IX.haciendas.map(h => `<tr><td>${esc(h)}</td><td><select class="pgE" data-h="${esc(h)}">${opts(['VIESFRUT', 'FRUTESCA'], empresaDeHac(h))}</select></td></tr>`).join('')}</tbody></table>
     <h3 style="margin-top:16px">Administradores de finca</h3><p class="sub">El administrador a cargo se toma del usuario con perfil “Jefe de área · Campo” asignado a la hacienda (Accesos y seguridad); si no hay, del listado de personal (cargo Administrador en esa hacienda).</p>
     <table class="t" style="max-width:720px"><thead><tr><th>Hacienda</th><th>Administrador</th><th>Origen</th></tr></thead><tbody>${IX.haciendas.map(h => { const a = adminCampo(h); return `<tr><td>${esc(h)}</td><td>${esc(a?.p?.nombre || '—')}</td><td class="small muted">${a ? (a.fuente === 'listado' ? 'listado de personal' : 'usuario del sistema') : 'sin asignar'}</td></tr>`; }).join('')}</tbody></table>`;
+    { PR.frF = PR.frF || todayIso(); const woP = opInfo(PR.frF), colsP = COL_LOTE.filter(c => c !== 'DESTALLADOR' || DB.config.destalleSeparado), rrP = () => renderParametros(PR._last);
+      B.insertAdjacentHTML('beforeend', `<h3 style="margin-top:16px">Frecuencia de cada labor y condición de pago</h3><p class="sub">Aquí se modifican; en Campo (Asignación de lotes) se muestran solo como consulta.</p>` + frecCondHTML(woP, esAdminSis() || can('param', 'editar'), colsP));
+      B.querySelector('#frPrev').onclick = () => { PR.frF = addDays(PR.frF, -7); rrP(); }; B.querySelector('#frNext').onclick = () => { PR.frF = addDays(PR.frF, 7); rrP(); };
+      bindFrecCond(woP, rrP); }
     const setP = (c, k, v) => { DB.config.progCampo[c] = { ...(DB.config.progCampo[c] || {}), [k]: v }; done(); renderParametros(PR._last); };
     $$('.pgC').forEach(i => i.onchange = () => setP(i.dataset.c, 'cod', i.value));
     $$('.pgK').forEach(i => i.onchange = () => setP(i.dataset.c, i.dataset.k, N(i.value)));
