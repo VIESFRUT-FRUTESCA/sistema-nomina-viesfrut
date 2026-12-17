@@ -2564,8 +2564,8 @@ const esPersonalCampo = p => p && !esPasivo(p) && p.nomina !== 'ADMINISTRATIVA' 
 function laboresCampoList() { return DB.tarCampo.filter(t => areaDe(t.cod) === 'CAMPO' && norm(t.status) !== 'INACTIVO'); }
 /* ---------- División de una hacienda entre administradores por lotes (Configuración › Administradores por lote) ---------- */
 const loteKey = x => { const s = String(x ?? '').trim().toUpperCase(); return /^\d+$/.test(s) ? String(+s) : s; };
-const parseLotes = s => { const out = []; String(s || '').replace(/(\d)\s*(?:-|al|a|hasta)\s*(\d)/gi, '$1-$2').split(/[,;\s]+/).filter(Boolean).forEach(t => { const m = t.match(/^(\d+)-(\d+)$/); if (m) { const a = +m[1], b = +m[2]; for (let i = Math.min(a, b); i <= Math.max(a, b); i++) out.push(String(i)); } else if (!/^(Y|E|DEL|LOTE|LOTES)$/i.test(t)) out.push(loteKey(t)); }); return uniq(out); };
-const rangoTxt = L => { const n = L.filter(x => /^\d+$/.test(x)).map(Number).sort((a, b) => a - b), o = L.filter(x => !/^\d+$/.test(x)), r = []; for (let i = 0; i < n.length; i++) { let j = i; while (j + 1 < n.length && n[j + 1] === n[j] + 1) j++; r.push(j > i ? n[i] + '-' + n[j] : String(n[i])); i = j; } return [...r, ...o].join(', '); };
+const parseLotes = s => { const out = []; String(s || '').replace(/(\d)\s*(?:-|al|a|hasta)\s*(\d)/gi, '$1-$2').split(/[,;\s]+/).filter(Boolean).forEach(t => { const m = t.match(/^(\d+)-(\d+)$/), mp = t.toUpperCase().match(/^([A-Z]+\d*\.)(\d+)-(?:\1)?(\d+)$/); if (m) { const a = +m[1], b = +m[2]; for (let i = Math.min(a, b); i <= Math.max(a, b); i++) out.push(String(i)); } else if (mp) { const a = +mp[2], b = +mp[3]; for (let i = Math.min(a, b); i <= Math.max(a, b); i++) out.push(mp[1] + i); } else if (!/^(Y|E|DEL|LOTE|LOTES)$/i.test(t)) out.push(loteKey(t)); }); return uniq(out); };
+const rangoTxt = L => { const n = L.filter(x => /^\d+$/.test(x)).map(Number).sort((a, b) => a - b), o = L.filter(x => !/^\d+$/.test(x)), r = []; for (let i = 0; i < n.length; i++) { let j = i; while (j + 1 < n.length && n[j + 1] === n[j] + 1) j++; r.push(j > i ? n[i] + '-' + n[j] : String(n[i])); i = j; } const g = new Map(), sueltos = []; o.forEach(x => { const m = String(x).match(/^([A-Z]+\d*\.)(\d+)$/i); if (m) { if (!g.has(m[1])) g.set(m[1], []); g.get(m[1]).push(+m[2]); } else sueltos.push(x); }); for (const [p, v] of g) { v.sort((a, b) => a - b); for (let i = 0; i < v.length; i++) { let j = i; while (j + 1 < v.length && v[j + 1] === v[j] + 1) j++; r.push(j > i ? p + v[i] + '-' + p + v[j] : p + v[i]); i = j; } } return [...r, ...sueltos].join(', '); };
 function adminsHac(hac) {
   const C = DB.config; if (!C.adminLotes) C.adminLotes = {};
   if (!C.adminLotesIni) {
@@ -2594,18 +2594,24 @@ function renderAdminLotes(B, done) {
   const C = () => { const M = DB.config.adminLotes; if (!M[hac]) M[hac] = []; return M[hac]; };
   const acceso = () => { for (const a of C()) if (a.ced) for (const u of DB.usuarios.filter(u => u.cedula === a.ced)) { if (perfilDe(u)?.alcance === 'HACIENDA' && !(u.haciendas || []).includes(hac)) u.haciendas = [...(u.haciendas || []), hac]; if (perfilDe(u)?.alcance === 'SECTOR') { const sc = IX.fla.get(hac)?.sector; if (sc && !(u.sectores || []).includes(sc)) u.sectores = [...(u.sectores || []), sc]; } } }; // cada administrador queda con acceso a su hacienda/sector
   const ok = det => { acceso(); audit('Administradores por sector', hac + ': ' + det); done(); renderParametros(PR._last); };
-  const mapaSec = () => new Map(DB.lotes.filter(l => l.hacienda === hac).map(l => [String(l.lote).toUpperCase(), sectorActualLote(l)]));
-  /* aplica un cambio de la división; si cambia el sector de algún lote, pide desde qué corte rige y lo deja en el historial */
-  const conCorte = async (mutar, det) => { const antes = mapaSec(), copia = JSON.parse(JSON.stringify(C())); mutar(); const desp = mapaSec(), dif = [...desp].filter(([k, v]) => antes.get(k) !== v);
-    if (!dif.length) return ok(det);
-    const d = await pedirVigencia(`${esc(hac)} · ${esc(det)}<br>Cambian de sector ${dif.length} lote(s): ${dif.slice(0, 12).map(([k, v]) => `${esc(k)} (${esc(antes.get(k))} → ${esc(v)})`).join(', ')}${dif.length > 12 ? '…' : ''}`);
-    if (!d) { DB.config.adminLotes[hac] = copia; return renderParametros(PR._last); }
-    dif.forEach(([k, v]) => regCambioEstructura('SECTOR', hac + '|' + k, antes.get(k), v, d)); ok(det); };
+  const conCorte = (mutar, det) => divCambio(hac, () => mutar(), det, okk => okk ? ok(det) : renderParametros(PR._last));
   $('#alAdd').onclick = () => conCorte(() => C().push({ ced: '', nombre: 'ADMINISTRADOR ' + (C().length + 1), lotes: [] }), 'nuevo administrador (sector ' + (SECTORES_LOTE[C().length] || '') + ')');
   $$('[data-aln]').forEach(x => x.onchange = () => { C()[+x.dataset.aln].nombre = norm(x.value); ok('nombre ' + norm(x.value)); });
   $$('[data-alp]').forEach(x => x.onchange = () => { const a = C()[+x.dataset.alp], p = IX.pByCed.get(x.value); a.ced = x.value; if (p) a.nombre = p.nombre; ok('vinculado ' + (p?.nombre || '—')); });
   $$('[data-all]').forEach(x => x.onchange = () => { const a = C()[+x.dataset.all], L = parseLotes(x.value); conCorte(() => { a.lotes = L; }, (a.nombre || '') + ' → lotes ' + rangoTxt(L)); });
   $$('[data-ald]').forEach(b => b.onclick = async () => { const i = +b.dataset.ald, a = C()[i]; if (!await confirmar('¿Quitar a ' + (a.nombre || 'este administrador') + ' de la división de ' + hac + '?')) return; conCorte(() => C().splice(i, 1), 'quitado ' + (a.nombre || '')); });
+}
+/* cambio en la división de una hacienda por sectores: si algún lote cambia de sector, pide desde qué corte rige y lo deja en el historial */
+async function divCambio(hac, mutar, det, fin) {
+  const M = DB.config.adminLotes || (DB.config.adminLotes = {}); if (!M[hac]) M[hac] = [];
+  const mapa = () => new Map(DB.lotes.filter(l => l.hacienda === hac).map(l => [String(l.lote).toUpperCase(), sectorActualLote(l)]));
+  const antes = mapa(), copia = JSON.parse(JSON.stringify(M[hac])); mutar(M[hac]); const desp = mapa(), dif = [...desp].filter(([k, v]) => antes.get(k) !== v);
+  if (dif.length) {
+    const d = await pedirVigencia(`${esc(hac)} · ${esc(det)}<br>Cambian de sector ${dif.length} lote(s): ${dif.slice(0, 12).map(([k, v]) => `${esc(k)} (${esc(antes.get(k))} → ${esc(v)})`).join(', ')}${dif.length > 12 ? '…' : ''}`);
+    if (!d) { M[hac] = copia; return fin(false); }
+    dif.forEach(([k, v]) => regCambioEstructura('SECTOR', hac + '|' + k, antes.get(k), v, d));
+  }
+  audit('División por sectores', hac + ': ' + det); fin(true);
 }
 function adminCampo(hac) {
   if (PERF()?.id === 'JEFE_CAMPO' && (USR.haciendas || []).includes(hac)) return { p: IX.pByCed.get(USR.cedula), fuente: 'clave' };
@@ -6788,6 +6794,42 @@ const lotSinLotero = l => !String(l.LOTERO || '').trim();
 function lotResumen(hacs) {
   return hacs.map(h => { const L = lotDe(h); return { h, sector: sectorDe(h), secs: uniq(L.map(l => sectorLoteDe(l))).sort(), n: L.length, ha: r2(sum(L, l => N(l.ha))), renov: r2(sum(L, l => N(l.haRenov))), vir: r2(sum(L, l => N(l.haVirosis))), prod: r2(sum(L, lotProd)), sinLot: L.filter(lotSinLotero).length, fla: N(IX.fla.get(h)?.ha) }; });
 }
+/* sectores de una hacienda (división por administradores); sin división = Sector A con todos sus lotes */
+function lotSectoresDe(h) {
+  const A = adminsHac(h), L = lotDe(h);
+  if (A.length <= 1) return [{ letra: 'A', i: 0, a: A[0] || null, L }];
+  const S = A.map((a, i) => ({ letra: SECTORES_LOTE[i] || String(i + 1), i, a, L: L.filter(l => sectorLoteDe(l) === (SECTORES_LOTE[i] || String(i + 1))) }));
+  const sin = L.filter(l => !S.some(x => x.L.includes(l))); if (sin.length) S.push({ letra: 'SIN ASIGNAR', i: -1, a: null, L: sin });
+  return S;
+}
+/* Cuadro general Zona › Hacienda › Sector, con distribución de zonas y sectores en cada línea */
+function lotCuadroHTML(hacs, ed, conFla) {
+  const R = lotResumen(hacs), tot = sum(R, r => r.ha), zonas = uniq([...R.map(r => r.sector), ...ZONAS_BASE]).sort();
+  const num = L => ({ n: L.length, ha: r2(sum(L, l => N(l.ha))), renov: r2(sum(L, l => N(l.haRenov))), vir: r2(sum(L, l => N(l.haVirosis))), prod: r2(sum(L, lotProd)), sin: L.filter(lotSinLotero).length });
+  const cel = (x, b) => `<td class="n">${x.n}</td><td class="n">${b ? '<b>' + fmt(x.ha) + '</b>' : fmt(x.ha)}</td><td class="n">${x.renov ? fmt(x.renov) : ''}</td><td class="n">${x.vir ? fmt(x.vir) : ''}</td><td class="n">${b ? '<b>' + fmt(x.prod) + '</b>' : fmt(x.prod)}</td><td class="n">${tot ? fmt(x.ha / tot * 100, 1) + '%' : ''}</td><td class="n ${x.sin ? 'c-wa' : ''}">${x.sin || '✔'}</td>`;
+  const Z = [...groupBy(R, r => r.sector)].sort((a, b) => a[0].localeCompare(b[0]));
+  let h = `<div class="tw"><table class="t lotC"><thead><tr><th>Zona</th><th>Hacienda</th><th>Sector</th><th class="n">Lotes</th><th class="n">Área total (ha)</th><th class="n">Renovación</th><th class="n">Virosis</th><th class="n">Área productiva</th><th class="n">% del total</th><th class="n">Lotes sin lotero</th>${conFla ? '<th class="n">Ha esquema FLA</th>' : ''}${ed ? '<th></th>' : ''}</tr></thead><tbody>`;
+  for (const [z, RR] of Z) {
+    for (const r of RR) {
+      const S = lotSectoresDe(r.h), div = S.length > 1, T = num(lotDe(r.h));
+      h += `<tr style="${div ? 'background:var(--bg2,#f3f6fa)' : ''}"><td>${ed ? `<select data-zh="${esc(r.h)}" title="Zona de la hacienda">${opts(zonas, z)}</select>` : esc(z)}</td><td><b>${esc(r.h)}</b></td><td>${div ? `<span class="small muted">${S.filter(x => x.i >= 0).length} sectores</span>` : 'SECTOR A'}</td>${cel(T, true)}${conFla ? `<td class="n ${Math.abs(r.fla - T.ha) > 0.01 ? 'c-wa' : ''}">${fmt(r.fla)}</td>` : ''}${ed ? `<td style="white-space:nowrap"><button class="btn sm" data-sadd="${esc(r.h)}" title="Dividir la hacienda en un sector más">＋ Sector</button></td>` : ''}</tr>`;
+      if (div) for (const x of S) h += `<tr><td></td><td class="small muted">${esc(r.h)}</td><td><b>${x.i >= 0 ? 'SECTOR ' + esc(x.letra) : '<span class="c-cr">SIN SECTOR</span>'}</b>${x.a?.nombre && !/^ADMINISTRADOR \d+$/.test(x.a.nombre) ? `<div class="small muted">${esc(x.a.nombre)}</div>` : ''}${ed && x.i >= 0 ? `<div><input type="text" data-slot="${esc(r.h)}|${x.i}" value="${esc(rangoTxt((x.a.lotes || []).slice()))}" placeholder="lotes: 1-6, 9" style="width:150px" title="Lotes del sector (rangos y lotes sueltos). Al asignarlos se retiran de los otros sectores."></div>` : `<div class="small muted">${esc(rangoTxt(x.L.map(l => loteKey(l.lote))))}</div>`}</td>${cel(num(x.L))}${conFla ? '<td></td>' : ''}${ed ? `<td>${x.i >= 0 ? `<button class="btn sm dan" data-sdel="${esc(r.h)}|${x.i}" title="Quitar este sector">✕</button>` : ''}</td>` : ''}</tr>`;
+    }
+    const Lz = RR.flatMap(r => lotDe(r.h));
+    h += `<tr class="sub"><td colspan="3"><i>Subtotal ${esc(z)}</i></td>${cel(num(Lz))}${conFla ? '<td></td>' : ''}${ed ? '<td></td>' : ''}</tr>`;
+  }
+  const LT = hacs.flatMap(lotDe);
+  return h + `</tbody><tfoot><tr><td colspan="3">TOTAL</td>${cel(num(LT), true)}${conFla ? '<td></td>' : ''}${ed ? '<td></td>' : ''}</tr></tfoot></table></div>`;
+}
+function lotBindCuadro(B, rerender, done) {
+  const fin = ok => { if (ok) done(); rerender(); };
+  $$('[data-sadd]', B).forEach(b => b.onclick = () => { const h = b.dataset.sadd; divCambio(h, A => { if (!A.length) A.push({ ced: '', nombre: '', lotes: lotDe(h).map(l => loteKey(l.lote)) }); else if (A.length === 1 && !(A[0].lotes || []).length) A[0].lotes = lotDe(h).map(l => loteKey(l.lote)); A.push({ ced: '', nombre: '', lotes: [] }); }, 'nuevo sector ' + (SECTORES_LOTE[Math.max(1, adminsHac(h).length)] || ''), fin); });
+  $$('[data-slot]', B).forEach(x => x.onchange = () => { const [h, i] = x.dataset.slot.split('|'), Ls = parseLotes(x.value), ex = new Set(lotDe(h).map(l => loteKey(l.lote))), malos = Ls.filter(k => !ex.has(k));
+    if (malos.length) { toast('No existen en ' + h + ': ' + malos.join(', ')); return rerender(); }
+    divCambio(h, A => { A.forEach((a, j) => { if (j !== +i) a.lotes = (a.lotes || []).filter(k => !Ls.includes(k)); }); A[+i].lotes = Ls; }, `sector ${SECTORES_LOTE[+i] || ''} → lotes ${rangoTxt(Ls)}`, fin); });
+  $$('[data-sdel]', B).forEach(b => b.onclick = async () => { const [h, i] = b.dataset.sdel.split('|'); if (!await confirmar(`¿Quitar el Sector ${SECTORES_LOTE[+i] || ''} de ${h}? Sus lotes quedan sin sector hasta asignarlos a otro (si queda un solo sector, toda la hacienda es Sector A).`)) return;
+    divCambio(h, A => { A.splice(+i, 1); if (A.length === 1) A[0].lotes = lotDe(h).map(l => loteKey(l.lote)); }, 'quitado sector ' + (SECTORES_LOTE[+i] || ''), fin); });
+}
 function lotResumenHTML(R, conFla) {
   const T = { n: sum(R, r => r.n), ha: r2(sum(R, r => r.ha)), renov: r2(sum(R, r => r.renov)), vir: r2(sum(R, r => r.vir)), prod: r2(sum(R, r => r.prod)), sinLot: sum(R, r => r.sinLot) };
   const sect = [...groupBy(R, r => r.sector)].sort((a, b) => a[0].localeCompare(b[0]));
@@ -6808,7 +6850,7 @@ function lotZonasHTML(ed) {
 function lotExportar(hacs, nombre) {
   const R = lotResumen(hacs), tot = sum(R, r => r.ha);
   XL.write(nombre, [
-    { name: 'RESUMEN', rows: [['ZONA', 'HACIENDA', 'N° DE LOTES', 'ÁREA TOTAL (ha)', 'RENOVACIÓN (ha)', 'VIROSIS (ha)', 'ÁREA PRODUCTIVA (ha)', '% PARTICIPACIÓN', 'LOTES SIN LOTERO'], ...R.map(r => [r.sector, r.h, r.n, r.ha, r.renov, r.vir, r.prod, tot ? r2(r.ha / tot * 100) : 0, r.sinLot]), ['', 'TOTAL', sum(R, r => r.n), r2(tot), r2(sum(R, r => r.renov)), r2(sum(R, r => r.vir)), r2(sum(R, r => r.prod)), 100, sum(R, r => r.sinLot)]] },
+    { name: 'RESUMEN', rows: [['ZONA', 'HACIENDA', 'SECTOR', 'N° DE LOTES', 'ÁREA TOTAL (ha)', 'RENOVACIÓN (ha)', 'VIROSIS (ha)', 'ÁREA PRODUCTIVA (ha)', '% PARTICIPACIÓN', 'LOTES SIN LOTERO'], ...R.flatMap(r => { const S = lotSectoresDe(r.h), f = (sec, L) => [r.sector, r.h, sec, L.length, r2(sum(L, l => N(l.ha))), r2(sum(L, l => N(l.haRenov))), r2(sum(L, l => N(l.haVirosis))), r2(sum(L, lotProd)), tot ? r2(sum(L, l => N(l.ha)) / tot * 100) : 0, L.filter(lotSinLotero).length]; return S.length > 1 ? [f('TOTAL HACIENDA', lotDe(r.h)), ...S.map(x => f(x.i >= 0 ? 'SECTOR ' + x.letra : 'SIN SECTOR', x.L))] : [f('SECTOR A', lotDe(r.h))]; }), ['', 'TOTAL', '', sum(R, r => r.n), r2(tot), r2(sum(R, r => r.renov)), r2(sum(R, r => r.vir)), r2(sum(R, r => r.prod)), 100, sum(R, r => r.sinLot)]] },
     { name: 'LOTES', rows: [['ZONA', 'HACIENDA', 'SECTOR', 'LOTE', 'ÁREA TOTAL (ha)', 'RENOVACIÓN (ha)', 'VIROSIS (ha)', 'ÁREA PRODUCTIVA (ha)', ...lotAsig()], ...hacs.flatMap(h => lotDe(h).map(l => [sectorDe(h), h, 'SECTOR ' + sectorLoteDe(l), l.lote, N(l.ha), N(l.haRenov), N(l.haVirosis), lotProd(l), ...lotAsig().map(c => l[c] || '')]))] }]);
 }
 
@@ -6820,7 +6862,7 @@ function renderMatrizLotes(B, done) {
   B.innerHTML = `<h3>Matriz de lotes y áreas de producción</h3><p class="sub">Base oficial de haciendas, lotes y hectáreas: sobre ella se calculan presupuestos, la cobertura de labores y las asignaciones de responsables por lote. Es la misma matriz que se ve en <b>Campo › Lotes y áreas</b> y en <b>Asignación de lotes</b>. Área productiva = área total − renovación − virosis.</p>
    <div class="row" style="margin-bottom:10px;gap:6px">${ed ? '<label class="btn pri">⬆ Importar matriz (Excel)<input type="file" id="mlImp" accept=".xlsx" hidden></label>' : ''}<button class="btn" id="mlXls">⬇ Exportar matriz</button><span class="small muted">Formato de importación: el de «LOTES DE FINCA CON SUS ÁREAS DE PRODUCCIÓN» (fila de haciendas y debajo LOTES · AREA; opcional RENOVACION · AREA VIROSIS · AREA ACTUAL).</span></div>
    ${lotZonasHTML(ed)}
-   <h3 style="margin-top:16px">Haciendas</h3>${lotResumenHTML(lotResumen(hacs), true)}
+   <h3 style="margin-top:16px">Haciendas por zona y sector</h3><p class="sub">En la fila de cada hacienda: su zona y <b>＋ Sector</b> para dividirla. En cada sector: sus lotes (rangos y lotes sueltos); las hectáreas se reparten según los lotes. Cada cambio rige desde el corte que elija.</p>${lotCuadroHTML(hacs, ed, true)}
    ${cambiosProgramados().length ? `<div class="note small" style="margin-top:10px"><b>Cambios programados</b> (rigen desde su corte; hasta entonces se mantiene la estructura actual): ${cambiosProgramados().map(h => `${h.tipo === 'ZONA' ? 'Zona de ' + esc(h.clave) : 'Lote ' + esc(h.clave.replace('|', ' ')) + ' sector'}: ${esc(h.antes)} → <b>${esc(h.despues)}</b> desde ${fmtDate(h.desde)}`).join(' · ')}</div>` : ''}
    <h3 style="margin-top:16px">Lotes por hacienda</h3>
    <div class="row" style="margin-bottom:10px"><label class="f">Hacienda<select id="mlH">${opts(hacs, PR.mlH)}</select></label>${ed ? '<button class="btn" id="mlAdd">+ Lote</button>' : ''}<span class="small muted">${rows.length} lotes · ${fmt(sum(rows, l => N(l.ha)))} ha · productiva ${fmt(sum(rows, lotProd))} ha · ${esc(sectorDe(PR.mlH))} · ${adminsHac(PR.mlH).length > 1 ? 'dividida en ' + adminsHac(PR.mlH).length + ' sectores (ver Administradores por sector)' : 'Sector A (un administrador)'}</span></div>
@@ -6832,6 +6874,7 @@ function renderMatrizLotes(B, done) {
   bindGrid(B, rows, (r, k) => { if (k === 'lote') { r.lote = String(r.lote).trim().toUpperCase(); if (rows.filter(x => String(x.lote) === r.lote).length > 1) toast('Atención: el lote ' + r.lote + ' está repetido en la hacienda'); } audit('Matriz de lotes modificada', `${PR.mlH} lote ${r.lote} · ${k}`); done(); renderParametros(PR._last); },
     () => { DB.lotes = DB.lotes.filter(l => l.hacienda !== PR.mlH).concat(rows); audit('Lote eliminado de la matriz', PR.mlH); done(); renderParametros(PR._last); });
   $('#mlAdd').onclick = () => { const nx = Math.max(0, ...rows.map(l => parseInt(l.lote) || 0)) + 1; DB.lotes.push({ sector: sectorDe(PR.mlH), hacienda: PR.mlH, area: '', lote: String(nx), ha: 0 }); audit('Lote agregado a la matriz', `${PR.mlH} lote ${nx}`); done(); renderParametros(PR._last); };
+  lotBindCuadro(B, () => renderParametros(PR._last), done);
   $$('[data-zh]').forEach(x => x.onchange = async () => { const h = x.dataset.zh, f = DB.fla.find(y => y.hacienda === h), antes = sectorDe(h), v = x.value; if (!f || v === antes) return; const d = await pedirVigencia(`Zona de ${esc(h)}: ${esc(antes)} → <b>${esc(v)}</b>`); if (d) { regCambioEstructura('ZONA', h, antes, v, d); f.sector = v; DB.lotes.filter(l => l.hacienda === h).forEach(l => l.sector = v); done(); } renderParametros(PR._last); });
   $('#mlImp').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const P = await lotLeerArchivo(f); lotPrevisualizar(P, done); } catch (x) { avisar('No se pudo leer la matriz: ' + x.message); } };
 }
@@ -6934,7 +6977,7 @@ function renderLotesCampo() {
    <div class="card"><div class="row" style="align-items:flex-end"><label class="f">Ver<select id="mlS">${opts(opc, sel)}</select></label><button class="btn" id="mlX" ${H.length ? '' : 'disabled'}>⬇ Exportar</button><span class="small muted">Matriz oficial de lotes y áreas (Parámetros › Lotes y áreas de producción). ${hs.length < IX.haciendas.length ? 'Se muestran solo las haciendas de su alcance.' : ''}</span></div></div>
    ${!H.length ? '<div class="note">Su usuario no tiene haciendas asignadas.</div>' : `
    <div class="kpis"><div class="kpi"><div class="l">Haciendas</div><div class="v">${H.length}</div></div><div class="kpi"><div class="l">Lotes</div><div class="v">${L.length}</div></div><div class="kpi"><div class="l">Área total</div><div class="v">${fmt(T.ha)} ha</div></div><div class="kpi"><div class="l">Área productiva</div><div class="v">${fmt(T.prod)} ha</div><div class="d">${T.rv ? fmt(T.rv) + ' ha en renovación / virosis' : ''}</div></div><div class="kpi"><div class="l">Lotes sin lotero</div><div class="v ${L.filter(lotSinLotero).length ? 'c-wa' : ''}">${L.filter(lotSinLotero).length}</div></div></div>
-   ${H.length > 1 ? `<div class="card"><h3>Resumen por hacienda</h3>${lotResumenHTML(R, false)}<p class="small muted">Elija una hacienda en «Ver» para el detalle de sus lotes y responsables.</p></div>` : `<div class="card"><h3>${esc(H[0])} · ${esc(R[0].sector)}${L.length < lotDe(H[0]).length ? ' · sus sectores / lotes a cargo' : ''}</h3>${lotDetalleHTML(L)}</div>`}`}`;
+   ${H.length > 1 ? `<div class="card"><h3>Resumen por zona, hacienda y sector</h3>${lotCuadroHTML(H, false, false)}<p class="small muted">Elija una hacienda en «Ver» para el detalle de sus lotes y responsables.</p></div>` : `<div class="card"><h3>${esc(H[0])} · ${esc(R[0].sector)}${L.length < lotDe(H[0]).length ? ' · sus sectores / lotes a cargo' : ''}</h3>${lotDetalleHTML(L)}</div>`}`}`;
   bindTabsCampo();
   $('#mlS').onchange = e => { IC.mlSel = e.target.value; renderLotesCampo(); };
   if ($('#mlX')) $('#mlX').onclick = () => lotExportar(H, `LOTES Y AREAS ${sel === 'T' ? 'GENERAL' : sel.slice(2)} ${todayIso()}.xlsx`);
