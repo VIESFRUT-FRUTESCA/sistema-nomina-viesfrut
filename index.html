@@ -2695,6 +2695,8 @@ function renderCampo() {
   if (!IC.fecha) IC.fecha = todayIso(); if (!IC.hac || !scopeHacs().includes(IC.hac)) IC.hac = scopeHacs()[0];
   if (!IC.hac) { $('#v-campo').innerHTML = '<div class="errbox">Su usuario no tiene haciendas asignadas.</div>'; return; }
   if (IC.tab === 'lotes') return renderAsigLotes();
+  if (IC.tab === 'mat') return renderLotesCampo();
+  if (IC.tab === 'eq') return renderEquiposCampo();
   if (IC.tab === 'rep' || IC.tab === 'cfg') { if (!campTabOk(IC.tab)) IC.tab = 'prog'; else return renderCampoExtra(IC.tab); }
   const dk = IC.fecha + '|' + IC.hac;
   if (IC.key !== dk) { IC.key = dk; IC.grp = ''; IC.resumen = false; IC.col = empresaDeHac(IC.hac); const g = DB.labores.find(l => l.f === IC.fecha && hacBase(l.hac) === IC.hac && l.grp && l.grp.startsWith('CAM-')); if (g) { cargarProgramaCampo(g.grp); IC.resumen = true; } else generarProgramaCampo(); }
@@ -2940,7 +2942,7 @@ function verSolNov(cod) { const n = (DB.novSol || []).find(x => x.codDoc === cod
 /* ================= ASIGNACIÓN DE LOTES POR TRABAJADOR ================= */
 const COL_LOTE = ['LOTERO', 'DESHOJADOR', 'DESTALLADOR', 'SELECTOR', 'CONTROLADOR DE MALEZA', 'DESCHANTADOR', 'REGADOR'];
 const ELEG_COL = { LOTERO: ['LOTERO', 'LOTERO POLIVALENTE'], DESHOJADOR: ['DESHOJADOR', 'LOTERO POLIVALENTE'], DESTALLADOR: ['DESHOJADOR', 'LOTERO POLIVALENTE'] };
-function tabsCampo() { return `<div class="tabs2">${[['prog', 'Programa del día'], ['lotes', 'Asignación de lotes'], ['rep', 'Reportes'], ['cfg', 'Configuración']].filter(([k]) => campTabOk(k)).map(([k, l]) => `<button data-ct="${k}" class="${(IC.tab || 'prog') === k ? 'on' : ''}">${l}</button>`).join('')}</div>`; }
+function tabsCampo() { return `<div class="tabs2">${[['prog', 'Programa del día'], ['lotes', 'Asignación de lotes'], ['mat', 'Lotes y áreas'], ['eq', 'Equipos y labores'], ['rep', 'Reportes'], ['cfg', 'Configuración']].filter(([k]) => campTabOk(k)).map(([k, l]) => `<button data-ct="${k}" class="${(IC.tab || 'prog') === k ? 'on' : ''}">${l}</button>`).join('')}</div>`; }
 function bindTabsCampo() { $$('#v-campo [data-ct]').forEach(b => b.onclick = () => { IC.tab = b.dataset.ct; renderCampo(); applyPerms('campo'); }); }
 const semCiclo = c => catCargo(c) === 2 ? Math.max(1, Math.round(N(progCfg(c).ciclo || 30) / 6)) : 1;
 const capSem = c => N(progCfg(c === 'DESTALLADOR' ? 'DESHOJADOR' : c).max) * 6;
@@ -6660,6 +6662,191 @@ function renderCampoExtra(tab) {
   const B = $('#cxBody'); if (tab === 'rep') renderCampReportes(B); else renderCampConfig(B);
 }
 
+/* ---------- Matriz de lotes y áreas de producción ----------
+   Una sola matriz (DB.lotes) para: Parámetros › Lotes y áreas de producción (registro e importación),
+   Campo › Lotes y áreas (consulta según el alcance del usuario) y Campo › Asignación de lotes (responsables).
+   Campos por lote: sector, hacienda, area (sub-área / finca), lote, ha (área total), haRenov (renovación), haVirosis (virosis);
+   área productiva = ha − renovación − virosis. */
+const lotAsig = () => ['LOTERO', 'DESHOJADOR', 'DESTALLADOR', 'REGADOR', 'CONTROLADOR DE MALEZA', 'SELECTOR', 'DESCHANTADOR'].filter(c => c !== 'DESTALLADOR' || DB.config.destalleSeparado);
+const lotProd = l => Math.max(0, r2(N(l.ha) - N(l.haRenov) - N(l.haVirosis)));
+const lotOrden = (a, b) => String(a.area || '').localeCompare(String(b.area || '')) || String(a.lote).localeCompare(String(b.lote), 'es', { numeric: true });
+const lotDe = h => DB.lotes.filter(l => l.hacienda === h).sort(lotOrden);
+const lotSinLotero = l => !String(l.LOTERO || '').trim();
+function lotResumen(hacs) {
+  return hacs.map(h => { const L = lotDe(h); return { h, sector: IX.fla.get(h)?.sector || L[0]?.sector || '', n: L.length, ha: r2(sum(L, l => N(l.ha))), renov: r2(sum(L, l => N(l.haRenov))), vir: r2(sum(L, l => N(l.haVirosis))), prod: r2(sum(L, lotProd)), sinLot: L.filter(lotSinLotero).length, fla: N(IX.fla.get(h)?.ha) }; });
+}
+function lotResumenHTML(R, conFla) {
+  const T = { n: sum(R, r => r.n), ha: r2(sum(R, r => r.ha)), renov: r2(sum(R, r => r.renov)), vir: r2(sum(R, r => r.vir)), prod: r2(sum(R, r => r.prod)), sinLot: sum(R, r => r.sinLot) };
+  const sect = [...groupBy(R, r => r.sector)].sort((a, b) => a[0].localeCompare(b[0]));
+  const fila = r => `<tr><td>${esc(r.sector)}</td><td><b>${esc(r.h)}</b></td><td class="n">${r.n}</td><td class="n">${fmt(r.ha)}</td><td class="n">${r.renov ? fmt(r.renov) : ''}</td><td class="n">${r.vir ? fmt(r.vir) : ''}</td><td class="n"><b>${fmt(r.prod)}</b></td><td class="n">${T.ha ? fmt(r.ha / T.ha * 100, 1) + '%' : ''}</td><td class="n ${r.sinLot ? 'c-wa' : ''}">${r.sinLot || '✔'}</td>${conFla ? `<td class="n ${Math.abs(r.fla - r.ha) > 0.01 ? 'c-wa' : ''}">${fmt(r.fla)}</td>` : ''}</tr>`;
+  return `<div class="tw"><table class="t"><thead><tr><th>Sector</th><th>Hacienda</th><th class="n">Lotes</th><th class="n">Área total (ha)</th><th class="n">Renovación</th><th class="n">Virosis</th><th class="n">Área productiva</th><th class="n">% del total</th><th class="n">Lotes sin lotero</th>${conFla ? '<th class="n">Ha en esquema FLA</th>' : ''}</tr></thead><tbody>
+   ${sect.map(([s, L]) => L.map(fila).join('') + (sect.length > 1 && L.length > 1 ? `<tr class="sub"><td colspan="2"><i>Subtotal ${esc(s)}</i></td><td class="n">${sum(L, r => r.n)}</td><td class="n">${fmt(sum(L, r => r.ha))}</td><td class="n">${fmt(sum(L, r => r.renov)) || ''}</td><td class="n">${fmt(sum(L, r => r.vir)) || ''}</td><td class="n">${fmt(sum(L, r => r.prod))}</td><td class="n">${T.ha ? fmt(sum(L, r => r.ha) / T.ha * 100, 1) + '%' : ''}</td><td class="n">${sum(L, r => r.sinLot) || ''}</td>${conFla ? '<td></td>' : ''}</tr>` : '')).join('')}
+   </tbody><tfoot><tr><td colspan="2">TOTAL</td><td class="n">${T.n}</td><td class="n">${fmt(T.ha)}</td><td class="n">${fmt(T.renov)}</td><td class="n">${fmt(T.vir)}</td><td class="n">${fmt(T.prod)}</td><td class="n">${T.ha ? '100%' : ''}</td><td class="n">${T.sinLot || ''}</td>${conFla ? '<td></td>' : ''}</tr></tfoot></table></div>`;
+}
+function lotExportar(hacs, nombre) {
+  const R = lotResumen(hacs), tot = sum(R, r => r.ha);
+  XL.write(nombre, [
+    { name: 'RESUMEN', rows: [['SECTOR', 'HACIENDA', 'N° DE LOTES', 'ÁREA TOTAL (ha)', 'RENOVACIÓN (ha)', 'VIROSIS (ha)', 'ÁREA PRODUCTIVA (ha)', '% PARTICIPACIÓN', 'LOTES SIN LOTERO'], ...R.map(r => [r.sector, r.h, r.n, r.ha, r.renov, r.vir, r.prod, tot ? r2(r.ha / tot * 100) : 0, r.sinLot]), ['', 'TOTAL', sum(R, r => r.n), r2(tot), r2(sum(R, r => r.renov)), r2(sum(R, r => r.vir)), r2(sum(R, r => r.prod)), 100, sum(R, r => r.sinLot)]] },
+    { name: 'LOTES', rows: [['SECTOR', 'HACIENDA', 'ÁREA', 'LOTE', 'ÁREA TOTAL (ha)', 'RENOVACIÓN (ha)', 'VIROSIS (ha)', 'ÁREA PRODUCTIVA (ha)', ...lotAsig()], ...hacs.flatMap(h => lotDe(h).map(l => [l.sector || IX.fla.get(h)?.sector || '', h, l.area || '', l.lote, N(l.ha), N(l.haRenov), N(l.haVirosis), lotProd(l), ...lotAsig().map(c => l[c] || '')]))] }]);
+}
+
+/* ---- Parámetros › Lotes y áreas de producción ---- */
+function renderMatrizLotes(B, done) {
+  const ed = can('param', 'editar'), hacs = IX.haciendas;
+  if (!PR.mlH || !hacs.includes(PR.mlH)) PR.mlH = hacs[0];
+  const rows = lotDe(PR.mlH);
+  B.innerHTML = `<h3>Matriz de lotes y áreas de producción</h3><p class="sub">Base oficial de haciendas, lotes y hectáreas: sobre ella se calculan presupuestos, la cobertura de labores y las asignaciones de responsables por lote. Es la misma matriz que se ve en <b>Campo › Lotes y áreas</b> y en <b>Asignación de lotes</b>. Área productiva = área total − renovación − virosis.</p>
+   <div class="row" style="margin-bottom:10px;gap:6px">${ed ? '<label class="btn pri">⬆ Importar matriz (Excel)<input type="file" id="mlImp" accept=".xlsx" hidden></label>' : ''}<button class="btn" id="mlXls">⬇ Exportar matriz</button><span class="small muted">Formato de importación: el de «LOTES DE FINCA CON SUS ÁREAS DE PRODUCCIÓN» (fila de haciendas y debajo LOTES · AREA; opcional RENOVACION · AREA VIROSIS · AREA ACTUAL).</span></div>
+   ${lotResumenHTML(lotResumen(hacs), true)}
+   <h3 style="margin-top:16px">Lotes por hacienda</h3>
+   <div class="row" style="margin-bottom:10px"><label class="f">Hacienda<select id="mlH">${opts(hacs, PR.mlH)}</select></label>${ed ? '<button class="btn" id="mlAdd">+ Lote</button>' : ''}<span class="small muted">${rows.length} lotes · ${fmt(sum(rows, l => N(l.ha)))} ha · productiva ${fmt(sum(rows, lotProd))} ha · ${esc(IX.fla.get(PR.mlH)?.sector || '')}</span></div>
+   ${ed ? editGrid(rows, [{ k: 'sector', h: 'Sector', w: 90 }, { k: 'area', h: 'Área', w: 100 }, { k: 'lote', h: 'Lote', w: 60 }, { k: 'ha', h: 'Área total (ha)', type: 'n', w: 80 }, { k: 'haRenov', h: 'Renovación (ha)', type: 'n', w: 80 }, { k: 'haVirosis', h: 'Virosis (ha)', type: 'n', w: 80 }, { k: '_p', h: 'Productiva (ha)', type: 'n', ro: 1, d: 2, get: lotProd }, { k: 'LOTERO', h: 'Lotero (asignado)', ro: 1 }], { del: 1, h: 520 })
+     : lotDetalleHTML(rows)}`;
+  $('#mlH').onchange = e => { PR.mlH = e.target.value; renderParametros(PR._last); };
+  $('#mlXls').onclick = () => lotExportar(hacs, `MATRIZ DE LOTES Y AREAS ${todayIso()}.xlsx`);
+  if (!ed) return;
+  bindGrid(B, rows, (r, k) => { if (k === 'lote') { r.lote = String(r.lote).trim().toUpperCase(); if (rows.filter(x => String(x.lote) === r.lote).length > 1) toast('Atención: el lote ' + r.lote + ' está repetido en la hacienda'); } audit('Matriz de lotes modificada', `${PR.mlH} lote ${r.lote} · ${k}`); done(); renderParametros(PR._last); },
+    () => { DB.lotes = DB.lotes.filter(l => l.hacienda !== PR.mlH).concat(rows); audit('Lote eliminado de la matriz', PR.mlH); done(); renderParametros(PR._last); });
+  $('#mlAdd').onclick = () => { const nx = Math.max(0, ...rows.map(l => parseInt(l.lote) || 0)) + 1; DB.lotes.push({ sector: IX.fla.get(PR.mlH)?.sector || '', hacienda: PR.mlH, area: rows[rows.length - 1]?.area || 'A', lote: String(nx), ha: 0 }); audit('Lote agregado a la matriz', `${PR.mlH} lote ${nx}`); done(); renderParametros(PR._last); };
+  $('#mlImp').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const P = await lotLeerArchivo(f); lotPrevisualizar(P, done); } catch (x) { avisar('No se pudo leer la matriz: ' + x.message); } };
+}
+function lotDetalleHTML(L) {
+  const A = lotAsig();
+  return `<div class="tw" style="max-height:560px"><table class="t"><thead><tr><th>Área</th><th>Lote</th><th class="n">Área total (ha)</th><th class="n">Renovación</th><th class="n">Virosis</th><th class="n">Productiva</th>${A.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>
+   ${L.map(l => `<tr><td>${esc(l.area || '')}</td><td><b>${esc(l.lote)}</b></td><td class="n">${fmt(N(l.ha))}</td><td class="n">${N(l.haRenov) ? fmt(N(l.haRenov)) : ''}</td><td class="n">${N(l.haVirosis) ? fmt(N(l.haVirosis)) : ''}</td><td class="n"><b>${fmt(lotProd(l))}</b></td>${A.map(c => `<td class="small ${c === 'LOTERO' && lotSinLotero(l) ? 'c-wa' : ''}">${esc(l[c] || (c === 'LOTERO' ? 'sin asignar' : ''))}</td>`).join('')}</tr>`).join('')}
+   </tbody><tfoot><tr><td colspan="2">TOTAL ${L.length} lotes</td><td class="n">${fmt(sum(L, l => N(l.ha)))}</td><td class="n">${fmt(sum(L, l => N(l.haRenov)))}</td><td class="n">${fmt(sum(L, l => N(l.haVirosis)))}</td><td class="n">${fmt(sum(L, lotProd))}</td><td colspan="${A.length}"></td></tr></tfoot></table></div>`;
+}
+
+/* ---- Importación del Excel de la matriz ---- */
+const lotNormH = s => norm(String(s || '')).replace(/^PREV(\.|\s)\s*/, 'PREVISORA ').replace(/[.\s]+/g, ' ').trim();
+function lotHaciendaDe(nombre) { const k = lotNormH(nombre).replace(/\s/g, ''); return IX.haciendas.find(h => lotNormH(h).replace(/\s/g, '') === k) || ''; }
+async function lotLeerArchivo(file) {
+  const { names } = await XL.read(file, 0); let rows = null;
+  for (let i = 0; i < names.length && !rows; i++) { const r = (await XL.read(file, i)).rows; if (r.some(x => (x || []).filter(c => norm(c) === 'LOTES').length >= 1)) rows = r; }
+  if (!rows) throw new Error('no se encontró la fila de encabezado «LOTES / AREA»');
+  const hR = rows.findIndex(x => (x || []).some(c => norm(c) === 'LOTES')), H = rows[hR], nomR = rows[hR - 1] || [];
+  const starts = H.map((c, i) => norm(c) === 'LOTES' ? i : -1).filter(i => i >= 0), out = [];
+  starts.forEach((c0, gi) => {
+    const c1 = gi + 1 < starts.length ? starts[gi + 1] : H.length; let nombre = ''; for (let c = c0; c >= 0 && !nombre; c--) nombre = String(nomR[c] || '').trim();
+    const col = re => { for (let c = c0 + 1; c < c1; c++) if (re.test(norm(H[c]))) return c; return -1; };
+    const cA = col(/^AREA$/), cR = col(/RENOV/), cV = col(/VIROSIS/);
+    const L = [], segs = [[]];
+    for (let r = hR + 1; r < rows.length; r++) {
+      const x = rows[r] || [], lt = x[c0], ha = N(x[cA]);
+      if (/TOTAL/.test(norm(x[0]))) break;
+      if (lt === '' || lt == null) continue;
+      const id = String(lt).trim().toUpperCase().replace(/\.0+$/, '');
+      if (segs[segs.length - 1].some(l => l.lote === id)) segs.push([]);
+      const l = { lote: id, ha: r2(ha), haRenov: cR >= 0 ? r2(N(x[cR])) : 0, haVirosis: cV >= 0 ? r2(N(x[cV])) : 0 }; segs[segs.length - 1].push(l); L.push(l);
+    }
+    out.push({ nombre, hacienda: lotHaciendaDe(nombre), segs: segs.filter(s => s.length) });
+  });
+  return out;
+}
+function lotPlan(g) { // compara un bloque del archivo con la matriz del sistema
+  const h = g.hacienda, E = lotDe(h), cerca = (a, b) => Math.abs(N(a) - N(b)) < 0.015;
+  let segs = g.segs.map(s => s.map(l => ({ ...l })));
+  if (segs.length > 1) { // la hacienda agrupa varias fincas con numeración propia (p. ej. PREV. 1-2)
+    const nums = (String(g.nombre).match(/(\d+)\s*-\s*(\d+)/) || []).slice(1), base = lotNormH(h).replace(/\s*\d+\s*-\s*\d+\s*$/, '');
+    const score = s => s.filter(l => E.some(e => String(e.lote) === l.lote && cerca(e.ha, l.ha))).length, keep = segs.map(score).reduce((bi, v, i, a) => v > a[bi] ? i : bi, 0);
+    segs.forEach((s, i) => { const tag = nums[i] || String(i + 1); s.forEach(l => { l.area = `${base} ${tag}`.trim(); if (i !== keep) l.lote = `P${tag}.${l.lote}`; }); });
+  }
+  const F = segs.flat(), cambios = [], nuevos = [], divididos = [], usados = new Set();
+  for (const l of F) {
+    const e = E.find(x => String(x.lote) === l.lote);
+    if (e) { usados.add(e); const d = []; if (!cerca(e.ha, l.ha)) d.push(['ha', N(e.ha), l.ha]); if (N(e.haRenov) !== l.haRenov && (l.haRenov || e.haRenov)) d.push(['haRenov', N(e.haRenov), l.haRenov]); if (N(e.haVirosis) !== l.haVirosis && (l.haVirosis || e.haVirosis)) d.push(['haVirosis', N(e.haVirosis), l.haVirosis]); if (l.area && e.area !== l.area) d.push(['area', e.area || '', l.area]);
+      // lote dividido en el sistema (p. ej. 16 y 16V): la suma coincide con el archivo
+      const partes = E.filter(x => x !== e && new RegExp('^' + l.lote + '[A-Z]+$').test(String(x.lote)));
+      if (partes.length && d.length === 1 && d[0][0] === 'ha' && cerca(N(e.ha) + sum(partes, x => N(x.ha)), l.ha)) { partes.forEach(x => usados.add(x)); divididos.push({ lote: l.lote, partes: [e, ...partes].map(x => x.lote) }); continue; }
+      if (d.length) cambios.push({ e, l, d });
+    } else nuevos.push(l);
+  }
+  const sobran = E.filter(e => !usados.has(e));
+  return { g, h, F, E, cambios, nuevos, divididos, sobran, haArch: r2(sum(F, l => l.ha)), haSis: r2(sum(E, l => N(l.ha))) };
+}
+function lotPrevisualizar(P, done) {
+  const sinH = P.filter(g => !g.hacienda), planes = P.filter(g => g.hacienda).map(lotPlan);
+  const nCam = sum(planes, p => p.cambios.length + p.nuevos.length + p.sobran.length);
+  modal(`<h3>Importar matriz de lotes y áreas</h3><p class="sub">Revise las diferencias con la matriz del sistema antes de aplicar. Los responsables asignados a cada lote (lotero, deshojador, etc.) se conservan.</p>
+   ${sinH.length ? `<div class="warnbox">Haciendas del archivo que no existen en el sistema (no se importan): ${sinH.map(g => esc(g.nombre)).join(', ')}</div>` : ''}
+   <div class="tw" style="max-height:420px"><table class="t"><thead><tr><th>Hacienda</th><th class="n">Lotes archivo / sistema</th><th class="n">Ha archivo / sistema</th><th>Diferencias</th></tr></thead><tbody>
+   ${planes.map(p => `<tr><td><b>${esc(p.h)}</b>${lotNormH(p.g.nombre) !== lotNormH(p.h) ? `<div class="small muted">${esc(p.g.nombre)}</div>` : ''}</td><td class="n">${p.F.length} / ${p.E.length}</td><td class="n">${fmt(p.haArch)} / ${fmt(p.haSis)}</td><td class="small">${[
+     p.nuevos.length ? `<b>${p.nuevos.length} lote(s) nuevo(s):</b> ${p.nuevos.map(l => `${esc(l.lote)} (${fmt(l.ha)} ha)`).join(', ')}` : '',
+     p.cambios.length ? `<b>${p.cambios.length} con cambios:</b> ${p.cambios.map(c => `${esc(c.l.lote)} ${c.d.map(([k, a, b]) => k === 'area' ? `área «${esc(a)}»→«${esc(b)}»` : `${{ ha: 'ha', haRenov: 'renov.', haVirosis: 'virosis' }[k]} ${fmt(a)}→${fmt(b)}`).join(' · ')}`).join('; ')}` : '',
+     p.divididos.length ? `<span class="muted">Se mantienen divididos en el sistema (la suma coincide): ${p.divididos.map(d => d.partes.join('+')).join(', ')}</span>` : '',
+     p.sobran.length ? `<b class="c-wa">${p.sobran.length} lote(s) del sistema que no están en el archivo:</b> ${p.sobran.map(l => `${esc(l.lote)} (${fmt(N(l.ha))} ha)`).join(', ')}` : ''].filter(Boolean).join('<br>') || '<span class="c-ok">✔ igual</span>'}</td></tr>`).join('')}
+   </tbody></table></div>
+   <label class="small" style="display:block;margin-top:8px"><input type="checkbox" id="mlQuitar" checked> Quitar de la matriz los lotes que no están en el archivo</label>
+   <label class="small" style="display:block"><input type="checkbox" id="mlFla" checked> Actualizar las hectáreas del esquema autorizado (FLA) con el total de cada hacienda</label>
+   <div class="row" style="margin-top:12px"><button class="btn pri" id="mlOk" ${nCam || planes.some(p => Math.abs(N(IX.fla.get(p.h)?.ha) - p.haArch) > 0.01) ? '' : 'disabled'}>Aplicar matriz</button><button class="btn" onclick="closeModal()">Cancelar</button></div>`, () => {
+    $('#mlOk').onclick = () => {
+      const quitar = $('#mlQuitar').checked, fla = $('#mlFla').checked, n = lotAplicarPlanes(planes, quitar, fla);
+      audit('Matriz de lotes importada', `${planes.length} haciendas · ${n} cambios${fla ? ' · ha FLA actualizadas' : ''}`); closeModal(); done(); toast(`Matriz aplicada: ${n} cambio(s)`); renderParametros(PR._last);
+    };
+  });
+}
+
+function lotAplicarPlanes(planes, quitar, fla) {
+  let n = 0;
+  for (const p of planes) {
+    const sector = IX.fla.get(p.h)?.sector || p.E[0]?.sector || '';
+    p.cambios.forEach(c => { c.d.forEach(([k, , v]) => { c.e[k] = v; }); n++; });
+    p.nuevos.forEach(l => { if (DB.lotes.some(x => x.hacienda === p.h && String(x.lote) === l.lote)) return; DB.lotes.push({ sector, hacienda: p.h, area: l.area || p.E[0]?.area || 'A', lote: l.lote, ha: l.ha, haRenov: l.haRenov || 0, haVirosis: l.haVirosis || 0 }); n++; });
+    if (quitar && p.sobran.length) { const s = new Set(p.sobran); DB.lotes = DB.lotes.filter(l => !s.has(l)); n += p.sobran.length; }
+    if (fla) { const f = DB.fla.find(x => x.hacienda === p.h), t = r2(sum(lotDe(p.h), l => N(l.ha))); if (f && Math.abs(N(f.ha) - t) > 0.001) { f.ha = t; n++; } }
+  }
+  return n;
+}
+
+/* ---- Campo › Lotes y áreas (según el alcance del usuario) ---- */
+function renderLotesCampo() {
+  const hs = scopeHacs(), sects = uniq(hs.map(h => IX.fla.get(h)?.sector || '').filter(Boolean)).sort();
+  const opc = [...(hs.length > 1 ? [{ v: 'T', l: 'Todas las haciendas de mi alcance' }] : []), ...(sects.length > 1 || (sects.length === 1 && hs.length > 1) ? sects.map(s => ({ v: 'S:' + s, l: 'Sector · ' + s })) : []), ...hs.map(h => ({ v: 'H:' + h, l: h }))];
+  if (!IC.mlSel || !opc.some(o => o.v === IC.mlSel)) IC.mlSel = opc[0]?.v || '';
+  const sel = IC.mlSel, H = sel === 'T' ? hs : sel.startsWith('S:') ? hs.filter(h => IX.fla.get(h)?.sector === sel.slice(2)) : sel ? [sel.slice(2)] : [];
+  const R = lotResumen(H), L = H.flatMap(lotDe), T = { ha: sum(L, l => N(l.ha)), prod: sum(L, lotProd), rv: sum(L, l => N(l.haRenov) + N(l.haVirosis)) };
+  $('#v-campo').innerHTML = `<h1 class="vt">Ingreso de labores · Campo</h1>${tabsCampo()}
+   <div class="card"><div class="row" style="align-items:flex-end"><label class="f">Ver<select id="mlS">${opts(opc, sel)}</select></label><button class="btn" id="mlX" ${H.length ? '' : 'disabled'}>⬇ Exportar</button><span class="small muted">Matriz oficial de lotes y áreas (Parámetros › Lotes y áreas de producción). ${hs.length < IX.haciendas.length ? 'Se muestran solo las haciendas de su alcance.' : ''}</span></div></div>
+   ${!H.length ? '<div class="note">Su usuario no tiene haciendas asignadas.</div>' : `
+   <div class="kpis"><div class="kpi"><div class="l">Haciendas</div><div class="v">${H.length}</div></div><div class="kpi"><div class="l">Lotes</div><div class="v">${L.length}</div></div><div class="kpi"><div class="l">Área total</div><div class="v">${fmt(T.ha)} ha</div></div><div class="kpi"><div class="l">Área productiva</div><div class="v">${fmt(T.prod)} ha</div><div class="d">${T.rv ? fmt(T.rv) + ' ha en renovación / virosis' : ''}</div></div><div class="kpi"><div class="l">Lotes sin lotero</div><div class="v ${L.filter(lotSinLotero).length ? 'c-wa' : ''}">${L.filter(lotSinLotero).length}</div></div></div>
+   ${H.length > 1 ? `<div class="card"><h3>Resumen por hacienda</h3>${lotResumenHTML(R, false)}<p class="small muted">Elija una hacienda en «Ver» para el detalle de sus lotes y responsables.</p></div>` : `<div class="card"><h3>${esc(H[0])} · ${esc(R[0].sector)}</h3>${lotDetalleHTML(L)}</div>`}`}`;
+  bindTabsCampo();
+  $('#mlS').onchange = e => { IC.mlSel = e.target.value; renderLotesCampo(); };
+  if ($('#mlX')) $('#mlX').onclick = () => lotExportar(H, `LOTES Y AREAS ${sel === 'T' ? 'GENERAL' : sel.slice(2)} ${todayIso()}.xlsx`);
+}
+
+/* ---- Campo › Equipos y labores: labores asignadas por cargo (Parámetros › Labores por cargo) y por trabajador de la hacienda ---- */
+function renderEquiposCampo() {
+  const hs = scopeHacs(); if (!IC.eqH || !hs.includes(IC.eqH)) IC.eqH = hs[0] || '';
+  const hac = IC.eqH, U = c => String(c || '').toUpperCase(), labTxt = cod => `${esc(cod)} · ${esc(IX.tar.get(U(cod))?.labor || '')}`;
+  const LC = [...groupBy((DB.laboresCargo || []).filter(x => x.cargo), x => x.cargo)].sort((a, b) => a[0].localeCompare(b[0]));
+  const P = DB.personal.filter(p => p.cc === hac && !esPasivo(p) && p.nomina !== 'ADMINISTRATIVA' && !esContrP(p)).map(p => { const c = p.subcargo || p.cargo || ''; const labs = laboresDeCargo(c), col = lotAsig().find(x => norm(x) === norm(cargoBaseLab(c))), lot = col ? lotesDe(hac, col, p.nombre) : []; return { p, c, labs, lot, ha: col ? sum(lot, l => haParte(l, col, p.nombre)) : 0 }; }).sort((a, b) => a.c.localeCompare(b.c) || a.p.nombre.localeCompare(b.p.nombre));
+  const G = [...groupBy(P, x => x.c || '(sin cargo)')];
+  $('#v-campo').innerHTML = `<h1 class="vt">Ingreso de labores · Campo</h1>${tabsCampo()}
+   <div class="card"><div class="row" style="align-items:flex-end"><label class="f">Hacienda<select id="eqH">${opts(hs, hac)}</select></label><button class="btn" id="eqX" ${hac ? '' : 'disabled'}>⬇ Exportar</button><span class="small muted">${P.length} trabajadores activos · ${lotDe(hac).length} lotes · ${fmt(sum(lotDe(hac), l => N(l.ha)))} ha</span></div></div>
+   <div class="card"><h3>Labores asignadas por trabajador · ${esc(hac)}</h3><p class="sub">Según su sub cargo en la matriz de cargos y la tabla de labores por cargo (Parámetros). Los lotes salen de la asignación de lotes. Úselo para ordenar los equipos de cada labor.</p>
+   ${G.length ? `<div class="tw" style="max-height:600px"><table class="t"><thead><tr><th>Cargo</th><th>Trabajador</th><th>Labores que realiza</th><th>Lotes asignados</th><th class="n">Ha a cargo</th></tr></thead><tbody>
+   ${G.map(([c, L]) => L.map((x, i) => `<tr>${i === 0 ? `<td rowspan="${L.length}"><b>${esc(c)}</b><div class="small muted">${L.length} trabajador(es)</div></td>` : ''}<td>${esc(x.p.nombre)}</td><td class="small">${x.labs.length ? x.labs.map(labTxt).join('<br>') : '<span class="c-wa">sin labores asignadas al cargo</span>'}</td><td class="small">${x.lot.length ? x.lot.map(l => esc(l.lote)).join(', ') : '<span class="muted">—</span>'}</td><td class="n">${x.ha ? fmt(x.ha) : ''}</td></tr>`).join('')).join('')}
+   </tbody></table></div>` : '<div class="note">No hay trabajadores activos de campo con este centro de costo.</div>'}</div>
+   <div class="card"><h3>Labores asignadas por cargo</h3><p class="sub">Mismo cuadro de Parámetros › Labores por cargo (solo consulta; lo modifica el administrador).</p>
+   <div class="tw" style="max-height:480px"><table class="t"><thead><tr><th>Cargo</th><th>Labores</th></tr></thead><tbody>${LC.map(([c, L]) => `<tr><td><b>${esc(c)}</b></td><td class="small">${L.map(x => labTxt(x.cod)).join('<br>')}</td></tr>`).join('')}</tbody></table></div></div>`;
+  bindTabsCampo();
+  $('#eqH').onchange = e => { IC.eqH = e.target.value; renderEquiposCampo(); };
+  $('#eqX').onclick = () => XL.write(`EQUIPOS Y LABORES ${hac} ${todayIso()}.xlsx`, [
+    { name: 'POR TRABAJADOR', rows: [['HACIENDA', 'CARGO', 'CEDULA', 'TRABAJADOR', 'LABORES', 'LOTES ASIGNADOS', 'HA A CARGO'], ...P.map(x => [hac, x.c, x.p.cedula, x.p.nombre, x.labs.map(cod => `${cod} ${IX.tar.get(U(cod))?.labor || ''}`).join(' | '), x.lot.map(l => l.lote).join(', '), r2(x.ha)])] },
+    { name: 'POR CARGO', rows: [['CARGO', 'CODIGO', 'LABOR'], ...LC.flatMap(([c, L]) => L.map(x => [c, x.cod, IX.tar.get(U(x.cod))?.labor || x.labor || '']))] }]);
+}
+
+/* Matriz oficial entregada por RRHH el 17/12/2026 («LOTES DE FINCA CON SUS ÁREAS DE PRODUCCIÓN», VIESFRUT S.A., 145 lotes · 860,47 ha).
+   Se aplica una sola vez a la base, al ingresar un usuario con permiso de parámetros; queda en auditoría. */
+const LOT_MATRIZ_1712 = [{"nombre":"PORVENIR","segs":[[{"lote":"1","ha":7.61},{"lote":"2","ha":11.46},{"lote":"3","ha":9.62},{"lote":"4","ha":13.1},{"lote":"5","ha":10.18},{"lote":"6","ha":5.32},{"lote":"7","ha":5.95},{"lote":"8","ha":6.13},{"lote":"9","ha":6.27},{"lote":"10","ha":13.11},{"lote":"11","ha":11.37},{"lote":"12","ha":10.23},{"lote":"13","ha":5.18},{"lote":"14","ha":6.14},{"lote":"15","ha":6.03},{"lote":"16","ha":2.57},{"lote":"17","ha":3.92},{"lote":"18","ha":3.54},{"lote":"19","ha":2.78},{"lote":"20","ha":1.41},{"lote":"21","ha":19.57},{"lote":"22","ha":19.6},{"lote":"23","ha":6.32}]]},{"nombre":"TRES MARIAS","segs":[[{"lote":"1","ha":5.0},{"lote":"2","ha":5.0}]]},{"nombre":"PREV. 1-2","segs":[[{"lote":"1","ha":2.05},{"lote":"2","ha":3.28},{"lote":"3","ha":6.44},{"lote":"4","ha":5.19},{"lote":"5","ha":1.8},{"lote":"6","ha":6.2}],[{"lote":"1","ha":1.19},{"lote":"2","ha":2.53},{"lote":"3","ha":8.06},{"lote":"4","ha":1.58},{"lote":"5","ha":2.33},{"lote":"6","ha":2.14},{"lote":"7","ha":2.17},{"lote":"8","ha":2.81},{"lote":"9","ha":6.1},{"lote":"10","ha":3.85},{"lote":"11","ha":3.81},{"lote":"12","ha":10.84},{"lote":"13","ha":1.39},{"lote":"14","ha":3.71},{"lote":"15","ha":2.45},{"lote":"16","ha":2.43}]]},{"nombre":"PREV. 3","segs":[[{"lote":"1","ha":12.53},{"lote":"2","ha":11.45},{"lote":"3","ha":12.0},{"lote":"4","ha":10.23},{"lote":"5","ha":19.09},{"lote":"6","ha":13.95},{"lote":"7","ha":7.59},{"lote":"8","ha":8.08},{"lote":"9","ha":9.33},{"lote":"10","ha":8.03},{"lote":"11","ha":7.86},{"lote":"12","ha":7.41},{"lote":"13","ha":10.56},{"lote":"14","ha":3.89}]]},{"nombre":"FRUTA DE PAN","segs":[[{"lote":"1","ha":5.34},{"lote":"2","ha":4.12},{"lote":"3","ha":3.33},{"lote":"4","ha":5.42},{"lote":"5","ha":4.05},{"lote":"6","ha":3.04},{"lote":"7","ha":2.67},{"lote":"8","ha":1.86},{"lote":"9","ha":3.02},{"lote":"10","ha":3.6},{"lote":"11","ha":2.88},{"lote":"12","ha":1.14},{"lote":"13","ha":3.71},{"lote":"14","ha":2.83},{"lote":"15","ha":5.91},{"lote":"16","ha":9.67},{"lote":"17","ha":5.82}]]},{"nombre":"PAULITA","segs":[[{"lote":"1","ha":5.24},{"lote":"2","ha":5.3},{"lote":"3","ha":5.0},{"lote":"4","ha":4.98},{"lote":"5","ha":6.97},{"lote":"6","ha":3.62},{"lote":"7","ha":4.85},{"lote":"8","ha":4.35},{"lote":"9","ha":1.84},{"lote":"10","ha":7.41},{"lote":"11","ha":6.74}]]},{"nombre":"MARIA AUXILIADORA","segs":[[{"lote":"1","ha":2.83},{"lote":"2","ha":1.34},{"lote":"3","ha":2.61},{"lote":"4","ha":5.6},{"lote":"5","ha":5.95},{"lote":"6","ha":4.72},{"lote":"7","ha":1.86},{"lote":"8","ha":3.16},{"lote":"9","ha":2.76},{"lote":"10","ha":3.14},{"lote":"11","ha":4.44},{"lote":"12","ha":6.32},{"lote":"13","ha":2.63},{"lote":"14","ha":2.42},{"lote":"15","ha":3.27},{"lote":"16","ha":3.94},{"lote":"17","ha":4.75},{"lote":"18","ha":4.02},{"lote":"19","ha":10.13},{"lote":"20","ha":4.68},{"lote":"21","ha":4.39},{"lote":"22","ha":4.13},{"lote":"23","ha":4.71},{"lote":"24","ha":2.8},{"lote":"25","ha":3.4}]]},{"nombre":"SAN JUAN 2","segs":[[{"lote":"1","ha":7.95},{"lote":"2","ha":7.79},{"lote":"3","ha":7.8},{"lote":"4","ha":4.23},{"lote":"5","ha":4.6},{"lote":"6","ha":7.44},{"lote":"7","ha":9.3},{"lote":"8","ha":5.69},{"lote":"9","ha":5.1},{"lote":"10","ha":6.0},{"lote":"11","ha":6.13},{"lote":"12","ha":6.43},{"lote":"13","ha":19.7},{"lote":"14","ha":13.97},{"lote":"15","ha":7.6},{"lote":"16","ha":5.0},{"lote":"17","ha":4.33},{"lote":"18","ha":5.64},{"lote":"19","ha":5.0},{"lote":"20","ha":6.3},{"lote":"21","ha":12.0}]]},{"nombre":"SAN JUAN 3","segs":[[{"lote":"1","ha":5.49},{"lote":"2","ha":6.34},{"lote":"8","ha":2.16},{"lote":"9","ha":3.59},{"lote":"10","ha":3.51},{"lote":"11","ha":4.47},{"lote":"12","ha":4.19},{"lote":"13","ha":2.93},{"lote":"14","ha":1.72},{"lote":"15","ha":1.46},{"lote":"16","ha":10.0},{"lote":"17","ha":10.14}]]}];
+function lotMigrarMatriz() {
+  if (!USR || !can('param', 'editar') || DB.config.matrizLotes === '2026-12-17') return 0;
+  const P = LOT_MATRIZ_1712.map(g => ({ ...g, hacienda: lotHaciendaDe(g.nombre), segs: g.segs.map(s => s.map(l => ({ haRenov: 0, haVirosis: 0, ...l }))) })).filter(g => g.hacienda);
+  const n = lotAplicarPlanes(P.map(lotPlan), true, true);
+  DB.config.matrizLotes = '2026-12-17'; audit('Matriz de lotes actualizada', `Matriz oficial 17/12/2026 · ${P.length} haciendas · ${n} cambios`); return n || 1;
+}
+
 /* ===== Selector de fecha con semana agrícola (reemplaza el calendario nativo en todos los campos de fecha) ===== */
 const DPK = { el: null, inp: null, y: 0, m: 0 };
 const MES_ES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -6945,7 +7132,8 @@ El supervisor del sector revisa y aprueba cada día por hacienda/empaque; lo obs
 - **Estudio actuarial**: un Excel por empresa con la plantilla del actuario (jubilación patronal y desahucio). Corte por meses (normalmente 1 de enero a 31 de diciembre). Toma las nóminas **cerradas**; los meses aún abiertos (p. ej. diciembre) se proyectan con el promedio de cada persona y el archivo sale PRELIMINAR; al cerrar el mes, descárguelo otra vez y sale DEFINITIVO. Está en la pestaña **📐 Estudio actuarial** (arriba, junto a «Reportes de nómina»): elija Desde/Hasta (mes), población y descargue por empresa o todas en ZIP. Registre una vez el RUC de cada empresa en esa pestaña y revise la hoja OBSERVACIONES (fichas sin fecha de nacimiento o sexo, más de 20 años de servicio).` },
   { id: 'cierres', t: 'Cierres y respaldos (calendario de pagos)', v: 'cierres', x: `Menú **Nómina › Cierres y respaldos**. Siga el calendario: cierre cada semana (anticipo semanal), genere la quincena y cierre el fin de mes. Cada cierre guarda un **respaldo** con el detalle de pago para consultarlo o descargarlo después. Un respaldo reemplazado o anulado queda en el historial. «Reabrir mes» permite corregir y volver a cerrar.` },
   { id: 'param', t: 'Parámetros', v: 'param', x: `Menú **Sistema › Parámetros** (administrador). Tarifarios de campo y contratistas, esquemas autorizados (FLA), labores por cargo, matriz de cargos, administradores por lote, calendario, configuración (SBU, % IESS, días de mes completo, etc.). Los cambios se aplican a los registros nuevos y a los cálculos.
-- **Configuración › Empresas del grupo**: registro general de cada empresa (razón social, RUC o cédula del empleador doméstico, tipo de empleador, aplicación en el sistema y empresa en la que se contabiliza). *Activa* opera en personal, nómina y reportes; *Histórica* se mantiene para historial y nóminas cerradas; *No aplica* queda solo registrada. Con **＋ Incorporar empresa** se añade una nueva y aparece en todas las listas del sistema. El RUC registrado aquí es el que usan el estudio actuarial y los archivos legales.` },
+- **Configuración › Empresas del grupo**: registro general de cada empresa (razón social, RUC o cédula del empleador doméstico, tipo de empleador, aplicación en el sistema y empresa en la que se contabiliza). *Activa* opera en personal, nómina y reportes; *Histórica* se mantiene para historial y nóminas cerradas; *No aplica* queda solo registrada. Con **＋ Incorporar empresa** se añade una nueva y aparece en todas las listas del sistema. El RUC registrado aquí es el que usan el estudio actuarial y los archivos legales.
+- **Lotes y áreas de producción**: matriz oficial de haciendas, lotes y hectáreas (área total, renovación, virosis y productiva), base de presupuestos y de la cobertura de labores y asignaciones. Se importa desde el Excel «LOTES DE FINCA CON SUS ÁREAS DE PRODUCCIÓN» con vista previa de diferencias; los responsables por lote se conservan. En **Campo › Lotes y áreas** cada usuario la consulta según su alcance (todas, por sector o por hacienda; el administrador de campo solo su hacienda) y en **Campo › Equipos y labores** ve las labores por cargo y por trabajador de la hacienda.` },
   { id: 'datos', t: 'Datos y reportes (importar / exportar)', v: 'datos', x: `Menú **Sistema › Datos y reportes**. Consulta de todas las labores (formato de 21 columnas de los archivos de ingreso), salidas a Excel, importación de archivos (paquetes de labores y nóminas entregadas) y respaldo del sistema.` },
   { id: 'accesos', t: 'Accesos y seguridad', v: 'accesos', x: `Menú **Sistema › Accesos y seguridad** (superusuario). Usuarios (solo para colaboradores activos del personal), perfiles y permisos por módulo (ver / editar / exportar), llave de empresa y auditoría de cambios. Al procesar la salida de un colaborador su acceso se bloquea. Siempre debe quedar al menos un superusuario activo.` },
   { id: 'ia', t: 'Asistente IA', v: '', x: `Botón de la nube (esquina inferior derecha). Responde preguntas sobre **cómo usar el sistema** (usa este manual) y **consulta datos ingresados**: personal y fichas, labores por semana/hacienda/labor, roles semanales, nóminas mensuales e historial, préstamos y descuentos, estado de cierres, décimos y estudio actuarial.
@@ -7572,6 +7760,7 @@ function iniciarSesion(u) {
   audit('Inicio de sesión'); save(); if (GH_MODE) llaveUsuario(); $('#login').classList.remove('on'); $('#login').innerHTML = '';
   applyNav(); const h = (location.hash || '').slice(1); go(VIEWS[h] && can(h) ? h : primeraVista());
   if (u.debeCambiar) cambiarClave(true);
+  setTimeout(() => { try { const n = typeof lotMigrarMatriz === 'function' ? lotMigrarMatriz() : 0; if (n) { reindex(); save(); toast('Matriz de lotes y áreas actualizada con la matriz oficial (17/12/2026)', 6000); } } catch (e) { console.warn(e); } }, 4000);
 }
 function cerrarSesion(motivo) { if (USR) audit('Cierre de sesión', motivo || ''); save(); USR = null; try { iaMontar(); } catch (e) { } try { sessionStorage.removeItem('vf_sess'); sessionStorage.setItem('vf_noauto', '1'); } catch (e) { } closeModal(); $$('.view').forEach(v => v.innerHTML = ''); loginScreen(motivo); }
 function cambiarClave(oblig) {
@@ -7663,7 +7852,7 @@ function bindGrid(root, rows, onChange, onDel) {
 const PR = { tab: 'gen', hac: '' };
 function renderParametros(host) {
   PR._last = host || null;
-  const tabs = [['gen', 'Configuración'], ['tc', 'Tarifario campo'], ['lc', 'Labores por cargo'], ['adm', 'Administradores por lote'], ['tco', 'Tarifario contratista'], ['cal', 'Calendario'], ['cortes', 'Calendario de pagos'], ['mc', 'Matriz de cargos']];
+  const tabs = [['gen', 'Configuración'], ['tc', 'Tarifario campo'], ['lc', 'Labores por cargo'], ['adm', 'Administradores por lote'], ['tco', 'Tarifario contratista'], ['cal', 'Calendario'], ['cortes', 'Calendario de pagos'], ['mc', 'Matriz de cargos'], ['mlot', 'Lotes y áreas de producción']];
   $$('#prBody').forEach(e => e.remove()); // evita dos #prBody (Parámetros y Configuración de campo)
   if (host) { const vp = $('#v-param'); if (vp) vp.innerHTML = ''; PR.tab = host.tab; $(host.el).innerHTML = '<div id="prBody"></div>'; }
   else { if (['fla', 'prog', 'lot'].includes(PR.tab)) PR.tab = 'gen';
@@ -7675,6 +7864,7 @@ function renderParametros(host) {
   if (PR.tab === 'cortes') return renderCortesParam(B);
   if (PR.tab === 'adm') return renderAdminLotes(B, done);
   if (PR.tab === 'mc') return renderMatrizCargosParam(B);
+  if (PR.tab === 'mlot') return renderMatrizLotes(B, done);
   if (PR.tab === 'gen') {
     const C = DB.config, F = [['empresa', 'Empresa (encabezado de roles)', 's'], ['sbu', 'Salario básico unificado (SBU)', 'n'], ['valorDiaGanado', 'Valor por día ganado (fin de semana)', 'n'], ['ganados5', 'Días ganados si trabaja ≥ 5 días', 'n'], ['ganados4', 'Días ganados si trabaja 4 días', 'n'], ['iess', 'Aporte personal IESS (fracción)', 'n'], ['iessDirectivo', 'Aporte IESS gerente/presidente', 'n'], ['diasMesCompleto', 'Días trabajados para mes completo (30)', 'n'], ['racimosPersonaDia', 'Racimos por persona/día (cosecha autorizada)', 'n'], ['integral', 'Integral por persona ($/día)', 'n'], ['tarifaCosechaContratista', 'Tarifa racimo contratista ($)', 'n'], ['bonoCosechaFinde', 'Bono cosecha sáb/dom ($)', 'n'], ['inicioAprob', 'Inicio del flujo de aprobación (AAAA-MM-DD)', 's']];
     B.innerHTML = `<h3>Reglas de cálculo</h3><div class="fgrid">${F.map(([k, l, t]) => `<label class="f">${l}<input type="${t === 'n' ? 'number' : 'text'}" step="any" data-k="${k}" value="${esc(C[k])}"></label>`).join('')}
