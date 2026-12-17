@@ -275,13 +275,13 @@ function renderCampo() {
   $$('[data-tog]').forEach(b => b.onclick = () => { const c = b.dataset.tog; IC.open.has(c) ? IC.open.delete(c) : IC.open.add(c); rr(); });
   $('#icExp').onclick = () => { CARGOS.forEach(c => IC.open.add(c)); rr(); }; $('#icCol').onclick = () => { IC.open.clear(); rr(); };
   $$('[data-map]').forEach(b => b.onclick = () => { const [c, i] = b.dataset.map.split('|'), r = IC.plan[c][+i]; reporteAvance(r.ced, r.nom, c); });
-  const elegirLabor = (c, i, modo) => { const r = IC.plan[c][+i], P = laboresDeCargo(c), otras = labs.filter(t => !P.includes(t.cod)), yaP = IC.plan[c].filter(y => pkey(y) === pkey(r)).map(y => y.cod);
-    const btn = t => `<button class="exI${yaP.includes(t.cod) ? ' ya' : ''}" data-ex="${esc(t.cod)}"><b>${esc(t.labor)}</b><span>${esc(t.unidad || '')} · $${fmt(N(t.jornal), 3)} · ${esc(t.cod)}${yaP.includes(t.cod) ? ' · ya registrada hoy' : ''}</span></button>`;
+  const elegirLabor = (c, i, modo) => { const r = IC.plan[c][+i], P = laboresDeCargo(c), otras = DB.tarCampo.filter(t => t.cod && areaDe(t.cod) !== 'NOVEDAD' && norm(t.status) !== 'INACTIVO' && !P.includes(t.cod)).sort((a, b) => (areaDe(a.cod) === 'CAMPO' ? 0 : 1) - (areaDe(b.cod) === 'CAMPO' ? 0 : 1) || String(a.cod).localeCompare(String(b.cod))), yaP = IC.plan[c].filter(y => pkey(y) === pkey(r)).map(y => y.cod);
+    const btn = t => `<button class="exI${yaP.includes(t.cod) ? ' ya' : ''}" data-ex="${esc(t.cod)}"><b>${esc(t.labor)}</b><span>${esc(t.cod)} · ${esc(areaDe(t.cod) === 'CAMPO' ? 'Campo' : areaDe(t.cod) === 'COSECHA' ? 'Cosecha' : 'Empaque')} · ${esc(t.unidad || '')} · $${fmt(N(t.jornal), 3)}${yaP.includes(t.cod) ? ' · ya registrada hoy' : ''}</span></button>`;
     modal(`<h3>${modo === 'add' ? '＋ Agregar labor' : 'Cambiar labor'} · ${esc(r.nom)}</h3><p class="sub">Cargo ${esc(c)} · ${fmtDate(IC.fecha)}${modo === 'add' ? ' · se agrega como otra labor del día, con su propio lote y hectareaje' : ''}</p>
      ${modo === 'add' && r.cod ? `<button class="exI" id="exSame" style="border-color:var(--accent)"><b>↻ ${esc(tarOf(r.cod)?.labor || r.cod)} en otro lote</b><span>misma labor, nueva fila para registrar otro lote y su hectareaje</span></button>` : ''}
      ${modo === 'add' ? `<h4 style="margin:10px 0 6px">Labores del cargo</h4><div class="exList" style="max-height:none">${P.map(cod => tarOf(cod)).filter(Boolean).map(btn).join('')}</div>` : ''}
      <details ${modo === 'add' ? '' : 'open'} style="margin-top:10px"><summary><b>Otras labores de campo</b> <span class="small muted">(quedan marcadas como extraordinarias)</span></summary>
-      <label class="f" style="margin-top:6px">Buscar<input type="search" id="exQ" placeholder="código o nombre"></label><div id="exL" class="exList"></div>
+      <label class="f" style="margin-top:6px">Buscar<input type="search" id="exQ" placeholder="código (ej. CO05A) o nombre de la labor"></label><div id="exL" class="exList"></div>
       <label class="f" style="margin-top:8px">Motivo (opcional)<input type="text" id="exM" placeholder="ej. apoyo por lluvia, falta de personal…"></label></details>
      <div class="row" style="margin-top:10px"><button class="btn" onclick="closeModal()">Cancelar</button></div>`, () => {
       const pick = cod => { const extra = !P.includes(cod), p = IX.pByCed.get(r.ced) || { nombre: r.nom }, cant = sugerido(IC.hac, c, p, cod).cant, obs = extra ? ($('#exM')?.value || '').trim() : '';
@@ -289,7 +289,7 @@ function renderCampo() {
         else Object.assign(r, { cod, cant, extra, obsExtra: obs });
         IC.open.add(c); closeModal(); rr(); toast(modo === 'add' ? `Labor ${cod} agregada a ${r.nom.split(' ').slice(0, 2).join(' ')}` : `Labor cambiada a ${cod}`); };
       $$('.modal [data-ex]').forEach(x => x.onclick = () => pick(x.dataset.ex)); if ($('#exSame')) $('#exSame').onclick = () => pick(r.cod);
-      const draw = () => { const q = norm($('#exQ').value); $('#exL').innerHTML = otras.filter(t => !q || norm(t.cod + ' ' + t.labor).includes(q)).slice(0, 60).map(btn).join('') || '<p class="muted small">Sin resultados</p>'; $$('#exL [data-ex]').forEach(x => x.onclick = () => pick(x.dataset.ex)); };
+      const draw = () => { const q = norm($('#exQ').value); $('#exL').innerHTML = otras.filter(t => !q || q.split(/\s+/).every(w => norm(t.cod + ' ' + t.labor + ' ' + (t.grupo || '') + ' ' + areaDe(t.cod)).includes(w))).sort((a, b) => (q && norm(a.cod).startsWith(q) ? 0 : 1) - (q && norm(b.cod).startsWith(q) ? 0 : 1)).slice(0, 80).map(btn).join('') || '<p class="muted small">Sin resultados</p>'; $$('#exL [data-ex]').forEach(x => x.onclick = () => pick(x.dataset.ex)); };
       $('#exQ').oninput = draw; draw(); });
   };
   $$('[data-plus]').forEach(b => b.onclick = () => { const [c, i] = b.dataset.plus.split('|'), L = IC.plan[c], r = L[+i], P = laboresDeCargo(c);
