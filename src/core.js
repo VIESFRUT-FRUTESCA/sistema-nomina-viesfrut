@@ -258,6 +258,9 @@ function migrarHistCont() { // arma el historial de contratos con las nóminas e
       if (ini2 <= desde) continue; const h = { desde, hasta: addDays(ini2, -1), contrato: b.r2.contrato || (b.a ? 'CONTRATO INDEFINIDO' : 'CONTRATO EVENTUAL'), nomina: b.r2.nomina || p.nomina, sueldo: N(b.r2.sueldo) || p.sueldo, horas: N(b.r2.horas) || 1, d13: b.a ? (b.r2.d13 || 'NO') : 'NO', d14: b.a ? (b.r2.d14 || 'NO') : 'NO', fr: b.a ? (b.r2.fr || 'NO') : 'NO', u: 'nóminas entregadas', ts: '' }; H.push(h); desde = ini2; }
     if (H.length) { p.histCont = H; p.contDesde = desde; n++; } }
   DB.config.histContMig = true; if (n) audit('Historial de contratos', `${n} colaborador(es) con cambio de contrato tomado de las nóminas entregadas`); return n; }
+/* Fecha del contrato (aviso de entrada al IESS): es la fecha legal para todos los archivos y cálculos (IESS, SUT, décimos, fondos de reserva, vacaciones, roles, estudio actuarial).
+   La fecha de ingreso real es solo una referencia histórica y no se usa en reportes legales. */
+const fechaContrato = p => p?.fIess || p?.fIngreso || '';
 const fIngresoSistema = p => (p?.histCont?.length && p.histCont[0].desde < (p.fIngreso || '9')) ? p.histCont[0].desde : p?.fIngreso;
 function diasNoPagados(p, ini, fin) { const fs = fIngresoSistema(p); if (!p?.fIngresoReal || !fs || p.fIngresoReal >= fs || fs < ini || fs > fin) return 0; return Math.round((isoToT(fs) - isoToT(p.fIngresoReal)) / DAY); }
 function estatusDe(p, fallback) { return esAfiliado(p, fallback) ? 'AFILIADO' : (norm(fallback) === 'CONTRATISTA' ? 'CONTRATISTA' : 'EVENTUAL'); }

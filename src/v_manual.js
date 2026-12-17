@@ -23,6 +23,7 @@ Cortes 2026: ene 1–4, feb 5–8, mar 9–12, abr 13–17, may 18–21, jun 22�
 - Al elegir el sub cargo se habilitan los pasos siguientes en cascada. Si faltan datos el sistema avisa y permite guardar.
 **Editar**: abra la ficha, cambie y guarde; se recalculan beneficios, nómina y vacaciones de la vista abierta. Los cambios de contrato (eventual → indefinido, sueldo, jornada) quedan en el historial de contratos.
 **Salida**: registre la **fecha de salida y el motivo** en la ficha. El acceso al sistema del colaborador se bloquea automáticamente.
+**Fechas:** la **fecha del contrato (aviso de entrada al IESS)** es la fecha legal: la usan la planilla IESS, el SUT, décimos, fondos de reserva, vacaciones, roles y el estudio actuarial. La **fecha de ingreso real** es solo una referencia histórica y no aparece en archivos legales. Los periodos anteriores en el grupo (salidas, reingresos, traspasos) van en la pestaña **Historial laboral**.
 Datos que conviene tener completos: fecha de nacimiento, género, código de ocupación IESS, forma de pago/cuenta (los usan el SUT, el IESS y el estudio actuarial).` },
   { id: 'campo', t: 'Campo: ingreso de labores', v: 'campo', x: `Menú **Operativa › Campo**. Programa de trabajo diario por cargo.
 1. Elija la fecha y la hacienda.
