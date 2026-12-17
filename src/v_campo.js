@@ -20,8 +20,8 @@ const esPersonalCampo = p => p && !esPasivo(p) && p.nomina !== 'ADMINISTRATIVA' 
 function laboresCampoList() { return DB.tarCampo.filter(t => areaDe(t.cod) === 'CAMPO' && norm(t.status) !== 'INACTIVO'); }
 /* ---------- División de una hacienda entre administradores por lotes (Configuración › Administradores por lote) ---------- */
 const loteKey = x => { const s = String(x ?? '').trim().toUpperCase(); return /^\d+$/.test(s) ? String(+s) : s; };
-const parseLotes = s => { const out = []; String(s || '').replace(/(\d)\s*(?:-|al|a|hasta)\s*(\d)/gi, '$1-$2').split(/[,;\s]+/).filter(Boolean).forEach(t => { const m = t.match(/^(\d+)-(\d+)$/); if (m) { const a = +m[1], b = +m[2]; for (let i = Math.min(a, b); i <= Math.max(a, b); i++) out.push(String(i)); } else if (!/^(Y|E|DEL|LOTE|LOTES)$/i.test(t)) out.push(loteKey(t)); }); return uniq(out); };
-const rangoTxt = L => { const n = L.filter(x => /^\d+$/.test(x)).map(Number).sort((a, b) => a - b), o = L.filter(x => !/^\d+$/.test(x)), r = []; for (let i = 0; i < n.length; i++) { let j = i; while (j + 1 < n.length && n[j + 1] === n[j] + 1) j++; r.push(j > i ? n[i] + '-' + n[j] : String(n[i])); i = j; } return [...r, ...o].join(', '); };
+const parseLotes = s => { const out = []; String(s || '').replace(/(\d)\s*(?:-|al|a|hasta)\s*(\d)/gi, '$1-$2').split(/[,;\s]+/).filter(Boolean).forEach(t => { const m = t.match(/^(\d+)-(\d+)$/), mp = t.toUpperCase().match(/^([A-Z]+\d*\.)(\d+)-(?:\1)?(\d+)$/); if (m) { const a = +m[1], b = +m[2]; for (let i = Math.min(a, b); i <= Math.max(a, b); i++) out.push(String(i)); } else if (mp) { const a = +mp[2], b = +mp[3]; for (let i = Math.min(a, b); i <= Math.max(a, b); i++) out.push(mp[1] + i); } else if (!/^(Y|E|DEL|LOTE|LOTES)$/i.test(t)) out.push(loteKey(t)); }); return uniq(out); };
+const rangoTxt = L => { const n = L.filter(x => /^\d+$/.test(x)).map(Number).sort((a, b) => a - b), o = L.filter(x => !/^\d+$/.test(x)), r = []; for (let i = 0; i < n.length; i++) { let j = i; while (j + 1 < n.length && n[j + 1] === n[j] + 1) j++; r.push(j > i ? n[i] + '-' + n[j] : String(n[i])); i = j; } const g = new Map(), sueltos = []; o.forEach(x => { const m = String(x).match(/^([A-Z]+\d*\.)(\d+)$/i); if (m) { if (!g.has(m[1])) g.set(m[1], []); g.get(m[1]).push(+m[2]); } else sueltos.push(x); }); for (const [p, v] of g) { v.sort((a, b) => a - b); for (let i = 0; i < v.length; i++) { let j = i; while (j + 1 < v.length && v[j + 1] === v[j] + 1) j++; r.push(j > i ? p + v[i] + '-' + p + v[j] : p + v[i]); i = j; } } return [...r, ...sueltos].join(', '); };
 function adminsHac(hac) {
   const C = DB.config; if (!C.adminLotes) C.adminLotes = {};
   if (!C.adminLotesIni) {
@@ -50,18 +50,24 @@ function renderAdminLotes(B, done) {
   const C = () => { const M = DB.config.adminLotes; if (!M[hac]) M[hac] = []; return M[hac]; };
   const acceso = () => { for (const a of C()) if (a.ced) for (const u of DB.usuarios.filter(u => u.cedula === a.ced)) { if (perfilDe(u)?.alcance === 'HACIENDA' && !(u.haciendas || []).includes(hac)) u.haciendas = [...(u.haciendas || []), hac]; if (perfilDe(u)?.alcance === 'SECTOR') { const sc = IX.fla.get(hac)?.sector; if (sc && !(u.sectores || []).includes(sc)) u.sectores = [...(u.sectores || []), sc]; } } }; // cada administrador queda con acceso a su hacienda/sector
   const ok = det => { acceso(); audit('Administradores por sector', hac + ': ' + det); done(); renderParametros(PR._last); };
-  const mapaSec = () => new Map(DB.lotes.filter(l => l.hacienda === hac).map(l => [String(l.lote).toUpperCase(), sectorActualLote(l)]));
-  /* aplica un cambio de la división; si cambia el sector de algún lote, pide desde qué corte rige y lo deja en el historial */
-  const conCorte = async (mutar, det) => { const antes = mapaSec(), copia = JSON.parse(JSON.stringify(C())); mutar(); const desp = mapaSec(), dif = [...desp].filter(([k, v]) => antes.get(k) !== v);
-    if (!dif.length) return ok(det);
-    const d = await pedirVigencia(`${esc(hac)} · ${esc(det)}<br>Cambian de sector ${dif.length} lote(s): ${dif.slice(0, 12).map(([k, v]) => `${esc(k)} (${esc(antes.get(k))} → ${esc(v)})`).join(', ')}${dif.length > 12 ? '…' : ''}`);
-    if (!d) { DB.config.adminLotes[hac] = copia; return renderParametros(PR._last); }
-    dif.forEach(([k, v]) => regCambioEstructura('SECTOR', hac + '|' + k, antes.get(k), v, d)); ok(det); };
+  const conCorte = (mutar, det) => divCambio(hac, () => mutar(), det, okk => okk ? ok(det) : renderParametros(PR._last));
   $('#alAdd').onclick = () => conCorte(() => C().push({ ced: '', nombre: 'ADMINISTRADOR ' + (C().length + 1), lotes: [] }), 'nuevo administrador (sector ' + (SECTORES_LOTE[C().length] || '') + ')');
   $$('[data-aln]').forEach(x => x.onchange = () => { C()[+x.dataset.aln].nombre = norm(x.value); ok('nombre ' + norm(x.value)); });
   $$('[data-alp]').forEach(x => x.onchange = () => { const a = C()[+x.dataset.alp], p = IX.pByCed.get(x.value); a.ced = x.value; if (p) a.nombre = p.nombre; ok('vinculado ' + (p?.nombre || '—')); });
   $$('[data-all]').forEach(x => x.onchange = () => { const a = C()[+x.dataset.all], L = parseLotes(x.value); conCorte(() => { a.lotes = L; }, (a.nombre || '') + ' → lotes ' + rangoTxt(L)); });
   $$('[data-ald]').forEach(b => b.onclick = async () => { const i = +b.dataset.ald, a = C()[i]; if (!await confirmar('¿Quitar a ' + (a.nombre || 'este administrador') + ' de la división de ' + hac + '?')) return; conCorte(() => C().splice(i, 1), 'quitado ' + (a.nombre || '')); });
+}
+/* cambio en la división de una hacienda por sectores: si algún lote cambia de sector, pide desde qué corte rige y lo deja en el historial */
+async function divCambio(hac, mutar, det, fin) {
+  const M = DB.config.adminLotes || (DB.config.adminLotes = {}); if (!M[hac]) M[hac] = [];
+  const mapa = () => new Map(DB.lotes.filter(l => l.hacienda === hac).map(l => [String(l.lote).toUpperCase(), sectorActualLote(l)]));
+  const antes = mapa(), copia = JSON.parse(JSON.stringify(M[hac])); mutar(M[hac]); const desp = mapa(), dif = [...desp].filter(([k, v]) => antes.get(k) !== v);
+  if (dif.length) {
+    const d = await pedirVigencia(`${esc(hac)} · ${esc(det)}<br>Cambian de sector ${dif.length} lote(s): ${dif.slice(0, 12).map(([k, v]) => `${esc(k)} (${esc(antes.get(k))} → ${esc(v)})`).join(', ')}${dif.length > 12 ? '…' : ''}`);
+    if (!d) { M[hac] = copia; return fin(false); }
+    dif.forEach(([k, v]) => regCambioEstructura('SECTOR', hac + '|' + k, antes.get(k), v, d));
+  }
+  audit('División por sectores', hac + ': ' + det); fin(true);
 }
 function adminCampo(hac) {
   if (PERF()?.id === 'JEFE_CAMPO' && (USR.haciendas || []).includes(hac)) return { p: IX.pByCed.get(USR.cedula), fuente: 'clave' };
