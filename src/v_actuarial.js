@@ -56,7 +56,7 @@ const actOtros = r => r2(N(r.bon)); // OTROS = BONIFICACIÓN de la nómina (regl
 function calcActuarial(o = ACT) {
   const meses = actMeses(o.desde, o.hasta), cache = new Map();
   if (!meses.length) return { meses: [], est: [], porEmp: new Map(), corte: '', ini: '', estado: '', obs: [] };
-  const est = meses.map(k => { const F = actFilasMes(k, cache), est = F.fuente ? 'CERRADA' : o.proy ? 'PROYECTADA' : 'SIN NÓMINA'; return { k, est, fuente: F.fuente || (o.proy ? 'PROMEDIO DE LOS MESES CERRADOS' : '—'), n: F.rows.filter(r => actIncluye(r, o.pob)).length, aport: sum(F.rows.filter(r => actIncluye(r, o.pob)), r => r.aport) }; });
+  const est = meses.map(k => { const F = actFilasMes(k, cache), est = F.fuente ? 'CERRADA' : o.proy ? 'PROYECTADA' : 'SIN NÓMINA'; return { k, est, fuente: F.fuente || (o.proy ? 'PROMEDIO DE LOS MESES CERRADOS' : '—'), n: F.rows.filter(r => actIncluye(r, o.pob) && !esRepLegalCed(r.ced, r.cia)).length, aport: sum(F.rows.filter(r => actIncluye(r, o.pob) && !esRepLegalCed(r.ced, r.cia)), r => r.aport) }; });
   const cerr = est.filter(e => e.est === 'CERRADA').map(e => e.k), ultCer = cerr[cerr.length - 1], corte = actFinMes(meses[meses.length - 1]), ini = meses[0] + '-01';
   const estado = est.every(e => e.est === 'CERRADA') ? 'DEFINITIVO' : 'PRELIMINAR';
   // por persona y empresa: meses con nómina cerrada (se suman las filas del mismo mes)
@@ -71,6 +71,7 @@ function calcActuarial(o = ACT) {
     const lastGlobal = Math.max(...(porCed.get(x.ced) || []).map(y => Object.keys(y.m).sort().pop()).map(k => +k.replace('-', ''))), soyUlt = +ks[ks.length - 1].replace('-', '') === lastGlobal;
     const nom = last.nom || p?.nombre || '', [ape, nmb] = p ? partirNombre(p) : [nom.split(' ').slice(0, 2).join(' '), nom.split(' ').slice(2).join(' ')];
     const O = t => obs.push({ cia: x.cia, ced: x.ced, nom, t });
+    if (esRepLegalCed(x.ced, x.cia)) { O(`Representante legal de ${x.cia}: excluido de los archivos del estudio actuarial`); continue; }
     // salida / traspaso
     let tipo = 'A', fSal = '', ruc = '', motivo = '';
     const fsP = actIso(p?.fSalida), dentro = f => f && f >= ini && f <= corte;

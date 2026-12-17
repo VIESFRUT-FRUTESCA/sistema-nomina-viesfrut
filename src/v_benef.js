@@ -21,7 +21,7 @@ function mesesPeriodo(a, b) { const out = []; let [y, m] = a.split('-').map(Numb
 /* Por ley, representantes legales y presidentes de la empresa no perciben décimos: se excluyen por código sectorial o cargo */
 const COD_SIN_DECIMOS = ['1918200000101'];
 const estBen = f => f.repL ? 'RL' : (f.salida || (f.p && esPasivo(f.p))) ? 'P' : 'A'; // estado en archivos: A activo · P pasivo · RL representante legal
-const esRepLegal = (p, cargo) => { const cs = [...COD_SIN_DECIMOS, ...(DB.config.codSinDecimos || [])]; return (p?.codSectorial && cs.includes(String(p.codSectorial))) || /REPRESENTANTE LEGAL|^PRESIDENT|GERENTE GENERAL/.test(norm(cargo || p?.cargo || '')); };
+const esRepLegal = (p, cargo) => { const cs = [...COD_SIN_DECIMOS, ...(DB.config.codSinDecimos || [])]; return esRepLegalCed(p?.cedula) || (p?.codSectorial && cs.includes(String(p.codSectorial))) || /REPRESENTANTE LEGAL|^PRESIDENT|GERENTE GENERAL/.test(norm(cargo || p?.cargo || '')); };
 const contratoBen = c => /INDEFINIDO|PARCIAL/.test(norm(c || ''));
 /* Estado de cada mes del periodo: CERRADA = nómina entregada/cerrada (cuenta para el beneficio); ABIERTA = aún en curso (solo proyección) */
 function estadoMesNom(k) {

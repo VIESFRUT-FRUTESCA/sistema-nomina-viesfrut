@@ -318,6 +318,11 @@ const empresasGrupo = () => (Array.isArray(DB?.config?.empresasGrupo) && DB.conf
 const empDe = c => empresasGrupo().find(e => e.cod === c);
 const empRuc = c => String(empDe(c)?.ruc || DB?.config?.rucEmpresa?.[c] || '');
 const empRazon = c => empDe(c)?.razon || c;
+/* Representantes legales de cada empresa (Parámetros › Configuración › Empresas del grupo): no constan en el estudio actuarial,
+   no perciben décimos y aportan al IESS con la tasa de directivos (iessDirectivo). */
+const repLegalesDe = c => (empDe(c)?.repLegales || []).map(String);
+const esRepLegalCed = (ced, cia) => !!ced && (cia ? repLegalesDe(cia).includes(String(ced)) : empresasGrupo().some(e => (e.repLegales || []).map(String).includes(String(ced))));
+const esDirectivo = p => !!p && (/GERENTE GENERAL|PRESIDENTE|REPRESENTANTE LEGAL/.test(norm(p.cargo)) || esRepLegalCed(p.cedula));
 const empEnUso = (incluirHist = true) => empresasGrupo().filter(e => e.estado === 'ACTIVA' || (incluirHist && e.estado === 'HISTÓRICA')).map(e => e.cod);
 function empValidaRuc(e) { const r = String(e.ruc || '').replace(/\D/g, ''); if (!r) return 'Falta el RUC'; if (e.tipo === 'EMPLEADOR DOMÉSTICO') return /^\d{10}$/.test(r) || /^\d{13}$/.test(r) ? '' : 'Empleador doméstico: cédula de 10 dígitos'; return /^\d{10}001$/.test(r) ? '' : 'El RUC debe tener 13 dígitos y terminar en 001'; }
 function aplicarEmpresas() { // actualiza en el sitio las listas de empresas que usan las pantallas y reportes

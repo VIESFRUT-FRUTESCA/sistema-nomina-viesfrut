@@ -30,7 +30,7 @@ function calcRolesAdminSis(anio, m) {
     const sueldo = N(p.sueldo) || C.sbu, basico = sueldo / 30 * dias * horas, he = N(mv['HORAS EXTRAS']), bon = N(mv['BONIFICACION']), aport = basico + he + bon;
     const d13 = afil && p.d13 === 'SI' ? aport / 12 : 0, d14 = afil && p.d14 === 'SI' ? C.sbu / 12 * horas / 30 * dias : 0, fr = afil && p.fr === 'SI' ? aport / 12 : 0;
     const ing = { 'SUELDO': basico, 'HORAS EXTRAS': he, 'BONIFICACION': bon, 'MOVILIZACION': N(mv['MOVILIZACION']), 'ALIMENTACION': N(mv['ALIMENTACION']), 'REEMBOLSOS': N(mv['REEMBOLSOS']), 'DECIMO TERCERO MENSUAL': d13, 'DECIMO CUARTO MENSUAL': d14, 'FONDOS DE RESERVA': fr, 'AJUSTES DE SUELDOS': N(mv['AJUSTES DE SUELDOS PENDIENTES']), 'OTROS INGRESOS': N(mv['OTROS INGRESOS']) };
-    const directivo = /GERENTE GENERAL|PRESIDENTE/.test(norm(p.cargo)), iess = afil ? aport * (directivo ? C.iessDirectivo : C.iess) : 0;
+    const directivo = esDirectivo(p), iess = afil ? aport * (directivo ? C.iessDirectivo : C.iess) : 0;
     const prest = sum(weeks, s => sum(DB.prestamos.filter(x => x.cedula === p.cedula), x => prestCuota(x, wkKey(anio, s)).v));
     const epp = sum(weeks, s => sum(DB.epps.filter(x => x.cedula === p.cedula), x => eppCuota(x, wkKey(anio, s)).v));
     const quin = o.quincena ?? (qVig ? N(qVig.filas.find(f => f.ced === p.cedula)?.liq) : N(qCalc.get(p.cedula)));
