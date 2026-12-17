@@ -1087,6 +1087,11 @@ const empresasGrupo = () => (Array.isArray(DB?.config?.empresasGrupo) && DB.conf
 const empDe = c => empresasGrupo().find(e => e.cod === c);
 const empRuc = c => String(empDe(c)?.ruc || DB?.config?.rucEmpresa?.[c] || '');
 const empRazon = c => empDe(c)?.razon || c;
+/* Representantes legales de cada empresa (Parámetros › Configuración › Empresas del grupo): no constan en el estudio actuarial,
+   no perciben décimos y aportan al IESS con la tasa de directivos (iessDirectivo). */
+const repLegalesDe = c => (empDe(c)?.repLegales || []).map(String);
+const esRepLegalCed = (ced, cia) => !!ced && (cia ? repLegalesDe(cia).includes(String(ced)) : empresasGrupo().some(e => (e.repLegales || []).map(String).includes(String(ced))));
+const esDirectivo = p => !!p && (/GERENTE GENERAL|PRESIDENTE|REPRESENTANTE LEGAL/.test(norm(p.cargo)) || esRepLegalCed(p.cedula));
 const empEnUso = (incluirHist = true) => empresasGrupo().filter(e => e.estado === 'ACTIVA' || (incluirHist && e.estado === 'HISTÓRICA')).map(e => e.cod);
 function empValidaRuc(e) { const r = String(e.ruc || '').replace(/\D/g, ''); if (!r) return 'Falta el RUC'; if (e.tipo === 'EMPLEADOR DOMÉSTICO') return /^\d{10}$/.test(r) || /^\d{13}$/.test(r) ? '' : 'Empleador doméstico: cédula de 10 dígitos'; return /^\d{10}001$/.test(r) ? '' : 'El RUC debe tener 13 dígitos y terminar en 001'; }
 function aplicarEmpresas() { // actualiza en el sitio las listas de empresas que usan las pantallas y reportes
@@ -4512,7 +4517,7 @@ function calcRolSemanal(anio, sem) {
     const horas = N(p?.horas) || 1, afil = so ? so.est === 'AFILIADO' : esAfiliado(p, cnt(ls, l => l.est));
     const basico = C.sbu / 28 * Math.min(7, nd + gan) * horas;
     const d13 = afil && p?.d13 === 'SI' ? basico / 12 : 0, d14 = afil && p?.d14 === 'SI' ? C.sbu / 12 / 30 * Math.min(7, nd + gan) * horas : 0, fr = afil && p?.fr === 'SI' ? basico / 12 : 0;
-    const directivo = /GERENTE GENERAL|PRESIDENTE/.test(norm(p?.cargo));
+    const directivo = esDirectivo(p);
     const iess = afil ? basico * (directivo ? C.iessDirectivo : C.iess) : 0;
     const subsidio = ingreso - basico - d13 - d14, totalPagar = ingreso - iess;
     const pr = (prestByCed.get(ced) || []).map(x => ({ x, c: prestCuota(x, key) })).filter(o => o.c.v > 0);
@@ -4577,7 +4582,7 @@ function calcNominaMensualSis(anio, sIni, sFin, opt = {}) {
     const subsidio = admin ? 0 : rep - basico - he - d13 - d14;
     const mov = N(a.mv['MOVILIZACION']), ali = N(a.mv['ALIMENTACION']), reem = N(a.mv['REEMBOLSOS']), aj = N(a.mv['AJUSTES DE SUELDOS PENDIENTES']), otrosI = N(a.mv['OTROS INGRESOS']);
     const totIng = aport + subsidio + mov + ali + reem + d13 + d14 + fr + aj + otrosI;
-    const directivo = /GERENTE GENERAL|PRESIDENTE/.test(norm(p?.cargo));
+    const directivo = esDirectivo(p);
     const iess = afil ? aport * (directivo ? C.iessDirectivo : C.iess) : 0;
     const eg = { 'APORTE PERSONAL IESS': iess, 'EXT. CONYUGE': N(a.mv['EXT. CONYUGE']), 'PENSION ALIMENTICIA': N(a.mv['PENSION ALIMENTICIA']), 'IMP. A LA RENTA': N(a.mv['IMP. A LA RENTA']), 'PREST. QUIROGRAFARIO': N(a.mv['PREST. QUIROGRAFARIO']), 'PREST. HIPOTECARIO': N(a.mv['PREST. HIPOTECARIO']), 'PRESTAMOS EMPRESARIALES': a.prest, 'EPPs Y UNIFORMES': a.epp, 'MULTAS': N(a.mv['MULTAS']), 'FALTA INJUSTIFICADA': N(a.mv['FALTA INJUSTIFICADA']), 'ANTICIPOS': N(a.mv['ANTICIPOS']) + (opt.anticipos && !admin ? a.liqSem - (opt.ultimaEnRol ? N(a.liqUlt) : 0) : 0), 'COMEDOR': N(a.mv['COMEDOR (DESAYUNOS/MERIENDAS)']), 'OTROS DESCUENTOS': N(a.mv['OTROS DESCUENTOS']), 'PAGO DE MAS': N(a.mv['PAGO DE MAS / DUPLICADO']) };
     if (opt.anticipos) { const aq = anticipoQuincena(anio, sIni, sFin, a.ced); if (aq) eg['ANTICIPO QUINCENA'] = aq; }
@@ -5122,7 +5127,7 @@ const actOtros = r => r2(N(r.bon)); // OTROS = BONIFICACIÓN de la nómina (regl
 function calcActuarial(o = ACT) {
   const meses = actMeses(o.desde, o.hasta), cache = new Map();
   if (!meses.length) return { meses: [], est: [], porEmp: new Map(), corte: '', ini: '', estado: '', obs: [] };
-  const est = meses.map(k => { const F = actFilasMes(k, cache), est = F.fuente ? 'CERRADA' : o.proy ? 'PROYECTADA' : 'SIN NÓMINA'; return { k, est, fuente: F.fuente || (o.proy ? 'PROMEDIO DE LOS MESES CERRADOS' : '—'), n: F.rows.filter(r => actIncluye(r, o.pob)).length, aport: sum(F.rows.filter(r => actIncluye(r, o.pob)), r => r.aport) }; });
+  const est = meses.map(k => { const F = actFilasMes(k, cache), est = F.fuente ? 'CERRADA' : o.proy ? 'PROYECTADA' : 'SIN NÓMINA'; return { k, est, fuente: F.fuente || (o.proy ? 'PROMEDIO DE LOS MESES CERRADOS' : '—'), n: F.rows.filter(r => actIncluye(r, o.pob) && !esRepLegalCed(r.ced, r.cia)).length, aport: sum(F.rows.filter(r => actIncluye(r, o.pob) && !esRepLegalCed(r.ced, r.cia)), r => r.aport) }; });
   const cerr = est.filter(e => e.est === 'CERRADA').map(e => e.k), ultCer = cerr[cerr.length - 1], corte = actFinMes(meses[meses.length - 1]), ini = meses[0] + '-01';
   const estado = est.every(e => e.est === 'CERRADA') ? 'DEFINITIVO' : 'PRELIMINAR';
   // por persona y empresa: meses con nómina cerrada (se suman las filas del mismo mes)
@@ -5137,6 +5142,7 @@ function calcActuarial(o = ACT) {
     const lastGlobal = Math.max(...(porCed.get(x.ced) || []).map(y => Object.keys(y.m).sort().pop()).map(k => +k.replace('-', ''))), soyUlt = +ks[ks.length - 1].replace('-', '') === lastGlobal;
     const nom = last.nom || p?.nombre || '', [ape, nmb] = p ? partirNombre(p) : [nom.split(' ').slice(0, 2).join(' '), nom.split(' ').slice(2).join(' ')];
     const O = t => obs.push({ cia: x.cia, ced: x.ced, nom, t });
+    if (esRepLegalCed(x.ced, x.cia)) { O(`Representante legal de ${x.cia}: excluido de los archivos del estudio actuarial`); continue; }
     // salida / traspaso
     let tipo = 'A', fSal = '', ruc = '', motivo = '';
     const fsP = actIso(p?.fSalida), dentro = f => f && f >= ini && f <= corte;
@@ -5439,7 +5445,7 @@ function calcRolesAdminSis(anio, m) {
     const sueldo = N(p.sueldo) || C.sbu, basico = sueldo / 30 * dias * horas, he = N(mv['HORAS EXTRAS']), bon = N(mv['BONIFICACION']), aport = basico + he + bon;
     const d13 = afil && p.d13 === 'SI' ? aport / 12 : 0, d14 = afil && p.d14 === 'SI' ? C.sbu / 12 * horas / 30 * dias : 0, fr = afil && p.fr === 'SI' ? aport / 12 : 0;
     const ing = { 'SUELDO': basico, 'HORAS EXTRAS': he, 'BONIFICACION': bon, 'MOVILIZACION': N(mv['MOVILIZACION']), 'ALIMENTACION': N(mv['ALIMENTACION']), 'REEMBOLSOS': N(mv['REEMBOLSOS']), 'DECIMO TERCERO MENSUAL': d13, 'DECIMO CUARTO MENSUAL': d14, 'FONDOS DE RESERVA': fr, 'AJUSTES DE SUELDOS': N(mv['AJUSTES DE SUELDOS PENDIENTES']), 'OTROS INGRESOS': N(mv['OTROS INGRESOS']) };
-    const directivo = /GERENTE GENERAL|PRESIDENTE/.test(norm(p.cargo)), iess = afil ? aport * (directivo ? C.iessDirectivo : C.iess) : 0;
+    const directivo = esDirectivo(p), iess = afil ? aport * (directivo ? C.iessDirectivo : C.iess) : 0;
     const prest = sum(weeks, s => sum(DB.prestamos.filter(x => x.cedula === p.cedula), x => prestCuota(x, wkKey(anio, s)).v));
     const epp = sum(weeks, s => sum(DB.epps.filter(x => x.cedula === p.cedula), x => eppCuota(x, wkKey(anio, s)).v));
     const quin = o.quincena ?? (qVig ? N(qVig.filas.find(f => f.ced === p.cedula)?.liq) : N(qCalc.get(p.cedula)));
@@ -5756,7 +5762,7 @@ function mesesPeriodo(a, b) { const out = []; let [y, m] = a.split('-').map(Numb
 /* Por ley, representantes legales y presidentes de la empresa no perciben décimos: se excluyen por código sectorial o cargo */
 const COD_SIN_DECIMOS = ['1918200000101'];
 const estBen = f => f.repL ? 'RL' : (f.salida || (f.p && esPasivo(f.p))) ? 'P' : 'A'; // estado en archivos: A activo · P pasivo · RL representante legal
-const esRepLegal = (p, cargo) => { const cs = [...COD_SIN_DECIMOS, ...(DB.config.codSinDecimos || [])]; return (p?.codSectorial && cs.includes(String(p.codSectorial))) || /REPRESENTANTE LEGAL|^PRESIDENT|GERENTE GENERAL/.test(norm(cargo || p?.cargo || '')); };
+const esRepLegal = (p, cargo) => { const cs = [...COD_SIN_DECIMOS, ...(DB.config.codSinDecimos || [])]; return esRepLegalCed(p?.cedula) || (p?.codSectorial && cs.includes(String(p.codSectorial))) || /REPRESENTANTE LEGAL|^PRESIDENT|GERENTE GENERAL/.test(norm(cargo || p?.cargo || '')); };
 const contratoBen = c => /INDEFINIDO|PARCIAL/.test(norm(c || ''));
 /* Estado de cada mes del periodo: CERRADA = nómina entregada/cerrada (cuenta para el beneficio); ABIERTA = aún en curso (solo proyección) */
 function estadoMesNom(k) {
@@ -8041,9 +8047,10 @@ function renderParametros(host) {
     <label class="f">Semáforo verde desde<input type="number" step="0.01" data-s="semVerde.0" value="${C.semVerde[0]}"></label><label class="f">Semáforo verde hasta<input type="number" step="0.01" data-s="semVerde.1" value="${C.semVerde[1]}"></label>
     <label class="f">Semáforo amarillo desde<input type="number" step="0.01" data-s="semAmarillo.0" value="${C.semAmarillo[0]}"></label><label class="f">Semáforo amarillo hasta<input type="number" step="0.01" data-s="semAmarillo.1" value="${C.semAmarillo[1]}"></label></div>
     <h3 style="margin-top:16px">Empresas del grupo</h3><p class="sub">Registro general de cada empresa y su aplicación en el sistema. <b>Activa</b>: opera en personal, nómina y reportes · <b>Histórica</b>: sin personal actual, se mantiene en historial, nóminas cerradas y reportes · <b>No aplica</b>: solo registrada. Empleador doméstico se registra con la cédula (10 dígitos); sociedades y personas naturales con RUC de 13 dígitos (001).</p>
-    <div class="tw"><table class="t"><thead><tr><th>Código en el sistema</th><th>Razón social / nombre</th><th>RUC / cédula</th><th>Tipo de empleador</th><th>Aplicación en el sistema</th><th>Se contabiliza en</th><th class="n">Personal activo</th><th></th></tr></thead><tbody>
-    ${empresasGrupo().map((e, i) => { const v = empValidaRuc(e), n = DB.personal.filter(p => p.empresa === e.cod && !esPasivo(p)).length; return `<tr><td><b>${esc(e.cod)}</b></td><td><input type="text" data-eg="${i}" data-f="razon" value="${esc(e.razon)}" style="width:170px"></td><td><input type="text" data-eg="${i}" data-f="ruc" value="${esc(e.ruc)}" maxlength="13" style="width:130px">${v ? `<div class="small c-wa">${esc(v)}</div>` : ''}</td><td><select data-eg="${i}" data-f="tipo">${opts(EMP_TIPOS, e.tipo)}</select></td><td><select data-eg="${i}" data-f="estado">${opts(EMP_ESTADOS, e.estado)}</select></td><td><select data-eg="${i}" data-f="contableEn">${opts(empresasGrupo().filter(x => x.cod !== e.cod).map(x => x.cod), e.contableEn, '(la misma)')}</select></td><td class="n">${n}</td><td>${n ? '' : `<button class="btn sm" data-egd="${i}">Quitar</button>`}</td></tr>`; }).join('')}
-    </tbody></table></div>
+    <div class="tw"><table class="t"><thead><tr><th>Código en el sistema</th><th>Razón social / nombre</th><th>RUC / cédula</th><th>Tipo de empleador</th><th>Aplicación en el sistema</th><th>Se contabiliza en</th><th>Representante(s) legal(es)</th><th class="n">Personal activo</th><th></th></tr></thead><tbody>
+    ${empresasGrupo().map((e, i) => { const v = empValidaRuc(e), n = DB.personal.filter(p => p.empresa === e.cod && !esPasivo(p)).length; return `<tr><td><b>${esc(e.cod)}</b></td><td><input type="text" data-eg="${i}" data-f="razon" value="${esc(e.razon)}" style="width:170px"></td><td><input type="text" data-eg="${i}" data-f="ruc" value="${esc(e.ruc)}" maxlength="13" style="width:130px">${v ? `<div class="small c-wa">${esc(v)}</div>` : ''}</td><td><select data-eg="${i}" data-f="tipo">${opts(EMP_TIPOS, e.tipo)}</select></td><td><select data-eg="${i}" data-f="estado">${opts(EMP_ESTADOS, e.estado)}</select></td><td><select data-eg="${i}" data-f="contableEn">${opts(empresasGrupo().filter(x => x.cod !== e.cod).map(x => x.cod), e.contableEn, '(la misma)')}</select></td><td>${(e.repLegales || []).map(c => `<div class="small">${esc(IX.pByCed.get(c)?.nombre || c)} <button class="btn sm" data-rlq="${i}|${esc(c)}" title="Quitar">✕</button></div>`).join('')}<input type="text" data-rla="${i}" list="rlDl" placeholder="＋ cédula o nombre" style="width:180px"></td><td class="n">${n}</td><td>${n ? '' : `<button class="btn sm" data-egd="${i}">Quitar</button>`}</td></tr>`; }).join('')}
+    </tbody></table></div><datalist id="rlDl">${DB.personal.filter(p => !esPasivo(p)).map(p => `<option value="${esc(p.cedula)} · ${esc(p.nombre)}">`).join('')}</datalist>
+    <p class="small muted">Representantes legales: no constan en los archivos del estudio actuarial, no perciben décimos y su aporte personal al IESS se calcula con la tasa de directivos (${fmt((C.iessDirectivo || 0.176) * 100, 2)} %).</p>
     <div class="row" style="margin-top:8px;gap:6px;align-items:flex-end"><label class="f">Código nuevo<input type="text" id="egCod" placeholder="Ej. NUEVA EMPRESA"></label><label class="f">RUC / cédula<input type="text" id="egRuc" maxlength="13"></label><label class="f">Tipo<select id="egTipo">${opts(EMP_TIPOS, 'SOCIEDAD')}</select></label><button class="btn pri" id="egAdd">＋ Incorporar empresa</button></div>
     <h3 style="margin-top:16px">Cuadrillas / empresas</h3><p class="sub">Use el prefijo CONTRATISTA para que se liquiden con tarifario de contratista y no entren al rol.</p><textarea id="prCu">${esc(DB.cuadrillas.join('\n'))}</textarea>`;
     $$('#prBody [data-k]').forEach(i => i.onchange = () => { C[i.dataset.k] = i.type === 'number' ? N(i.value) : i.value; done(); });
@@ -8051,6 +8058,8 @@ function renderParametros(host) {
     const egSet = () => { if (!Array.isArray(C.empresasGrupo) || !C.empresasGrupo.length) C.empresasGrupo = JSON.parse(JSON.stringify(EMP_DEF)); return C.empresasGrupo; };
     $$('#prBody [data-eg]').forEach(i => i.onchange = () => { const L = egSet(), e = L[+i.dataset.eg]; const v = i.dataset.f === 'ruc' ? i.value.replace(/\D/g, '') : i.value; e[i.dataset.f] = v; const m = i.dataset.f === 'ruc' ? empValidaRuc(e) : ''; if (m) toast(m); audit('Empresa del grupo modificada', `${e.cod} · ${i.dataset.f}: ${v}`); done(); renderParametros(PR._last); });
     $$('#prBody [data-egd]').forEach(b => b.onclick = async () => { const L = egSet(), e = L[+b.dataset.egd]; if (!await confirmar(`¿Quitar ${e.cod} del registro de empresas?`)) return; L.splice(+b.dataset.egd, 1); audit('Empresa del grupo quitada', e.cod); done(); renderParametros(PR._last); });
+    $$('#prBody [data-rla]').forEach(i => i.onchange = () => { const L = egSet(), e = L[+i.dataset.rla], v = i.value.trim(), ced = (v.match(/^\d{10}/) || [])[0] || DB.personal.find(p => norm(p.nombre) === norm(v))?.cedula; if (!ced || !IX.pByCed.get(ced)) { toast('Elija un colaborador de la lista (cédula o nombre)'); return; } e.repLegales = uniq([...(e.repLegales || []), ced]); audit('Representante legal registrado', `${e.cod}: ${ced} ${IX.pByCed.get(ced).nombre}`); done(); renderParametros(PR._last); });
+    $$('#prBody [data-rlq]').forEach(b => b.onclick = () => { const [i, ced] = b.dataset.rlq.split('|'), L = egSet(), e = L[+i]; e.repLegales = (e.repLegales || []).filter(c => c !== ced); audit('Representante legal quitado', `${e.cod}: ${ced}`); done(); renderParametros(PR._last); });
     $('#egAdd').onclick = () => { const L = egSet(), cod = norm($('#egCod').value), ruc = $('#egRuc').value.replace(/\D/g, ''), tipo = $('#egTipo').value; if (!cod) return toast('Indique el código de la empresa'); if (L.some(e => e.cod === cod)) return toast('Esa empresa ya está registrada'); const e = { cod, razon: cod, ruc, tipo, estado: 'ACTIVA', contableEn: '' }, m = empValidaRuc(e); if (m) return toast(m); L.push(e); audit('Empresa del grupo incorporada', `${cod} · ${ruc} · ${tipo}`); done(); renderParametros(PR._last); };
     $('#prCu').onchange = e => { DB.cuadrillas = uniq(e.target.value.split('\n').map(norm).filter(Boolean)); done(); };
   } else if (PR.tab === 'tc' || PR.tab === 'tco') {
