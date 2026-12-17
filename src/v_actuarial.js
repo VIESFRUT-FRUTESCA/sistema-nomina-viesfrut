@@ -132,12 +132,33 @@ function libroActuarial(A, cia, o = ACT, tipo = '') { // tipo 'A' = solo activos
   const observ = { name: 'OBSERVACIONES', rows: [['IDENTIFICACION', 'APELLIDOS Y NOMBRES', 'OBSERVACION'], ...O.map(x => [x.ced, x.nom, x.t])], widths: [13, 36, 110] };
   return [plantilla, resumen, detalle, observ];
 }
+/* Bonificación por desahucio de una salida: 25 % del último mes aportable completo por cada año de servicio
+   (años desde la fecha de contrato hasta la salida, con la fracción proporcional). Traspasos entre empresas del grupo: 0 (no hay liquidación). */
+function actDesahucio(f) {
+  const ks = (f.ks || []).slice().sort(), comp = ks.filter(k => N(f.m[k]?.dias) >= 30 && N(f.m[k]?.aport) > 0), k = comp.length ? comp[comp.length - 1] : ks.filter(k => N(f.m[k]?.aport) > 0).pop();
+  const base = k ? r2(N(f.m[k].aport)) : 0, tr = /TRASPASO/.test(norm(f.motivo || ''));
+  const anios = f.fIng && f.fSal ? Math.max(0, (isoToT(f.fSal) - isoToT(f.fIng)) / DAY + 1) / 365 : 0;
+  return { mes: k || '', completo: !!comp.length, base, anios: r2(anios), valor: tr ? 0 : r2(base * 0.25 * anios), tr };
+}
+/* Entregable de salidas para el actuario: formato «Pagos por trabajador» */
+function libroPagosSalidas(A, cia) {
+  const L = (A.porEmp.get(cia) || []).filter(f => f.tipo === 'S');
+  return [{ name: 'Sheet1', widths: [20, 50, 40, 40], rows: [['Identificación', 'Nombre', 'Pago total de Jubilación Patronal', 'Pago total de Bonificación por Desahucio'],
+    ['', '', 'Pago real efectuado por jubilación patronal. En el caso de pensionistas, incluir el total de las pensiones canceladas durante el año (pensión mensual * meses pagados).', 'Pago real efectuado por desahucio, se puede validar el monto pagado por este concepto en la liquidación de haberes.'],
+    ...L.map(f => [f.ced, f.nom, 0, actDesahucio(f).valor])] }];
+}
+function hojaDesahucio(A, cia) {
+  const L = (A.porEmp.get(cia) || []).filter(f => f.tipo === 'S');
+  return { name: 'DESAHUCIO (CÁLCULO)', widths: [13, 36, 12, 12, 30, 10, 16, 14, 14, 40], rows: [['IDENTIFICACION', 'APELLIDOS Y NOMBRES', 'FECHA CONTRATO', 'FECHA SALIDA', 'CAUSA DE SALIDA', 'AÑOS DE SERVICIO', 'ÚLTIMO MES APORTABLE COMPLETO', 'BASE (APORTABLE)', 'DESAHUCIO (25 % × AÑOS)', 'NOTA'],
+    ...L.map(f => { const d = actDesahucio(f); return [f.ced, f.nom, actFecha(f.fIng), actFecha(f.fSal), f.motivo || 'SIN REGISTRAR', d.anios, d.mes ? actMesLbl(d.mes) : '', d.base, d.valor, d.tr ? 'Traspaso entre empresas del grupo: sin liquidación de desahucio' : d.completo ? '' : 'Sin mes completo: se usó el último mes con aporte']; }),
+    ['', 'TOTAL', '', '', '', '', '', '', r2(sum(L, f => actDesahucio(f).valor)), '']] };
+}
 /* tipos de archivo: '' = libro completo (activos y pasivos, con resumen) · 'A' activos · 'S' salidas · 'AL' archivo actuarial (solo plantilla de activos)
    · 'SA' salidas de personas que ingresaron antes del inicio del corte (solo plantilla) */
 const actFiltro = (f, t, A) => !t ? true : t === 'AL' || t === 'A' ? f.tipo === 'A' : t === 'SA' ? f.tipo === 'S' && !!f.fIng && f.fIng < A.ini : f.tipo === t;
-const actArchivo = (cia, A, tipo = '') => { const full = A.meses.length === 12 && A.meses[0].endsWith('-01'); return `ESTUDIO ACTUARIAL ${actEmpNom(cia)} ${full ? A.meses[0].slice(0, 4) : A.meses[0] + ' A ' + A.meses[A.meses.length - 1]}${tipo === 'AL' ? ' ARCHIVO ACTUARIAL' : tipo === 'SA' ? ' SALIDAS INGRESO ANTERIOR A ' + A.meses[0].slice(0, 4) : tipo === 'A' ? ' ACTIVOS' : tipo === 'S' ? ' SALIDAS' : ' COMPLETO (ACTIVOS Y PASIVOS)'} ${A.estado}.xlsx`; };
+const actArchivo = (cia, A, tipo = '') => { const full = A.meses.length === 12 && A.meses[0].endsWith('-01'); return `ESTUDIO ACTUARIAL ${actEmpNom(cia)} ${full ? A.meses[0].slice(0, 4) : A.meses[0] + ' A ' + A.meses[A.meses.length - 1]}${tipo === 'AL' ? ' ARCHIVO ACTUARIAL' : tipo === 'S' ? ' PAGOS POR TRABAJADOR (SALIDAS)' : tipo === 'SA' ? ' SALIDAS INGRESO ANTERIOR A ' + A.meses[0].slice(0, 4) : tipo === 'A' ? ' ACTIVOS' : tipo === 'S' ? ' SALIDAS' : ' COMPLETO (ACTIVOS Y PASIVOS)'} ${A.estado}.xlsx`; };
 const actN = (A, cia, tipo) => (A.porEmp.get(cia) || []).filter(f => actFiltro(f, tipo, A)).length;
-const actLibro = (A, c, t) => t === 'AL' ? libroActuarial(A, c, ACT, 'A').slice(0, 1) : t === 'SA' ? libroActuarial(A, c, ACT, 'SA').slice(0, 1) : libroActuarial(A, c, ACT, t);
+const actLibro = (A, c, t) => t === 'S' ? libroPagosSalidas(A, c) : t === '' ? [...libroActuarial(A, c, ACT, ''), hojaDesahucio(A, c)] : t === 'AL' ? libroActuarial(A, c, ACT, 'A').slice(0, 1) : t === 'SA' ? libroActuarial(A, c, ACT, 'SA').slice(0, 1) : libroActuarial(A, c, ACT, t);
 function actLog(cia, A, tipo = '') { DB.actuarialLog = DB.actuarialLog || []; DB.actuarialLog.push({ ts: new Date().toISOString(), u: USR?.usuario || '', cia, desde: A.meses[0], hasta: A.meses[A.meses.length - 1], estado: A.estado, tipo: tipo === 'AL' ? 'ARCHIVO ACTUARIAL' : tipo === 'SA' ? 'SALIDAS INGRESO ANTERIOR' : tipo === 'A' ? 'ACTIVOS' : tipo === 'S' ? 'SALIDAS' : 'TODOS', n: actN(A, cia, tipo), proy: A.est.filter(e => e.est === 'PROYECTADA').map(e => e.k) }); if (DB.actuarialLog.length > 200) DB.actuarialLog.splice(0, DB.actuarialLog.length - 200); audit('Estudio actuarial descargado', `${cia} · ${tipo === 'A' ? 'ACTIVOS' : tipo === 'S' ? 'SALIDAS' : 'TODOS'} · ${A.meses[0]} a ${A.meses[A.meses.length - 1]} · ${A.estado} · ${actN(A, cia, tipo)} personas`); save(); }
 async function descargarActuarial(cias, A, tipos = ['A', 'S']) { // un archivo por empresa y tipo (activos / salidas)
   const L = cias.flatMap(c => tipos.map(t => [c, t])).filter(([c, t]) => actN(A, c, t));
@@ -165,7 +186,7 @@ function renderActuarial(C) {
       <label class="f" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="acY" ${ACT.proy ? 'checked' : ''}> Proyectar meses sin cierre con el promedio</label></div>
      <div class="note small" style="margin:8px 0">${A.meses.length ? `Corte: <b>${actFecha(A.ini)} al ${actFecha(A.corte)}</b> · Estado: <b>${A.estado}</b>${proyK.length ? ` · ${proyK.map(e => actMesLbl(e.k)).join(', ')} con valores supuestos (promedio). Cuando se cierre ${proyK.length > 1 ? 'esos meses' : 'el mes'}, vuelva a descargar: el archivo tomará los valores definitivos reportados.` : ' · todos los meses con nómina cerrada.'}` : 'Seleccione un rango de meses válido.'}${A.sinAdmin ? '<br><b>Su usuario no ve la nómina administrativa: ese personal no se incluye.</b>' : ''}</div>
      <div class="g2" style="gap:12px"><div>${tableHTML([{ h: 'Mes', f: e => actMesLbl(e.k) }, { h: 'Estado', html: pill }, { h: 'Fuente', k: 'fuente' }, { h: 'Personas', k: 'n', n: 1, d: 0 }], A.est, { h: 300 })}</div>
-      <div>${tableHTML([{ h: 'Empresa', k: 'cia' }, { h: 'Activos', k: 'a', n: 1, d: 0 }, { h: '', html: r => puedeX && r.a ? `<button class="btn sm pri" data-acx="${esc(r.cia)}" data-act="" title="Excel completo: activos y pasivos (salidas) con resumen, detalle mensual y observaciones">Excel</button> <button class="btn sm" data-acx="${esc(r.cia)}" data-act="AL" title="Descarga 1) el archivo actuarial: solo la plantilla del personal activo, sin hojas de resumen; y 2) la plantilla de las salidas de personas que ingresaron antes del inicio del corte. Excluye a los representantes legales">Archivo actuarial</button>` : '' }, { h: 'Salidas', k: 's', n: 1, d: 0 }, { h: '', html: r => puedeX && r.s ? `<button class="btn sm" data-acx="${esc(r.cia)}" data-act="S" title="Guía de salidas: personal saliente con fecha y causa de salida">Excel</button>` : '' }, { h: 'Obs.', k: 'o', n: 1, d: 0 }], emps.map(c => { const L = A.porEmp.get(c); return { cia: c, a: L.filter(f => f.tipo === 'A').length, s: L.filter(f => f.tipo === 'S').length, o: A.obs.filter(x => x.cia === c).length }; }), { h: 300 })}
+      <div>${tableHTML([{ h: 'Empresa', k: 'cia' }, { h: 'Activos', k: 'a', n: 1, d: 0 }, { h: '', html: r => puedeX && r.a ? `<button class="btn sm pri" data-acx="${esc(r.cia)}" data-act="" title="Excel completo: activos y pasivos (salidas) con resumen, detalle mensual y observaciones">Excel</button> <button class="btn sm" data-acx="${esc(r.cia)}" data-act="AL" title="Descarga 1) el archivo actuarial: solo la plantilla del personal activo, sin hojas de resumen; y 2) la plantilla de las salidas de personas que ingresaron antes del inicio del corte. Excluye a los representantes legales">Archivo actuarial</button>` : '' }, { h: 'Salidas', k: 's', n: 1, d: 0 }, { h: '', html: r => puedeX && r.s ? `<button class="btn sm" data-acx="${esc(r.cia)}" data-act="S" title="Pagos por trabajador (formato del actuario): salidas con jubilación patronal 0 y bonificación por desahucio = 25 % del último mes aportable completo por año de servicio">Excel</button>` : '' }, { h: 'Obs.', k: 'o', n: 1, d: 0 }], emps.map(c => { const L = A.porEmp.get(c); return { cia: c, a: L.filter(f => f.tipo === 'A').length, s: L.filter(f => f.tipo === 'S').length, o: A.obs.filter(x => x.cia === c).length }; }), { h: 300 })}
        <div class="small muted" style="margin-top:8px">RUC: ${EMPRESAS_NOM.map(c => `${esc(c)} ${esc(empRuc(c) || 'sin registrar')}`).join(' · ')} — se editan en <b>Parámetros › Configuración › Empresas del grupo</b>.</div></div></div>
      ${H.length ? `<div class="small muted" style="margin-top:8px">Últimas descargas: ${H.map(h => `${fmtDate(h.ts.slice(0, 10))} ${esc(h.cia)}${h.tipo && h.tipo !== 'TODOS' ? ' ' + esc(h.tipo) : ''} ${esc(h.desde)}→${esc(h.hasta)} <b>${esc(h.estado)}</b> (${esc(h.u)})`).join(' · ')}</div>` : ''}
      <div class="row" style="margin-top:12px;justify-content:flex-end;gap:6px">${puedeX ? `<button class="btn pri" id="acZ" ${emps.length ? '' : 'disabled'}>Descargar todas las empresas (ZIP: activos y salidas)</button>` : '<span class="small muted">Sin permiso de descarga</span>'}</div></div>`; (B => {
@@ -173,7 +194,7 @@ function renderActuarial(C) {
       $('#acD').onchange = e => { if (e.target.value) { ACT.desde = e.target.value; re(); } }; $('#acH').onchange = e => { if (e.target.value) { ACT.hasta = e.target.value; re(); } };
       $('#acP').onchange = e => { ACT.pob = e.target.value; re(); }; $('#acY').onchange = e => { ACT.proy = e.target.checked; re(); };
       $$('[data-acx]', B).forEach(b => b.onclick = () => descargarActuarial([b.dataset.acx], A, b.dataset.act === 'AL' ? ['AL', 'SA'] : [b.dataset.act]));
-      if ($('#acZ')) $('#acZ').onclick = () => descargarActuarial(emps, A, ['AL', 'SA', '']);
+      if ($('#acZ')) $('#acZ').onclick = () => descargarActuarial(emps, A, ['AL', 'SA', 'S', '']);
     })(C);
   };
   pinta();
