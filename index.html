@@ -3061,7 +3061,6 @@ function renderAsigLotes() {
   const freqTxt = c => catCargo(c) === 1 ? 'Cada semana' : catCargo(c) === 2 ? `Ciclo de ${semCiclo(c)} semana${semCiclo(c) > 1 ? 's' : ''}` : 'Fija / diaria';
   let h = `<h1 class="vt">Ingreso de labores · Campo</h1>${tabsCampo()}
   <div class="card"><div class="row"><label class="f">Hacienda<select id="alH">${opts(scopeHacs(), hac)}</select></label><span class="muted small">${L.length} lotes · ${fmt(haT, 2)} ha · ${esc(IX.fla.get(hac)?.sector || '')}</span>${ed ? '' : '<span class="pill wa">solo lectura</span>'}</div></div>
-  ${frecCondHTML(wo, false, cols)}
   <div class="card"><h3>Asignación por lote</h3><p class="sub">Cada lote tiene un responsable por labor. Solo aparecen los trabajadores del cargo correspondiente en la hacienda.</p>
    <div class="tw"><table class="t alT"><thead><tr><th>Lote</th><th class="n">Ha</th>${cols.map(c => `<th class="cat${catCargo(c)}">${esc(c)}<div class="small" style="font-weight:400">${freqTxt(c)}</div></th>`).join('')}</tr></thead><tbody>
    ${L.map(l => `<tr><td><b>${esc(l.lote)}</b> <span class="small muted">Sector ${esc(sectorLoteDe(l))}</span>${adminsHac(hac).length ? `<div class="small muted" title="Administrador del lote">${esc(adminsDeLote(hac, l.lote).map(a => (a.nombre || '').split(' ')[0]).join(' / ') || 'sin adm.')}</div>` : ''}</td><td class="n">${fmt(N(l.ha), 2)}</td>${cols.map(c => { const V = respDe(l, c), slots = V.length && V.length < MAX_RESP && ed ? [...V, ''] : V.length ? V : [''];
@@ -3075,8 +3074,6 @@ function renderAsigLotes() {
   $('#v-campo').innerHTML = h; bindTabsCampo();
   $('#alH').onchange = e => { IC.hac = e.target.value; renderCampo(); applyPerms('campo'); };
   const rr = () => { renderCampo(); applyPerms('campo'); };
-  const movW = d => { IC.fecha = addDays(IC.fecha || todayIso(), d * 7); IC.key = ''; rr(); }; $('#frPrev').onclick = () => movW(-1); $('#frNext').onclick = () => movW(1);
-  bindFrecCond(wo, rr);
   $$('.alS').forEach(x => x.onchange = () => { const l = L.find(y => String(y.lote) === x.dataset.lote), c = x.dataset.c, ant = respDe(l, c), V = [...ant];
     if (+x.dataset.j < V.length) { if (x.value) V[+x.dataset.j] = x.value; else V.splice(+x.dataset.j, 1); } else if (x.value) V.push(x.value);
     setResp(l, c, V); if (l._rep) delete l._rep[c]; const C = x.value && carga(c).find(y => norm(y.nom) === norm(x.value));
@@ -7035,6 +7032,8 @@ function renderLotesCampo() {
    ${H.length > 1 ? `<div class="card"><h3>Resumen por zona, hacienda y sector</h3>${lotCuadroHTML(H, false, false)}<p class="small muted">Elija una hacienda en «Ver» para el detalle de sus lotes y responsables.</p></div>` : `<div class="card"><h3>${esc(H[0])} · ${esc(R[0].sector)}${L.length < lotDe(H[0]).length ? ' · sus sectores / lotes a cargo' : ''}</h3>${lotDetalleHTML(L)}</div>`}`}`;
   bindTabsCampo();
   $('#mlS').onchange = e => { IC.mlSel = e.target.value; renderLotesCampo(); };
+  { const woF = opInfo(IC.fecha || todayIso()); $('#v-campo').insertAdjacentHTML('beforeend', frecCondHTML(woF, false, COL_LOTE.filter(c => c !== 'DESTALLADOR' || DB.config.destalleSeparado)));
+    const movW = d => { IC.fecha = addDays(IC.fecha || todayIso(), d * 7); IC.key = ''; renderLotesCampo(); }; $('#v-campo #frPrev').onclick = () => movW(-1); $('#v-campo #frNext').onclick = () => movW(1); }
   if ($('#mlX')) $('#mlX').onclick = () => lotExportar(H, `LOTES Y AREAS ${sel === 'T' ? 'GENERAL' : sel.slice(2)} ${todayIso()}.xlsx`);
 }
 
