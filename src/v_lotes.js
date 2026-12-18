@@ -197,6 +197,8 @@ function renderLotesCampo() {
    ${H.length > 1 ? `<div class="card"><h3>Resumen por zona, hacienda y sector</h3>${lotCuadroHTML(H, false, false)}<p class="small muted">Elija una hacienda en «Ver» para el detalle de sus lotes y responsables.</p></div>` : `<div class="card"><h3>${esc(H[0])} · ${esc(R[0].sector)}${L.length < lotDe(H[0]).length ? ' · sus sectores / lotes a cargo' : ''}</h3>${lotDetalleHTML(L)}</div>`}`}`;
   bindTabsCampo();
   $('#mlS').onchange = e => { IC.mlSel = e.target.value; renderLotesCampo(); };
+  { const woF = opInfo(IC.fecha || todayIso()); $('#v-campo').insertAdjacentHTML('beforeend', frecCondHTML(woF, false, COL_LOTE.filter(c => c !== 'DESTALLADOR' || DB.config.destalleSeparado)));
+    const movW = d => { IC.fecha = addDays(IC.fecha || todayIso(), d * 7); IC.key = ''; renderLotesCampo(); }; $('#v-campo #frPrev').onclick = () => movW(-1); $('#v-campo #frNext').onclick = () => movW(1); }
   if ($('#mlX')) $('#mlX').onclick = () => lotExportar(H, `LOTES Y AREAS ${sel === 'T' ? 'GENERAL' : sel.slice(2)} ${todayIso()}.xlsx`);
 }
 
