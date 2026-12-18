@@ -192,6 +192,7 @@ function renderRolSemanal() {
   $$('#nmBody [data-pr]').forEach(a => a.onclick = e => { e.preventDefault(); DC.tab = 'prest'; DC.q = a.dataset.pr; go('descuentos'); });
   if ($('#rsClose')) $('#rsClose').onclick = async () => {
     if (negs.length && !await confirmar('Hay trabajadores con líquido negativo. ¿Cerrar de todos modos?')) return;
+    { const ab = diasCampoAbiertos(R.ini, R.fin); if (ab.length && !await confirmar(`${ab.length} día(s) de campo tienen programa sin «Cierre de labores» (${ab.slice(0, 6).map(([f, h]) => fmtDate(f) + ' ' + h).join(', ')}${ab.length > 6 ? '…' : ''}). Esas labores NO se pagan hasta cerrarlos. ¿Cerrar la semana de todos modos?`)) return; }
     if (!await confirmar(`Se registrarán como pagadas las cuotas de préstamos y EPPs de la semana ${NM.sem} para todos los trabajadores (${all.length}). ¿Continuar?`)) return;
     const ap = [];
     for (const r of all) { r.pr.filter(o => !o.c.reg).forEach(o => { o.x.pagos = o.x.pagos || {}; o.x.pagos[key] = r2(o.c.v); ap.push({ t: 'P', id: o.x.id, v: o.c.v }); if (prestSaldo(o.x) <= 0.009) o.x.estado = 'LIQUIDADO'; }); r.ep.filter(o => !o.c.reg).forEach(o => { o.x.pagos = o.x.pagos || {}; o.x.pagos[key] = r2(o.c.v); ap.push({ t: 'E', id: o.x.id, v: o.c.v }); }); }

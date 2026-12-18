@@ -63,6 +63,7 @@ async function cerrarSemanaRol(anio, s, all) {
   }
   const neg = all.filter(r => r.liquido < 0).length;
   if (neg && !await confirmar(`${neg} trabajador(es) con líquido negativo. ¿Cerrar de todos modos?`)) return false;
+  { const ab = diasCampoAbiertos(R.ini, R.fin); if (ab.length && !await confirmar(`${ab.length} día(s) de campo tienen programa sin «Cierre de labores» (${ab.slice(0, 6).map(([f, h]) => fmtDate(f) + ' ' + h).join(', ')}${ab.length > 6 ? '…' : ''}). Esas labores NO se pagan hasta cerrarlos. ¿Cerrar la semana de todos modos?`)) return false; }
   if (!await confirmar(`Cerrar la semana ${s}: ${all.length} trabajadores · ${money(sum(all, r => r.liquido))}. Se aplican las cuotas de préstamos y EPPs. Después solo el administrador podrá reabrirla.`)) return false;
   const full = calcRolSemanal(anio, s), ap = [];
   for (const r of full) { (r.pr || []).filter(o => !o.c.reg).forEach(o => { o.x.pagos = o.x.pagos || {}; o.x.pagos[k] = r2(o.c.v); ap.push({ t: 'P', id: o.x.id, v: o.c.v }); if (prestSaldo(o.x) <= 0.009) o.x.estado = 'LIQUIDADO'; }); (r.ep || []).filter(o => !o.c.reg).forEach(o => { o.x.pagos = o.x.pagos || {}; o.x.pagos[k] = r2(o.c.v); ap.push({ t: 'E', id: o.x.id, v: o.c.v }); }); }

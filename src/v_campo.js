@@ -190,11 +190,23 @@ function sugerido(hac, cargo, p, cod) {
   const vt = vueltasLabor(cod); let c = cfg.ciclo ? haCargo * vt / cfg.ciclo : 0; if (cfg.max) c = Math.min(c, cfg.max * vt);
   return { cant: r2(c), lotes: L, haCargo };
 }
+/* Programa del día = PLAN (DB.progDia, no se paga). Solo el «Cierre de labores» crea las labores que van a pago. */
+const pdKey = (f, hac) => f + '|' + hac;
+const progDiaDe = (f, hac) => (DB.progDia || {})[pdKey(f, hac)] || null;
+function diasCampoAbiertos(ini, fin) { return Object.entries(DB.progDia || {}).filter(([k, v]) => { const [f, h] = k.split('|'); return f >= ini && f <= fin && (v.rows || []).some(r => r.pres && r.cod) && !cierreCampoDe(f, h); }).map(([k]) => k.split('|')); }
+/* lotes que tocan hoy: los de la persona para ese cargo, primero los que hace más tiempo no se reportan, hasta cubrir las ha del día */
+function lotesDelDia(hac, c, nom, haDia) {
+  const L = lotesDe(hac, c, nom); if (!L.length || !(haDia > 0)) return L;
+  const cods = new Set(laboresDeCargo(c)), ult = {};
+  DB.labores.forEach(l => { if (!l.lote || !cods.has(l.cod) || hacBase(l.hac) !== hac) return; String(l.lote).split(/[-,;\s]+/).forEach(x => { if (x && (!ult[x] || l.f > ult[x])) ult[x] = l.f; }); });
+  const S = L.slice().sort((a, b) => (ult[a.lote] || '').localeCompare(ult[b.lote] || '') || String(a.lote).localeCompare(String(b.lote), 'es', { numeric: true }));
+  const out = []; let acc = 0; for (const l of S) { if (acc >= haDia - 0.009) break; out.push(l); acc += haParte(l, c, nom); } return out;
+}
 function generarProgramaCampo() {
   const hac = IC.hac, plan = {};
   for (const c of CARGOS) plan[c] = [];
   const ya = new Set();
-  const add = (c, p) => { if (!p || ya.has(p.cedula)) return; ya.add(p.cedula); const cod = progCfg(c).cod || ''; const s = sugerido(hac, c, p, cod); plan[c].push({ ced: p.cedula, nom: p.nombre, cod, cant: s.cant, lote: s.lotes.map(l => l.lote).join('-'), pres: true }); };
+  const add = (c, p) => { if (!p || ya.has(p.cedula)) return; ya.add(p.cedula); const cod = progCfg(c).cod || ''; const s = sugerido(hac, c, p, cod), Ld = s.lotes.length && s.cant > 0 ? lotesDelDia(hac, c, p.nombre, s.cant / vueltasLabor(cod)) : s.lotes; plan[c].push({ ced: p.cedula, nom: p.nombre, cod, cant: s.cant, lote: Ld.map(l => l.lote).join('-'), pres: true }); };
   DB.personal.filter(p => esPersonalCampo(p) && hacBase(p.cc) === hac).sort((a, b) => a.nombre.localeCompare(b.nombre)).forEach(p => { const c = cargoNorm(p.subcargo); if (c) add(c, p); });
   for (const c of CARGOS) { const campo = c === 'LOTERO POLIVALENTE' ? null : c; if (!campo) continue; uniq(DB.lotes.filter(l => l.hacienda === hac).flatMap(l => respDe(l, campo))).forEach(n => { const p = IX.pByNom.get(norm(n)); if (esPersonalCampo(p)) add(c, p); }); }
   IC.plan = plan;
@@ -215,7 +227,10 @@ function renderCampo() {
   if (IC.tab === 'cfg') IC.tab = 'prog'; // la configuración de campo está en Parámetros generales
   if (IC.tab === 'rep') { if (!campTabOk(IC.tab)) IC.tab = 'prog'; else return renderCampoExtra(IC.tab); }
   const dk = IC.fecha + '|' + IC.hac;
-  if (IC.key !== dk) { IC.key = dk; IC.grp = ''; IC.resumen = false; IC.col = empresaDeHac(IC.hac); const g = DB.labores.find(l => l.f === IC.fecha && hacBase(l.hac) === IC.hac && l.grp && l.grp.startsWith('CAM-')); if (g) { cargarProgramaCampo(g.grp); IC.resumen = true; } else generarProgramaCampo(); }
+  if (IC.key !== dk) { IC.key = dk; IC.grp = ''; IC.resumen = false; IC.col = empresaDeHac(IC.hac); const g = DB.labores.find(l => l.f === IC.fecha && hacBase(l.hac) === IC.hac && l.grp && l.grp.startsWith('CAM-')), pd = progDiaDe(IC.fecha, IC.hac);
+    if (g && (cierreCampoDe(IC.fecha, IC.hac) || !pd)) { cargarProgramaCampo(g.grp); IC.resumen = true; }
+    else if (pd) { IC.plan = {}; CARGOS.forEach(c => IC.plan[c] = []); (pd.rows || []).forEach(r => { const { cargo, ...x } = r; (IC.plan[CARGOS.includes(cargo) ? cargo : CARGOS[0]]).push(x); }); IC.grp = g?.grp || ''; }
+    else generarProgramaCampo(); }
   const cierreDia = cierreCampoDe(IC.fecha, IC.hac);
   const f = IX.fla.get(IC.hac), lotes = lotesDeUsuario(IC.hac), adm = adminCampo(IC.hac);
   const labs = laboresCampoList(), tarOf = cod => IX.tar.get(cod);
@@ -252,7 +267,7 @@ function renderCampo() {
       <td class="n" data-l="Cantidad"><input type="number" step="0.01" min="0" class="pQ" data-c="${esc(x.c)}" data-i="${i}" value="${r.cod ? r.cant : 0}"${!r.cod ? ' disabled' : ''}>${(() => { const a = r.pres && r.cod ? alertaCant(r.cod, r.cant) : null; return a ? `<div class="alC${a.n}" title="estándar ${fmt(a.st, 2)} ha/día">⚠ ${a.txt} · std ${fmt(a.st, 2)}</div><input type="text" class="pObs" data-c="${esc(x.c)}" data-i="${i}" value="${esc(r.obsAl || '')}" placeholder="observación obligatoria">` : ''; })()}</td><td data-l="Unidad">${esc(t?.unidad || '')}</td><td class="n" data-l="Tarifa">${r.cod && vueltasLabor(r.cod) > 1 ? `<span class="tH" title="2 vueltas por semana: tarifa ${fmt(N(t?.jornal), 3)} ÷ 2">½</span>` : ''}${fmt(r.cod ? tarEf(r.cod) : 0, 3)}</td><td class="n" data-l="Total">${r.pres ? fmt(r.cod ? tot(r) : 0) : ''}</td>
       <td class="acc" data-l=""><div class="accB"><button class="abtn add" data-plus="${esc(x.c)}|${i}" title="Agregar línea con la siguiente labor del cargo" aria-label="Agregar labor">＋</button><button class="abtn del" data-xl="${esc(x.c)}|${i}" title="Quitar esta labor" aria-label="Quitar labor">✕</button><button class="abtn mov" data-mv="${esc(x.c)}|${i}" title="Cambiar de cargo" aria-label="Cambiar de cargo">⇄</button></div></td></tr>`; }).join('') || `<tr><td></td><td colspan="8" class="small muted">Sin personal registrado para este cargo en la hacienda.</td></tr>`); }).join('')}</tbody>
   <tfoot><tr><td></td><td>${nPers(pres)} personas · ${pres.length} labores</td><td></td><td></td><td class="n">${fmt(haProg, 1)} ha</td><td></td><td></td><td class="n">${fmt(sum(pres, tot))}</td><td></td></tr></tfoot></table></div>
-  <div class="row" style="margin-top:10px">${cierreDia ? `<div class="note" style="flex:1;border-left:4px solid var(--bad)">🔒 <b>Labores del día cerradas</b> por ${esc(nombreUsr(cierreDia.u) || cierreDia.u || '')} el ${esc(new Date(cierreDia.ts).toLocaleString('es-EC'))}: el reporte ya no admite cambios${editaPersonal() ? '' : '; para corregirlo solicite la reapertura a Analista de nómina, Administrador o Gerencia de RRHH'}.</div>${editaPersonal() ? '<button class="btn" id="icReab" data-keep="1">🔓 Reabrir día</button>' : ''}` : `<button class="btn pri" id="icSave" title="Guarda el avance del programa del día; se puede seguir modificando">💾 Guardar</button><button class="btn" id="icCierre" style="border-color:var(--bad);color:var(--bad)" title="Guarda y cierra el reporte del día: después ya no se puede modificar">🔒 Cierre de labores</button><button class="btn" id="icGen">Regenerar programa</button><button class="btn" id="icCopy">Copiar programa de otro día…</button>`}</div></div>
+  <div class="row" style="margin-top:10px">${!cierreDia ? (() => { const pd = progDiaDe(IC.fecha, IC.hac); return `<div class="note" style="flex-basis:100%;border-left:4px solid var(--warn)">📝 <b>Programa del día · PLAN</b>: todavía no se paga. Revise y ajuste durante el día; al final registre lo realmente hecho y pulse <b>«Cierre de labores»</b>: lo cerrado es lo que se paga. ${pd ? `Guardado por ${esc(nombreUsr(pd.u) || pd.u || '')} · ${esc(new Date(pd.ts).toLocaleString('es-EC'))}` : 'Propuesta automática según la asignación de lotes y los rendimientos (sin guardar).'}</div>`; })() : ''}${cierreDia ? `<div class="note" style="flex:1;border-left:4px solid var(--bad)">🔒 <b>Labores del día cerradas</b> por ${esc(nombreUsr(cierreDia.u) || cierreDia.u || '')} el ${esc(new Date(cierreDia.ts).toLocaleString('es-EC'))}: es la base de pago del día y ya no admite cambios${editaPersonal() ? '' : '; para corregirlo solicite la reapertura a Analista de nómina, Administrador o Gerencia de RRHH'}.</div>${editaPersonal() ? '<button class="btn" id="icReab" data-keep="1">🔓 Reabrir día</button>' : ''}` : `<button class="btn pri" id="icSave" title="Guarda el avance del programa del día; se puede seguir modificando">💾 Guardar</button><button class="btn" id="icCierre" style="border-color:var(--bad);color:var(--bad)" title="Guarda y cierra el reporte del día: después ya no se puede modificar">🔒 Cierre de labores</button><button class="btn" id="icGen">Regenerar programa</button><button class="btn" id="icCopy">Copiar programa de otro día…</button>`}</div></div>
   ${IC.resumen || avance.length ? `<div class="card" style="border-left:4px solid var(--good)"><h3>Resumen de lo reportado — ${esc(IC.hac)} · ${fmtDate(IC.fecha)}</h3>
    ${tableHTML([{h: 'Cargo', k: 'c'}, {h: 'Personas', k: 'n', n: 1, d: 0}, {h: 'Hectáreas hoy', k: 'ha', n: 1, d: 2}, {h: 'Jornales', k: 'jo', n: 1, d: 0}, {h: 'Costo $', k: 'tot', n: 1}], (() => { const D = DB.labores.filter(l => l.f === IC.fecha && hacBase(l.hac) === IC.hac && l._a === 'CAMPO'); return [...groupBy(D, l => l.cargoProg || cargoNorm(personaDe(l)?.subcargo) || 'OTROS')].map(([c, L]) => ({ c, n: uniq(L.map(l => l.ced || l.nom)).length, ha: sum(L.filter(l => /^HECT/.test(norm(l.uni))), l => l.cant), jo: sum(L.filter(l => norm(l.uni) === 'JORNAL'), l => l.cant), tot: sum(L, l => l.tot) })); })())}
    <h3 style="margin-top:12px">Avance de la semana ${opInfo(IC.fecha).semana} por labor (hectáreas)</h3>
@@ -335,7 +350,16 @@ function renderCampo() {
     if (cierreCampoDe(IC.fecha, IC.hac)) return toast('Las labores de este día ya están cerradas');
     const P0 = CARGOS.flatMap(c => IC.plan[c].filter(r => r.pres).map(r => ({ ...r, cargo: c }))), P = P0.filter(r => r.cod);
     const sinL = uniq(P0.filter(r => !r.cod && !P.some(y => pkey(y) === pkey(r))).map(r => r.nom)), sinN = sinL.filter(n => { const r = P0.find(y => y.nom === n); return !solNovDe(r.ced, r.nom, IC.fecha); });
-    if (sinN.length && !await confirmar(`${sinN.length} colaborador(es) quedan SIN LABOR y sin novedad registrada (${sinN.slice(0, 4).join(', ')}). No se les pagará el día. ¿Registrar de todos modos?`)) return;
+    if (cierre && sinN.length && !await confirmar(`${sinN.length} colaborador(es) quedan SIN LABOR y sin novedad registrada (${sinN.slice(0, 4).join(', ')}). No se les pagará el día. ¿Registrar de todos modos?`)) return;
+    if (!cierre) { // guardar solo el plan
+      const leg = IC.grp && DB.labores.some(l => l.grp === IC.grp);
+      if (leg && !await confirmar('Este día tiene labores registradas con el método anterior (contaban para pago). Ahora el programa guardado es solo el plan: esas labores dejan de contar para pago hasta que cierre el día. ¿Continuar?')) return;
+      if (leg) { DB.labores = DB.labores.filter(l => l.grp !== IC.grp); IC.grp = ''; IC.resumen = false; }
+      DB.progDia = DB.progDia || {}; DB.progDia[pdKey(IC.fecha, IC.hac)] = { u: USR?.usuario || '', ts: new Date().toISOString(), rows: CARGOS.flatMap(c => IC.plan[c].map(r => ({ ...r, cargo: c }))) };
+      const lim = addDays(todayIso(), -120); Object.keys(DB.progDia).forEach(k => { const [f, h] = k.split('|'); if (f < lim && cierreCampoDe(f, h)) delete DB.progDia[k]; });
+      audit('Programa de campo guardado (plan)', `${IC.fecha} ${IC.hac} · ${P.length} labores planificadas · ${money(sum(P, r => N(r.cant) * tarEf(r.cod)))}`); save(); toast('Programa guardado como plan: se paga al cerrar el día'); return rr();
+    }
+    { const o = opInfo(IC.fecha); if (DB.cierres?.[wkKey(o.anio, o.semana)]) return toast(`La semana ${o.semana} ya está cerrada en nómina: no se puede cerrar el día`); }
     if (!P.length) return toast('No hay labores para registrar');
     const sinObs = P.filter(r => alertaCant(r.cod, r.cant) && !String(r.obsAl || '').trim()); if (sinObs.length) { sinObs.forEach(r => IC.open.add(r.cargo)); rr(); return toast(`Escriba la observación de las cantidades sobre el estándar: ${sinObs.slice(0, 3).map(r => r.nom).join(', ')}`, 5000); }
     const bad = P.filter(r => !(N(r.cant) > 0)); if (bad.length) { bad.forEach(r => IC.open.add(r.cargo)); rr(); } if (bad.length) return toast(`Falta labor o cantidad en ${bad.length} fila(s) marcadas en rojo: ${bad.slice(0, 3).map(r => r.nom).join(', ')}`, 4500);
@@ -350,14 +374,18 @@ function renderCampo() {
     const grp = IC.grp || ('CAM-' + Date.now());
     for (const r of P) { const t = IX.tar.get(r.cod), p = IX.pByCed.get(r.ced); const l = nuevaLabor(labFromTar(t, { f: IC.fecha, col: IC.col, ced: r.ced, nom: r.nom, cant: N(r.cant), vu: Math.round(tarEf(t.cod) * 10000) / 10000, tot: N(r.cant) * tarEf(t.cod), hac: IC.hac, lote: r.lote, est: estDe(p, IC.col), tipo: estDe(p, IC.col), grp, src: 'PROGRAMA CAMPO' })); l.cargoProg = r.cargo; { const a = alertaCant(r.cod, r.cant); if (a) { l.alerta = a.txt; l.obsAl = r.obsAl; l.obs = `${a.txt} (std ${fmt(a.st, 2)}): ${r.obsAl}` + (l.obs ? ' · ' + l.obs : ''); } } if (r.extra) { l.extra = true; l.obsExtra = r.obsExtra || ''; l.obs = ('LABOR EXTRAORDINARIA' + (r.obsExtra ? ': ' + r.obsExtra : '') + (l.obs ? ' · ' + l.obs : '')); } marcarMulti(l, vm); }
     IC.grp = grp; IC.resumen = true;
-    if (cierre) { const c = { u: USR?.usuario || '', ts: new Date().toISOString() }; DB.labores.filter(l => l.f === IC.fecha && hacBase(l.hac) === IC.hac && (l._a === 'CAMPO' || l.grp === grp)).forEach(l => { l.cierreDia = c; }); }
-    audit(cierre ? 'Cierre de labores de campo' : 'Programa de campo guardado', `${IC.fecha} ${IC.hac} · ${P.length} personas · ${money(sum(P, r => N(r.cant) * tarEf(r.cod)))}`); save(); toast(cierre ? `Labores del día cerradas: ${P.length} registros` : `Programa guardado: ${P.length} registros`); rr();
+    if (cierre) { const c = { u: USR?.usuario || '', ts: new Date().toISOString() }; const pk = pdKey(IC.fecha, IC.hac); DB.progDia = DB.progDia || {}; DB.progDia[pk] = { ...(DB.progDia[pk] || { rows: CARGOS.flatMap(cg => IC.plan[cg].map(r => ({ ...r, cargo: cg }))) }), cerrado: c }; DB.labores.filter(l => l.f === IC.fecha && hacBase(l.hac) === IC.hac && (l._a === 'CAMPO' || l.grp === grp)).forEach(l => { l.cierreDia = c; }); }
+    audit(cierre ? 'Cierre de labores de campo' : 'Programa de campo guardado', `${IC.fecha} ${IC.hac} · ${P.length} personas · ${money(sum(P, r => N(r.cant) * tarEf(r.cod)))}`); save(); toast(cierre ? `Día cerrado: ${P.length} labores pasan a pago` : `Programa guardado: ${P.length} registros`); rr();
     setTimeout(() => { const c = $$('#v-campo .card').find(x => x.textContent.includes('Resumen de lo reportado')); c && c.scrollIntoView({ behavior: 'smooth' }); }, 100);
   };
   if ($('#icSave')) $('#icSave').onclick = () => guardarProg(false);
-  if ($('#icCierre')) $('#icCierre').onclick = async () => { if (!await confirmar(`¿Cerrar las labores del ${fmtDate(IC.fecha)} en ${IC.hac}? Se guarda el programa y el reporte del día queda cerrado: el administrador ya no podrá modificarlo (solo Analista de nómina, Administrador o Gerencia de RRHH pueden reabrirlo).`)) return; guardarProg(true); };
+  if ($('#icCierre')) $('#icCierre').onclick = async () => { if (!await confirmar(`¿Cerrar las labores del ${fmtDate(IC.fecha)} en ${IC.hac}? Lo que está en pantalla es lo que se reporta y se PAGA del día. Después el administrador ya no podrá modificarlo (solo Analista de nómina, Administrador o Gerencia de RRHH pueden reabrirlo).`)) return; guardarProg(true); };
   if ($('#icReab')) $('#icReab').onclick = async () => { if (!editaPersonal()) return toast('Sin permiso para reabrir'); if (!await confirmar(`¿Reabrir las labores del ${fmtDate(IC.fecha)} en ${IC.hac}? El administrador podrá modificarlas de nuevo hasta un nuevo cierre.`)) return;
-    DB.labores.filter(l => l.f === IC.fecha && hacBase(l.hac) === IC.hac && l.cierreDia).forEach(l => { delete l.cierreDia; }); audit('Reapertura de labores de campo', `${IC.fecha} ${IC.hac}`); save(); toast('Día reabierto'); rr(); };
+    { const o = opInfo(IC.fecha); if (DB.cierres?.[wkKey(o.anio, o.semana)]) return toast(`La semana ${o.semana} está cerrada en nómina: reabra primero la semana`); }
+    const L = DB.labores.filter(l => l.f === IC.fecha && hacBase(l.hac) === IC.hac && l.cierreDia), Lp = L.filter(l => l.grp && l.grp.startsWith('CAM-'));
+    DB.progDia = DB.progDia || {}; DB.progDia[pdKey(IC.fecha, IC.hac)] = { u: USR?.usuario || '', ts: new Date().toISOString(), reabierto: true, rows: Lp.map(l => ({ cargo: CARGOS.includes(l.cargoProg) ? l.cargoProg : (cargoNorm(personaDe(l)?.subcargo) || 'LOTERO'), ced: l.ced, nom: l.nom, cod: l.cod, cant: l.cant, lote: l.lote, pres: true, extra: !!l.extra, obsExtra: l.obsExtra || '', obsAl: l.obsAl || '' })) };
+    const ids = new Set(Lp.map(l => l.id)); DB.labores = DB.labores.filter(l => !ids.has(l.id)); L.forEach(l => { delete l.cierreDia; });
+    audit('Reapertura de labores de campo', `${IC.fecha} ${IC.hac} · ${Lp.length} labores vuelven a plan (no se pagan hasta volver a cerrar)`); save(); IC.key = ''; toast('Día reabierto: vuelve a plan; ciérrelo de nuevo para pagarlo'); rr(); };
   if (cierreDia) { // día cerrado: solo consulta
     $$('#v-campo input, #v-campo select, #v-campo textarea, #v-campo button').forEach(x => { if (x.closest('.tabs, .tabsC') || ['icF', 'icH', 'icExp', 'icCol', 'kpiPA'].includes(x.id) || x.dataset.keep || x.dataset.tog !== undefined || x.dataset.map !== undefined || x.dataset.nsv !== undefined || x.dataset.ct !== undefined || x.dataset.tab !== undefined) return; x.disabled = true; });
   }
@@ -366,8 +394,9 @@ function renderCampo() {
     const w = pickPersona($('#icW').value), t = IX.tar.get($('#icL').value), q = N($('#icQ').value);
     if (!w?.p || !esPersonalCampo(w.p)) return toast('Solo se permite personal de labores de campo'); if (!t) return toast('Seleccione la labor'); if (!(q > 0)) return toast('Ingrese la cantidad');
     const vm = await validarMultiArea([{ ced: w.ced, nom: w.nom, frac: fraccionJornada({ _a: 'CAMPO', uni: t.unidad, cant: q, cod: t.cod }) }], IC.fecha, 'CAMPO'); if (!vm) return;
-    marcarMulti(nuevaLabor(labFromTar(t, { f: IC.fecha, col: IC.col, ced: w.ced, nom: w.nom, cant: q, vu: Math.round(tarEf(t.cod) * 10000) / 10000, tot: q * tarEf(t.cod), hac: IC.hac, lote: $('#icLote').value.trim(), est: estDe(w.p, IC.col), tipo: estDe(w.p, IC.col) })), vm);
-    audit('Labor adicional de campo', `${IC.fecha} ${IC.hac} ${w.nom} ${t.cod}`); save(); toast('Labor agregada'); rr();
+    { const cg = CARGOS.includes(cargoNorm(w.p.subcargo)) ? cargoNorm(w.p.subcargo) : CARGOS[0]; IC.plan[cg].push({ ced: w.ced, nom: w.nom, cod: t.cod, cant: q, lote: $('#icLote').value.trim(), pres: true, extra: true, obsExtra: 'labor adicional' }); IC.open.add(cg);
+      DB.progDia = DB.progDia || {}; DB.progDia[pdKey(IC.fecha, IC.hac)] = { ...(DB.progDia[pdKey(IC.fecha, IC.hac)] || {}), u: USR?.usuario || '', ts: new Date().toISOString(), rows: CARGOS.flatMap(c => IC.plan[c].map(r => ({ ...r, cargo: c }))) }; }
+    audit('Labor adicional de campo (plan)', `${IC.fecha} ${IC.hac} ${w.nom} ${t.cod}`); save(); toast('Labor agregada al programa del día: se paga al cerrar el día'); rr();
   };
   $$('#v-campo [data-del]').forEach(b => b.onclick = async () => { if (cierreCampoDe(IC.fecha, IC.hac)) return toast('Las labores de este día ya están cerradas'); if (!await confirmar('¿Eliminar este registro?')) return; const x = DB.labores.find(l => l.id === +b.dataset.del); audit('Labor eliminada', x ? `${x.f} ${x.hac} ${x.nom} ${x.cod} $${x.tot}` : ''); DB.labores = DB.labores.filter(l => l.id !== +b.dataset.del); save(); rr(); });
 }
