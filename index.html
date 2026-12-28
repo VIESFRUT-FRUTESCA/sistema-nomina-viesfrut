@@ -749,6 +749,9 @@ tr.p5go{cursor:pointer}tr.p5go:hover{background:var(--wash)}
 .ftTodo{border-bottom:1px solid var(--grid);margin-top:6px;color:var(--ink2)}
 .ftPie{display:flex;justify-content:space-between;margin-top:8px}
 @media (pointer:coarse){.ftB{padding:7px 8px}.ftO{padding:8px 2px}}
+/* ---- rubros del mes (v_rubros.js) ---- */
+.rubG{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}.rubG>.card{margin-bottom:0;min-width:0}
+@media (min-width:1200px){.rubG{grid-template-columns:minmax(300px,1fr) minmax(0,2.3fr);align-items:start}}
 </style>
 </head>
 <body>
@@ -1111,6 +1114,7 @@ function esAfiliado(p, est) {
 /* Décimos pagados en el rol: afiliado = según ficha (SI). Administrativo no afiliado: contrato eventual siempre se paga en el rol; facturación, según ficha */
 const decEnRol = (p, k) => esAfiliado(p) ? p?.[k] === 'SI' : norm(p?.nomina) === 'ADMINISTRATIVA' && ((/EVENTUAL/.test(norm(p.contrato)) && !p.decExc) || p[k] === 'SI');
 const TIPO_SUBS = 'SUBSIDIOS VIVIENDA CS'; // ingreso no aportable, solo nómina administrativa
+const TIPOS_ADM_EG = ['PRESTAMOS EMPRESARIALES', 'EPPs Y UNIFORMES', 'DIAS NO LABORADOS', 'SUBSIDIO IESS']; // descuentos que se registran como rubro solo en la nómina administrativa
 let _ultId = 0;
 function nuevoId() { let x = Date.now() * 1000 + Math.floor(Math.random() * 1000); if (x <= _ultId) x = _ultId + 1; _ultId = x; DB.seq = (DB.seq || 0) + 1; return x; }
 function nuevaLabor(o) {
@@ -4963,7 +4967,7 @@ function calcNominaMensualSis(anio, sIni, sFin, opt = {}) {
     const totIng = aport + subsidio + mov + ali + reem + d13 + d14 + fr + aj + otrosI;
     const directivo = esDirectivo(p);
     const iess = afil ? aport * (directivo ? C.iessDirectivo : C.iess) : 0;
-    const eg = { 'APORTE PERSONAL IESS': iess, 'EXT. CONYUGE': N(a.mv['EXT. CONYUGE']), 'PENSION ALIMENTICIA': N(a.mv['PENSION ALIMENTICIA']), 'IMP. A LA RENTA': N(a.mv['IMP. A LA RENTA']), 'PREST. QUIROGRAFARIO': N(a.mv['PREST. QUIROGRAFARIO']), 'PREST. HIPOTECARIO': N(a.mv['PREST. HIPOTECARIO']), 'PRESTAMOS EMPRESARIALES': a.prest, 'EPPs Y UNIFORMES': a.epp, 'MULTAS': N(a.mv['MULTAS']), 'FALTA INJUSTIFICADA': N(a.mv['FALTA INJUSTIFICADA']), 'ANTICIPOS': N(a.mv['ANTICIPOS']) + (opt.anticipos && !admin ? a.liqSem - (opt.ultimaEnRol ? N(a.liqUlt) : 0) : 0), 'COMEDOR': N(a.mv['COMEDOR (DESAYUNOS/MERIENDAS)']), 'OTROS DESCUENTOS': N(a.mv['OTROS DESCUENTOS']), 'PAGO DE MAS': N(a.mv['PAGO DE MAS / DUPLICADO']) };
+    const eg = { 'APORTE PERSONAL IESS': iess, 'EXT. CONYUGE': N(a.mv['EXT. CONYUGE']), 'PENSION ALIMENTICIA': N(a.mv['PENSION ALIMENTICIA']), 'IMP. A LA RENTA': N(a.mv['IMP. A LA RENTA']), 'PREST. QUIROGRAFARIO': N(a.mv['PREST. QUIROGRAFARIO']), 'PREST. HIPOTECARIO': N(a.mv['PREST. HIPOTECARIO']), 'PRESTAMOS EMPRESARIALES': a.prest + N(a.mv['PRESTAMOS EMPRESARIALES']), 'EPPs Y UNIFORMES': a.epp + N(a.mv['EPPs Y UNIFORMES']), 'MULTAS': N(a.mv['MULTAS']), ...(admin ? { 'DIAS NO LABORADOS': N(a.mv['DIAS NO LABORADOS']), 'SUBSIDIO IESS': N(a.mv['SUBSIDIO IESS']) } : {}), 'FALTA INJUSTIFICADA': N(a.mv['FALTA INJUSTIFICADA']), 'ANTICIPOS': N(a.mv['ANTICIPOS']) + (opt.anticipos && !admin ? a.liqSem - (opt.ultimaEnRol ? N(a.liqUlt) : 0) : 0), 'COMEDOR': N(a.mv['COMEDOR (DESAYUNOS/MERIENDAS)']), 'OTROS DESCUENTOS': N(a.mv['OTROS DESCUENTOS']), 'PAGO DE MAS': N(a.mv['PAGO DE MAS / DUPLICADO']) };
     if (opt.anticipos) { const aq = anticipoQuincena(anio, sIni, sFin, a.ced); if (aq) eg['ANTICIPO QUINCENA'] = aq; }
     const totEg = r2(sum(Object.values(eg)));
     out.push({ ...a, estatus: afil ? 'AFILIADO' : a.estatus === 'CONTRATISTA' ? 'CONTRATISTA' : 'EVENTUAL', contrato: p?.contrato || '', diasNoPag, nomina: admin ? 'ADMINISTRATIVA' : 'OPERATIVA', horas, sueldo, dias, basico, rep, dif: rep - basico, he, bon, aport, subsidio, mov, ali, reem, d13, d14, fr, aj, otrosI, totIng, eg, totEg, liquido: totIng - totEg });
@@ -5856,7 +5860,7 @@ function calcRolesAdminSis(anio, m) {
     const epp = sum(weeks, s => sum(DB.epps.filter(x => x.cedula === p.cedula), x => eppCuota(x, wkKey(anio, s)).v));
     const quin = o.quincena ?? (qVig ? N(qVig.filas.find(f => f.ced === p.cedula)?.liq) : N(qCalc.get(p.cedula)));
     const eg = { 'APORTE PERSONAL IESS': iess, 'ANTICIPO QUINCENA': quin, 'PRESTAMOS EMPRESARIALES': prest, 'EPPs Y UNIFORMES': epp };
-    for (const t of TIPOS_MOV.egreso) if (mv[t]) eg[t] = (eg[t] || 0) + mv[t];
+    for (const t of [...TIPOS_MOV.egreso, ...TIPOS_ADM_EG]) if (mv[t]) eg[t] = (eg[t] || 0) + mv[t];
     const totIng = r2(sum(Object.values(ing))), totEg = r2(sum(Object.values(eg)));
     out.push({ ced: p.cedula, nom: p.nombre, p, cia: p.empresa || 'VIESFRUT', cc: p.cc || '', cargo: p.cargo || '', depto: p.depto || '', estatus: afil ? 'AFILIADO' : 'EVENTUAL', sueldo, horas, dias, aport, ing, eg, totIng, totEg, liq: r2(totIng - totEg), quinOrigen: o.quincena != null ? 'manual' : qVig ? 'cerrada' : 'calculada', mvL, banco: p.tipoPago || '', cta: p.cuenta || '', obs: o.obs || '' });
   }
@@ -5893,7 +5897,8 @@ function hojaRolAdmin(L, anio, m) {
   return { name: 'ADMINISTRATIVO', rows: [f1, f2, f3, f4, f5, f6, RA_COLS.map(c => ({ v: c[0], s: XS['h_' + c[2]] })), ...datos], widths: RA_COLS.map(c => c[1]), heights: { 0: 61.5, 1: 26.25, 2: 26.25, 3: 15.75, 5: 23.25, 6: 114.75 }, merges: [`${XL.colName(i0)}6:${XL.colName(i1)}6`, `${XL.colName(e0)}6:${XL.colName(e1)}6`], headerRow: H, sinPanel: true, zoom: 85, landscape: true };
 }
 function rolAdminHTML(r, anio, m) {
-  const ln = (a, b) => Math.abs(b) > 0.004 ? `<tr><td>${esc(a)}</td><td class="n">${fmt(b)}</td></tr>` : '';
+  const det = k => { const D = uniq((r.mvL || []).filter(x => x.tipo === k).map(x => x.det || x.obs).filter(Boolean)); return D.length ? ` (${D.join(', ').toLowerCase()})` : ''; }; // detalle de «otros»
+  const ln = (a, b) => Math.abs(b) > 0.004 ? `<tr><td>${esc(a)}${/^OTROS/.test(a) ? `<span class="small">${esc(det(a))}</span>` : ''}</td><td class="n">${fmt(b)}</td></tr>` : '';
   return `<div class="rol"><div class="rh"><b>${esc(r.cia === 'VIESFRUT' ? DB.config.empresa : r.cia)}</b> · ROL DE PAGOS · ${MESES[m - 1].toUpperCase()} ${anio}</div>
    <div class="rp"><b>${esc(r.nom)}</b> · C.I. ${esc(r.ced)}<br>${esc(r.cargo)}${r.cc ? ' · ' + esc(r.cc) : ''} · ${r.estatus} · Sueldo ${money(r.sueldo)}${r.horas !== 1 ? ' · jornada ' + fmt(r.horas, 2) : ''} · Días ${r.dias}</div>
    <div class="cols"><table><tr><th colspan="2">INGRESOS</th></tr>${Object.entries(r.ing).map(([k, v]) => ln(k, v)).join('')}<tr class="tt"><td>Total ingresos</td><td class="n">${fmt(r.totIng)}</td></tr></table>
@@ -5914,9 +5919,10 @@ function renderRolesAdmin(cont) {
   <div class="card"><h3>Resumen por empresa</h3><div id="raRes"></div>
    <p class="small muted">Ximena Viteri y Rodrigo Viteri se registran contablemente en VIESFRUT como servicios prestados de personal eventual.</p></div>
   ${all.some(r => r.oficial) ? '<div class="note">Mes ya pagado: se muestran los valores de la nómina administrativa entregada (Compensación y Remuneraciones). Las novedades nuevas se registran en el mes abierto.</div>' : ''}
+  ${avisoRubros(RAD.anio, RAD.m, 'ADMINISTRATIVA')}
   <div class="card"><div class="row noprint" style="margin-bottom:10px"><button class="btn pri" id="raPrint">Imprimir roles</button><button class="btn" id="raXls">Exportar nómina administrativa (Excel)</button>
    <button class="btn ${R ? '' : 'pri'}" id="raClose">${R ? 'Volver a cerrar el mes' : 'Cerrar mes y guardar respaldo'}</button></div>
-   <div class="note">Mes calendario: sueldo ÷ 30 × días × jornada. La quincena se descuenta como anticipo (la cerrada en Cierres; si no está cerrada se usa la calculada al ${fmt0((DB.config.quincenaPct ?? 0.5) * 100)}%). Las novedades del mes (horas extras, bonos, multas, etc.) se registran con «＋» en cada colaborador y quedan también en Descuentos.</div>
+   <div class="note">Mes calendario: sueldo ÷ 30 × días × jornada. La quincena se descuenta como anticipo (la cerrada en Cierres; si no está cerrada se usa la calculada al ${fmt0((DB.config.quincenaPct ?? 0.5) * 100)}%). Las novedades del mes (horas extras, bonos, multas, etc.) se registran con «＋» en cada colaborador y quedan en Rubros del mes, donde también se cargan por Excel.</div>
    <div id="raT"></div></div>`;
   const COLS = [{ h: 'Empresa', k: 'cia' }, { h: 'Cédula', k: 'ced' }, { h: 'Nombres', fv: r => nomP(r.nom), html: r => `<a href="#" data-rv="${esc(r.ced)}">${esc(nomP(r.nom))}</a>` }, { h: 'Cargo', k: 'cargo' }, { h: 'C. costo', k: 'cc' }, { h: 'Estatus', k: 'estatus' }, { h: 'Sueldo', k: 'sueldo', n: 1 }, { h: 'Días', k: 'dias', n: 1, d: 0 },
      ...ingK.map(k => ({ h: k === 'SUELDO' ? 'Sueldo del mes' : nomP(k), f: r => r.ing[k] || null, n: 1 })), { h: 'Total ingresos', k: 'totIng', n: 1 }, ...egK.map(k => ({ h: nomP(k), f: r => r.eg[k] || null, n: 1 })), { h: 'Total desc.', k: 'totEg', n: 1 },
@@ -5935,8 +5941,11 @@ function renderRolesAdmin(cont) {
   $$('[data-rv]', cont).forEach(a => a.onclick = e => { e.preventDefault(); verRolAdmin(byCed(a.dataset.rv), rr); });
   $$('[data-rn]', cont).forEach(b => b.onclick = () => novedadRolAdmin(byCed(b.dataset.rn), rr));
   $('#raXls').onclick = () => XL.write(`${String(RAD.m).padStart(2, '0')} NOMINA ADMINISTRATIVA ${MESES[RAD.m - 1].toUpperCase()} ${RAD.anio}.xlsx`, [hojaRolAdmin(rows, RAD.anio, RAD.m),
-    { name: 'RESUMEN', rows: [['EMPRESA', 'PERSONAS', 'INGRESOS', 'DESCUENTOS', 'LIQUIDO'], ...porCia.map(x => [x.c, x.n, r2(x.ing), r2(x.eg), r2(x.liq)])], widths: [18, 10, 12, 12, 12] }]);
-  $('#raClose').onclick = async () => { if (!await confirmar(`Cerrar la nómina administrativa de ${MESES[RAD.m - 1]} ${RAD.anio}: ${all.length} colaboradores · líquido ${money(sum(all, r => r.liq))}. Se guarda un respaldo con el detalle.`)) return;
+    { name: 'RESUMEN', rows: [['EMPRESA', 'PERSONAS', 'INGRESOS', 'DESCUENTOS', 'LIQUIDO'], ...porCia.map(x => [x.c, x.n, r2(x.ing), r2(x.eg), r2(x.liq)])], widths: [18, 10, 12, 12, 12] },
+    { name: 'DETALLE DE RUBROS', rows: [['CEDULA', 'NOMBRES', 'CLASE', 'RUBRO', 'COLUMNA EN LA NOMINA', 'VALOR', 'ORIGEN', 'OBSERVACION'], ...rows.flatMap(r => r.mvL.map(x => [r.ced, r.nom, x.clase === 'ingreso' ? 'INGRESO' : 'DESCUENTO', rubDe(x), x.tipo, N(x.valor), (SRC_LBL[x.src] || SRC_LBL.MANUAL).toUpperCase(), x.obs || '']))], widths: [12, 36, 12, 30, 30, 11, 14, 46] }]);
+  bindAvisoRubros(cont, rr);
+  $('#raClose').onclick = async () => { const pl = estadoRub(RAD.anio, RAD.m, 'ADMINISTRATIVA').bloq ? { n: 0 } : planRubros(RAD.anio, RAD.m, 'ADMINISTRATIVA'); if (pl.n && await dialogo({ msg: `Antes de cerrar: ${txtPlan(pl)} (fijos, cuotas y movilización).\n\n¿Incorporarlos ahora? Después revise los totales y vuelva a pulsar «Cerrar mes».`, ok: 'Incorporar y revisar', cancel: 'Cerrar sin ellos' })) { aplicarPlan(RAD.anio, RAD.m, 'ADMINISTRATIVA'); toast('Rubros incorporados: revise los totales y cierre el mes', 5000); return rr(); }
+    if (!await confirmar(`Cerrar la nómina administrativa de ${MESES[RAD.m - 1]} ${RAD.anio}: ${all.length} colaboradores · líquido ${money(sum(all, r => r.liq))}. Se guarda un respaldo con el detalle.`)) return;
     const R2 = crearRespaldo('ADMINISTRATIVA', RAD.anio, String(RAD.m), `Nómina administrativa ${MESES[RAD.m - 1]} ${RAD.anio}`, all.map(r => ({ ced: r.ced, nom: r.nom, cia: r.cia, cc: r.cc, nomina: 'ADMINISTRATIVA', dias: r.dias, ing: r.totIng, eg: r.totEg, liq: r.liq, banco: r.banco, cta: r.cta, det: { ...r.ing, ...Object.fromEntries(Object.entries(r.eg).map(([k, v]) => ['(-) ' + k, v])) } })));
     await saveNow(); toast('Mes cerrado: ' + R2.cod); rr(); };
 }
@@ -5944,7 +5953,7 @@ function verRolAdmin(r, done) {
   const ov = (DB.rolesAdm = DB.rolesAdm || {})[mesKeyRA(RAD.anio, RAD.m)] = DB.rolesAdm[mesKeyRA(RAD.anio, RAD.m)] || {}, o = ov[r.ced] || {};
   modal(`<h3>Rol de ${esc(nomP(r.nom))} · ${MESES[RAD.m - 1]} ${RAD.anio}</h3>${rolAdminHTML(r, RAD.anio, RAD.m)}
    <div class="row" style="margin-top:10px"><label class="f">Días a pagar<input type="number" id="rvD" min="0" max="30" value="${r.dias}"></label><label class="f">Quincena descontada<input type="number" id="rvQ" step="0.01" value="${r2(r.eg['ANTICIPO QUINCENA'] || 0)}"></label><span class="small muted">Quincena: ${r.quinOrigen}</span></div>
-   ${r.mvL.length ? `<h4 style="margin-top:10px">Novedades del mes</h4>${tableHTML([{ h: 'Fecha', f: x => fmtDate(x.fecha) }, { h: 'Tipo', k: 'tipo' }, { h: 'Valor', k: 'valor', n: 1 }, { h: 'Obs.', k: 'obs' }, { h: '', html: x => `<button class="btn sm dan" data-mx="${esc(x.id)}">✕</button>` }], r.mvL)}` : ''}
+   ${r.mvL.length ? `<h4 style="margin-top:10px">Novedades del mes</h4>${tableHTML([{ h: 'Fecha', f: x => fmtDate(x.fecha) }, { h: 'Rubro', f: rubDe }, { h: 'Origen', f: x => SRC_LBL[x.src] || SRC_LBL.MANUAL }, { h: 'Valor', k: 'valor', n: 1 }, { h: 'Obs.', k: 'obs' }, { h: '', html: x => `<button class="btn sm dan" data-mx="${esc(x.id)}">✕</button>` }], r.mvL)}` : ''}
    <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn" id="rvNov">＋ Novedad</button><button class="btn" id="rvPr">🖨 Imprimir</button><button class="btn" id="rvCl">Cerrar</button><button class="btn pri" id="rvOk">Guardar ajustes</button></div>`, b => {
     $('#rvCl').onclick = closeModal; $('#rvPr').onclick = () => imprimirRoles([rolAdminHTML(r, RAD.anio, RAD.m)], `ROL ${r.nom}`);
     $('#rvNov').onclick = () => { closeModal(); novedadRolAdmin(r, done); };
@@ -5952,17 +5961,6 @@ function verRolAdmin(r, done) {
     $('#rvOk').onclick = () => { const d = N($('#rvD').value), q = N($('#rvQ').value), nv = { ...o };
       if (d !== r.dias || o.dias != null) nv.dias = Math.max(0, Math.min(30, d)); if (Math.abs(q - (r.eg['ANTICIPO QUINCENA'] || 0)) > 0.004 || o.quincena != null) nv.quincena = q;
       ov[r.ced] = nv; audit('Ajuste rol administrativo', `${r.nom} · ${MESES[RAD.m - 1]} ${RAD.anio} · días ${nv.dias ?? '-'} · quincena ${nv.quincena ?? '-'}`); save(); closeModal(); done(); };
-  });
-}
-function novedadRolAdmin(r, done) {
-  modal(`<h3>Novedad del mes · ${esc(nomP(r.nom))}</h3><div class="row"><label class="f w2">Tipo<select id="nvT"><optgroup label="Ingresos">${[...TIPOS_MOV.ingreso, ...(AREA_T === 'OPERATIVA' ? [] : [TIPO_SUBS])].map(t => opt('ingreso|' + t, nomP(t))).join('')}</optgroup><optgroup label="Descuentos">${TIPOS_MOV.egreso.map(t => opt('egreso|' + t, nomP(t))).join('')}</optgroup></select></label>
-   <label class="f">Valor $<input type="number" id="nvV" step="0.01"></label><label class="f">Fecha<input type="date" id="nvF" value="${ymd(RAD.anio, RAD.m, Math.min(diasMes(RAD.anio, RAD.m), 28))}"></label></div>
-   <label class="f" style="margin-top:8px">Observación<input type="text" id="nvO"></label>
-   <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn" id="nvX">Cancelar</button><button class="btn pri" id="nvOk">Registrar</button></div>`, () => {
-    $('#nvX').onclick = closeModal;
-    $('#nvOk').onclick = () => { const v = N($('#nvV').value), f = $('#nvF').value; if (!(v > 0)) return toast('Indique el valor'); if (AREA_T !== 'OPERATIVA' && !f.startsWith(mesKeyRA(RAD.anio, RAD.m))) return toast('La fecha debe estar dentro del mes del rol');
-      const [clase, tipo] = $('#nvT').value.split('|'); DB.movimientos.push({ id: 'M' + Date.now(), fecha: f, ced: r.ced, nom: r.nom, clase, tipo, valor: v, obs: $('#nvO').value, usr: USR?.usuario || '' });
-      audit('Novedad rol administrativo', `${r.nom} · ${tipo} · ${money(v)}`); save(); closeModal(); toast('Novedad registrada'); done(); };
   });
 }
 
@@ -5984,8 +5982,8 @@ function renderArea(tipo) {
   AREA_T = tipo; if (AD._area !== tipo) { AD._area = tipo; AD.hnom = tipo; } const op = tipo === 'OPERATIVA', id = op ? 'v-operativa' : 'v-administrativo', v = $('#' + id);
   if (!op && !verAdmin()) { v.innerHTML = '<h1 class="vt">Rol administrativo</h1><div class="note">Solo el personal autorizado puede trabajar los roles administrativos.</div>'; return; }
   AD.host = 'area';
-  const T = op ? [['rsem', 'Pagos semanales'], ['semanas', 'Roles semanales'], ['resumen', 'Resumen'], ['bancos', 'Bancos'], ['concil', 'Conciliación'], ['novedades', 'Novedades'], ['beneficios', 'Décimos y beneficios'], ['personal', 'Personal operativo']]
-    : [['roles', 'Roles del mes (en proceso)'], ['quincena', 'Quincena'], ['novedades', 'Novedades'], ['beneficios', 'Décimos y beneficios'], ['personal', 'Personal administrativo']];
+  const T = op ? [['rsem', 'Pagos semanales'], ['semanas', 'Roles semanales'], ['resumen', 'Resumen'], ['bancos', 'Bancos'], ['concil', 'Conciliación'], ['novedades', 'Rubros del mes'], ['beneficios', 'Décimos y beneficios'], ['personal', 'Personal operativo']]
+    : [['roles', 'Roles del mes (en proceso)'], ['quincena', 'Quincena'], ['novedades', 'Rubros del mes'], ['beneficios', 'Décimos y beneficios'], ['personal', 'Personal administrativo']];
   if (!T.some(t => t[0] === AD.tabs[tipo])) AD.tabs[tipo] = T[0][0];
   v.innerHTML = `<h1 class="vt">${op ? 'Rol operativo' : 'Rol administrativo'}</h1><p class="vs">${op ? 'Resultado de lo registrado en Campo, Empaque y Cosecha del mes de pago (semanas del corte), con el mismo formato de la nómina operativa de Compensación y Remuneraciones.' : 'Nómina administrativa del grupo: VIESFRUT, Frutesca, Ximena Viteri y Rodrigo Viteri. Roles del mes en proceso, quincena y novedades; al cerrar el mes la nómina pasa a Nóminas.'}</p>
    <div class="tabs2">${T.map(([k, l]) => `<button data-at="${k}" class="${AD.tabs[tipo] === k ? 'on' : ''}">${l}</button>`).join('')}</div><div id="adBody"></div>`;
@@ -6019,22 +6017,6 @@ function adQuincena(B) {
     const ev = { accion: quitar ? 'NO PAGA' : 'PAGA', nota: String(m).trim(), u: USR?.usuario || '', ts: new Date().toISOString(), mes: `${RAD.anio}-${String(RAD.m).padStart(2, '0')}` };
     (p.qHist = p.qHist || []).push(ev); if (quitar) p.qOff = { nota: ev.nota, u: ev.u, ts: ev.ts }; else delete p.qOff;
     audit(quitar ? 'Quincena suspendida' : 'Quincena reactivada', `${p.cedula} ${p.nombre} · ${ev.nota}`); save(); toast(quitar ? 'Marcado ✕: no se paga quincena' : 'Marcado ✔: se paga quincena'); reArea(); });
-}
-/* ---------- Novedades del mes ---------- */
-function adNovedades(B) {
-  adMesSel('an'); let ini = ymd(RAD.anio, RAD.m, 1), fin = ymd(RAD.anio, RAD.m, diasMes(RAD.anio, RAD.m)); if (AREA_T === 'OPERATIVA') { const c = cortesDe(RAD.anio).find(x => x.m === RAD.m); if (c) { ini = weekRange(RAD.anio, c.sIni).ini; fin = weekRange(RAD.anio, c.sFin).fin; } }
-  const adm = DB.personal.filter(p => esAdmP(p) && !esPasivo(p)), set = new Set(adm.map(p => p.cedula));
-  const L = DB.movimientos.filter(m => set.has(m.ced) && m.fecha >= ini && m.fecha <= fin).sort((a, b) => a.fecha.localeCompare(b.fecha));
-  const resumen = v => [...groupBy(v, m => m.tipo)].map(([t, ls]) => ({ t, clase: ls[0].clase, n: ls.length, v: sum(ls, m => N(m.valor)) }));
-  B.innerHTML = `<div class="card"><div class="row">${adMesSel('an')}<label class="f w2">Colaborador<input type="text" id="anW" list="dlAdm" placeholder="Nombre del colaborador"></label><button class="btn pri" id="anAdd">＋ Registrar novedad</button></div>
-   <datalist id="dlAdm">${adm.map(p => `<option value="${esc(nomP(p.nombre))}">`).join('')}</datalist>
-   <p class="small muted" style="margin-top:8px">Horas extras, bonificaciones, movilización, multas, descuentos, etc. del mes. Se aplican en el rol de fin de mes.</p></div>
-   <div class="grid2"><div class="card"><h3>Resumen por tipo</h3><div id="anR"></div></div>
-   <div class="card"><h3>Novedades de ${MESES[RAD.m - 1]}</h3><div id="anT"></div></div></div>`;
-  tablaFiltros($('#anT'), 'novedades' + AREA_T, [{ h: 'Fecha', f: m => fmtDate(m.fecha) }, { h: 'Nombre', f: m => nomP(m.nom) }, { h: 'Tipo', f: m => nomP(m.tipo) }, { h: 'Valor', k: 'valor', n: 1 }, { h: 'Obs.', k: 'obs', wrap: 1 }, { h: '', html: m => `<button class="btn sm dan" data-anx="${esc(m.id)}">✕</button>` }], L, { h: 460, ph: 'Nombre, cédula, tipo…', busca: m => m.ced, alCambiar: v => { $('#anR').innerHTML = tableHTML([{ h: 'Tipo', f: x => nomP(x.t) }, { h: 'Clase', k: 'clase' }, { h: 'Registros', k: 'n', n: 1, d: 0 }, { h: 'Valor', k: 'v', n: 1 }], resumen(v)); } });
-  adMesBind('an');
-  $('#anAdd').onclick = () => { const q = norm($('#anW').value); const p = adm.find(x => norm(nomP(x.nombre)) === q) || adm.find(x => norm(x.nombre).includes(q) && q.length > 3); if (!p) return toast('Seleccione un colaborador de la lista'); novedadRolAdmin({ ced: p.cedula, nom: p.nombre }, reArea); };
-  $$('[data-anx]', B).forEach(b => b.onclick = async () => { if (!await confirmar('¿Eliminar esta novedad?')) return; DB.movimientos = DB.movimientos.filter(m => m.id !== b.dataset.anx); save(); reArea(); });
 }
 /* ---------- Décimos y beneficios (desde el historial mensual) ---------- */
 function beneficiosHist(anio) {
@@ -6183,6 +6165,246 @@ function opConcil(B) {
   $('#ocT').onchange = e => { OC.tipo = e.target.value; reArea(); }; $('#ocS').onchange = e => { OC.sem = e.target.value; reArea(); }; $('#ocQ').onchange = e => { OC.q = e.target.value; reArea(); }; $('#ocP').onchange = e => { OC.pend = e.target.checked; reArea(); };
   $$('[data-ocok]', B).forEach(c => c.onchange = () => { const o = K.obs[+c.dataset.ocok]; o.ok = c.checked; o.okPor = USR?.usuario || ''; o.okTs = new Date().toISOString(); save(); });
   $('#ocX').onclick = () => XL.write('OBSERVACIONES CONCILIACION NOMINA 2026.xlsx', [{ name: 'OBSERVACIONES', rows: [['SEMANA', 'MES', 'TIPO', 'CEDULA', 'NOMBRE', 'AREA', 'HACIENDA', 'NOMINA PAGADA', 'SISTEMA', 'DIFERENCIA', 'DETALLE', 'SOLVENTADA'], ...L.map(o => [o.sem, mes(o.sem), o.tipo, o.ced, o.nom, o.area, o.hac, o.oficial, o.sistema, o.dif, o.detalle, o.ok ? 'SI' : 'NO'])], widths: [8, 11, 34, 12, 34, 10, 18, 12, 12, 12, 60, 10] }, { name: 'SEMANAS', rows: [['SEMANA', 'MES', 'FUENTE', 'PERSONAS', 'PAGADO (LABORES)', 'SISTEMA ANTES', 'N° AJUSTES', 'VALOR AJUSTE'], ...S.map(s => [s.sem, mes(s.sem), s.fuente, s.personas, s.oficial, s.sistemaAntes, s.ajustes, s.valorAjuste])] }]);
+}
+
+/* =====================================================================
+   RUBROS DE NÓMINA (ingresos y descuentos) · administrativa y operativa
+   Tres orígenes, un solo destino (DB.movimientos), que ya consolidan los roles:
+   1) Del mes: registro individual o archivo de Excel (src MANUAL / EXCEL).
+   2) Fijos y cuotas (DB.rubrosFijos): valor mensual con vigencia, por días o con total y saldo (src FIJO).
+   3) Movilización (solo administrativa): condición por sub cargo o propia de la persona; diaria = días × tarifa (src MOVI).
+   Los orígenes 2 y 3 se INCORPORAN al mes abierto con planRubros/aplicarPlan: el registro es repetible y no duplica.
+   ===================================================================== */
+const RUB_BASE = [
+  ['ingreso', 'HORAS EXTRAS', 'AMBAS', 1], ['ingreso', 'BONIFICACION', 'AMBAS', 1], ['ingreso', TIPO_SUBS, 'ADMINISTRATIVA'], ['ingreso', 'MOVILIZACION', 'AMBAS'], ['ingreso', 'ALIMENTACION', 'AMBAS'], ['ingreso', 'REEMBOLSOS', 'AMBAS'], ['ingreso', 'AJUSTES DE SUELDOS PENDIENTES', 'AMBAS'], ['ingreso', 'OTROS INGRESOS', 'AMBAS'],
+  ['egreso', 'EXT. CONYUGE', 'AMBAS'], ['egreso', 'PENSION ALIMENTICIA', 'AMBAS'], ['egreso', 'IMP. A LA RENTA', 'AMBAS'], ['egreso', 'PREST. QUIROGRAFARIO', 'AMBAS'], ['egreso', 'PREST. HIPOTECARIO', 'AMBAS'], ['egreso', 'PRESTAMOS EMPRESARIALES', 'ADMINISTRATIVA'], ['egreso', 'EPPs Y UNIFORMES', 'ADMINISTRATIVA'], ['egreso', 'MULTAS', 'AMBAS'], ['egreso', 'DIAS NO LABORADOS', 'ADMINISTRATIVA'], ['egreso', 'FALTA INJUSTIFICADA', 'AMBAS'], ['egreso', 'ANTICIPOS', 'AMBAS'], ['egreso', 'SUBSIDIO IESS', 'ADMINISTRATIVA'], ['egreso', 'COMEDOR (DESAYUNOS/MERIENDAS)', 'AMBAS'], ['egreso', 'OTROS DESCUENTOS', 'AMBAS'], ['egreso', 'PAGO DE MAS / DUPLICADO', 'AMBAS'],
+  ['egreso', 'ANTICIPO DECIMO TERCERO', 'AMBAS', 0, 1], ['egreso', 'ANTICIPO DECIMO CUARTO', 'AMBAS', 0, 1], ['egreso', 'ANTICIPO UTILIDADES', 'AMBAS', 0, 1]
+].map(([clase, tipo, max, ap, solo1]) => ({ clase, tipo, n: tipo, max, ap: !!ap, solo1: !!solo1 })); // max = nóminas que lo calculan · solo1 = solo registro individual
+const SRC_LBL = { MANUAL: 'Registro', EXCEL: 'Excel', FIJO: 'Fijo / cuota', MOVI: 'Movilización' };
+const aplicaRub = r => DB.config.rubrosAp?.[r.n] || r.ap2 || r.max;
+/* propios: rubros con nombre específico que se consolidan en una columna de la nómina (p. ej. ARREGLO DE VEHÍCULO → OTROS DESCUENTOS) */
+const rubPropios = () => (DB.config.rubrosPropios || []).map(x => { const b = RUB_BASE.find(r => r.tipo === x.base) || RUB_BASE.find(r => r.tipo === 'OTROS DESCUENTOS'); return { ...b, n: x.n, propio: true, ap2: x.a || b.max }; });
+const rubrosDe = area => [...RUB_BASE, ...rubPropios()].filter(r => { const a = aplicaRub(r); return a === 'AMBAS' || a === area; });
+const rubDe = m => m.det || m.tipo, claveRub = s => norm(s).replace(/[^A-Z0-9]/g, '');
+const RUB_ALIAS = { HE: 'HORAS EXTRAS', BONIFICACIONES: 'BONIFICACION', SUBSIDIOS: TIPO_SUBS, SUBSIDIOVIVIENDA: TIPO_SUBS, AJUSTESDESUELDOS: 'AJUSTES DE SUELDOS PENDIENTES', PRESTHIPOTECARIOS: 'PREST. HIPOTECARIO', PRESTAMOHIPOTECARIO: 'PREST. HIPOTECARIO', PRESTAMOQUIROGRAFARIO: 'PREST. QUIROGRAFARIO', QUIROGRAFARIO: 'PREST. QUIROGRAFARIO', HIPOTECARIO: 'PREST. HIPOTECARIO', EXTENSIONCONYUGE: 'EXT. CONYUGE', IMPUESTOALARENTA: 'IMP. A LA RENTA', EPPS: 'EPPs Y UNIFORMES', EPPSYUNIFORMES: 'EPPs Y UNIFORMES', COMEDOR: 'COMEDOR (DESAYUNOS/MERIENDAS)', PAGODEMAS: 'PAGO DE MAS / DUPLICADO', PRESTAMO: 'PRESTAMOS EMPRESARIALES', PRESTAMOS: 'PRESTAMOS EMPRESARIALES', PRESTAMOEMPRESA: 'PRESTAMOS EMPRESARIALES', MULTA: 'MULTAS' };
+function buscarRubro(txt, area) { const k = claveRub(txt); if (!k) return null; const L = rubrosDe(area), t = RUB_ALIAS[k]; return L.find(r => claveRub(r.n) === k) || (t && L.find(r => r.n === t)) || null; }
+const mesK = (a, m) => `${a}-${String(m).padStart(2, '0')}`, perRub = (a, m, area = AREA_T) => mesK(a, m) + (area === 'OPERATIVA' ? '-O' : '-A');
+function semRub(anio, m) { const c = cortesDe(anio).find(x => x.m === m); return c ? Math.min(c.sFin, Math.max(c.sIni, AD.nsem || c.sFin)) : 1; }
+/* administrativa: día 15 (cae siempre en el mes calendario y en el corte) · operativa: la semana elegida del corte */
+const fechaRub = (anio, m, area = AREA_T) => area === 'OPERATIVA' ? weekRange(anio, semRub(anio, m)).fin : ymd(anio, m, 15);
+function estadoRub(anio, m, area = AREA_T) {
+  if (area === 'OPERATIVA') { const s = semRub(anio, m); return DB.cierres?.[wkKey(anio, s)] || respVig('SEMANAL', anio, String(s)) ? { bloq: `La semana ${s} está cerrada: reábrala o elija otra semana del corte.` } : {}; }
+  if (DB.nomHist?.[mesK(anio, m)]) return { bloq: 'Este mes ya tiene la nómina entregada: los valores no se modifican.' };
+  return respVig('ADMINISTRATIVA', anio, String(m)) ? { aviso: 'El mes está cerrado. Para que el cambio conste en el pago debe volver a cerrarlo.' } : {};
+}
+async function puedeRub(anio, m) { const e = estadoRub(anio, m); if (e.bloq) { avisar(e.bloq); return false; } return !e.aviso || confirmar(e.aviso + '\n\n¿Continuar?'); }
+
+/* ---------- Movilización ---------- */
+const MOV_COND = [{ v: 'NO', l: 'No aplica' }, { v: 'DIARIO', l: 'Diaria (días × tarifa)' }, { v: 'FIJO', l: 'Fija mensual' }];
+const cargoMov = p => norm(p.subcargo || p.cargo || '');
+function movCfg(p) { const x = DB.config.movPers?.[p.cedula], c = DB.config.movCargo?.[cargoMov(p)]; return x ? { ...x, de: 'Propia' } : c ? { ...c, de: 'Cargo' } : { c: 'NO', v: 0, de: '' }; }
+const diasHabiles = (a, m) => Array.from({ length: diasMes(a, m) }, (_, i) => isoDow(ymd(a, m, i + 1))).filter(d => d > 0 && d < 6).length;
+const diasMov = (a, m) => N(DB.movMes?.[mesK(a, m)]?.d ?? diasHabiles(a, m));
+function calcMov(p, a, m) { const g = movCfg(p), x = DB.movMes?.[mesK(a, m)]?.p?.[p.cedula] || {}, dias = Math.max(0, diasMov(a, m) - N(x.vac) - N(x.per)); return { ...g, vac: N(x.vac), per: N(x.per), dias, valor: g.c === 'DIARIO' ? r2(dias * N(g.v)) : g.c === 'FIJO' ? r2(N(g.v)) : 0 }; }
+
+/* ---------- Fijos y cuotas ---------- */
+const pagadoFijo = (f, k) => sum((DB.movimientos || []).filter(x => x.fid === f.id && (!k || !String(x.per || '').startsWith(k))), x => N(x.valor));
+const vigenteFijo = (f, k) => f.desde <= k && (!f.hasta || k <= f.hasta);
+function valorFijo(f, k, dias) { let v = f.dias ? N(f.valor) * Math.min(30, N(dias ?? 30)) / 30 : N(f.valor); if (N(f.total) > 0) v = Math.min(v, N(f.total) - pagadoFijo(f, k)); return r2(Math.max(0, v)); }
+/* Lo que debería estar incorporado en el mes contra lo que ya está */
+function planRubros(anio, m, area = AREA_T) {
+  const k = mesK(anio, m), per = perRub(anio, m, area), fecha = fechaRub(anio, m, area), quiero = new Map(), P = new Map(), dias = new Map();
+  if (area === 'ADMINISTRATIVA') calcRolesAdminSis(anio, m).forEach(r => { P.set(r.ced, r.p); dias.set(r.ced, r.dias); }); else DB.personal.forEach(p => { if (p.nomina === area && !esPasivo(p)) P.set(p.cedula, p); });
+  const delMes = (DB.movimientos || []).filter(x => x.per === per), excel = new Set(delMes.filter(x => x.src === 'EXCEL').map(x => x.ced + '|' + claveRub(rubDe(x)))), va = (ced, n) => P.has(ced) && !excel.has(ced + '|' + claveRub(n)); // lo cargado por Excel reemplaza al fijo del mismo rubro
+  for (const f of DB.rubrosFijos || []) { if (!vigenteFijo(f, k) || !va(f.ced, rubDe(f))) continue; const v = valorFijo(f, k, dias.get(f.ced)); if (v > 0) quiero.set(`RF|${per}|${f.id}`, { id: `RF|${per}|${f.id}`, fecha, ced: f.ced, nom: P.get(f.ced).nombre, clase: f.clase, tipo: f.tipo, ...(f.det ? { det: f.det } : {}), valor: v, obs: f.obs || '', src: 'FIJO', per, fid: f.id }); }
+  if (area === 'ADMINISTRATIVA') for (const [ced, p] of P) { if (!va(ced, 'MOVILIZACION')) continue; const c = calcMov(p, anio, m); if (c.valor > 0) quiero.set(`RM|${per}|${ced}`, { id: `RM|${per}|${ced}`, fecha, ced, nom: p.nombre, clase: 'ingreso', tipo: 'MOVILIZACION', valor: c.valor, obs: c.c === 'DIARIO' ? `${c.dias} días × $${fmt(c.v)}` : 'Valor fijo mensual', src: 'MOVI', per }); }
+  const hay = new Map(delMes.filter(x => x.src === 'FIJO' || x.src === 'MOVI').map(x => [x.id, x])), poner = [], quitar = [];
+  for (const [id, q] of quiero) { const h = hay.get(id); if (!h || (!h.man && (Math.abs(N(h.valor) - q.valor) > 0.004 || h.tipo !== q.tipo || rubDe(h) !== rubDe(q) || h.obs !== q.obs))) poner.push(q); }
+  for (const [id, h] of hay) if (!quiero.has(id) && !h.man) quitar.push(h);
+  return { poner, quitar, n: poner.length + quitar.length, ing: r2(sum(poner.filter(x => x.clase === 'ingreso'), x => x.valor)), eg: r2(sum(poner.filter(x => x.clase === 'egreso'), x => x.valor)) };
+}
+function aplicarPlan(anio, m, area = AREA_T) {
+  const R = planRubros(anio, m, area); if (!R.n) return R; const fuera = new Set([...R.quitar, ...R.poner].map(x => x.id)), ts = new Date().toISOString();
+  DB.movimientos = DB.movimientos.filter(x => !fuera.has(x.id)).concat(R.poner.map(x => ({ ...x, usr: USR?.usuario || '', ts })));
+  audit('Rubros incorporados a la nómina', `${area} ${mesK(anio, m)} · ${R.poner.length} registros · ingresos ${money(R.ing)} · descuentos ${money(R.eg)}${R.quitar.length ? ` · ${R.quitar.length} retirados` : ''}`); save(); return R;
+}
+const txtPlan = R => `${R.poner.length} rubro(s) por incorporar${R.ing ? ` · ingresos ${money(R.ing)}` : ''}${R.eg ? ` · descuentos ${money(R.eg)}` : ''}${R.quitar.length ? ` · ${R.quitar.length} por retirar` : ''}`;
+function avisoRubros(anio, m, area = AREA_T) { if (estadoRub(anio, m, area).bloq) return ''; const R = planRubros(anio, m, area); return R.n ? `<div class="warnbox">Rubros fijos, cuotas o movilización sin incorporar en ${MESES[m - 1]}: <b>${esc(txtPlan(R))}</b>. <button class="btn sm pri" type="button" data-rubinc>Incorporar ahora</button></div>` : ''; }
+function bindAvisoRubros(root, done) { $$('[data-rubinc]', root).forEach(b => b.onclick = async () => { if (!await puedeRub(RAD.anio, RAD.m)) return; const R = aplicarPlan(RAD.anio, RAD.m); toast(`Incorporados ${R.poner.length} rubros${R.quitar.length ? ` · ${R.quitar.length} retirados` : ''}`); done(); }); }
+
+/* ---------- Registro individual (nuevo o edición) ---------- */
+const optsRub = (area, sel, conSolo1 = true) => ['ingreso', 'egreso'].map(c => `<optgroup label="${c === 'ingreso' ? 'Ingresos' : 'Descuentos'}">${rubrosDe(area).filter(r => r.clase === c && (conSolo1 || !r.solo1)).map(r => opt(r.n, nomP(r.n) + (r.propio ? ` (en ${nomP(r.tipo)})` : ''), r.n === sel)).join('')}</optgroup>`).join('');
+const rubSel = (area, n) => { const r = rubrosDe(area).find(x => x.n === n); return r ? { clase: r.clase, tipo: r.tipo, det: r.propio ? r.n : undefined } : null; };
+function novedadRolAdmin(r, done, mov) {
+  const area = AREA_T, auto = mov && (mov.src === 'FIJO' || mov.src === 'MOVI'), f0 = mov?.fecha || fechaRub(RAD.anio, RAD.m, area);
+  modal(`<h3>${mov ? 'Editar valor del mes' : 'Novedad del mes'} · ${esc(nomP(r.nom))}</h3>${auto ? `<div class="note small">Viene de «${SRC_LBL[mov.src]}». El cambio vale solo para este mes; escriba 0 para no aplicarlo este mes.</div>` : ''}<div class="row"><label class="f w2">Rubro<select id="nvT" ${auto ? 'disabled' : ''}>${optsRub(area, mov && rubDe(mov))}</select></label>
+   <label class="f">Valor $<input type="number" id="nvV" step="0.01" min="0" value="${mov ? N(mov.valor) : ''}"></label><label class="f">Fecha<input type="date" id="nvF" value="${f0}" ${auto ? 'disabled' : ''}></label></div>
+   <label class="f" style="margin-top:8px">Observación<input type="text" id="nvO" value="${esc(mov?.obs || '')}"></label>
+   <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn" id="nvX">Cancelar</button><button class="btn pri" id="nvOk">${mov ? 'Guardar' : 'Registrar'}</button></div>`, () => {
+    $('#nvX').onclick = closeModal;
+    $('#nvOk').onclick = async () => { const v = r2(N($('#nvV').value)), f = $('#nvF').value; if (!(v > 0) && !(auto && v === 0)) return toast('Indique el valor'); if (area !== 'OPERATIVA' && !f.startsWith(mesKeyRA(RAD.anio, RAD.m))) return toast('La fecha debe estar dentro del mes del rol');
+      const s = auto ? { clase: mov.clase, tipo: mov.tipo, det: mov.det } : rubSel(area, $('#nvT').value); if (!s) return toast('Elija el rubro'); const obs = $('#nvO').value.trim(); if (!await puedeRub(RAD.anio, RAD.m)) return;
+      if (mov) { const x = DB.movimientos.find(y => y.id === mov.id); if (!x) return closeModal(); Object.assign(x, { clase: s.clase, tipo: s.tipo, valor: v, fecha: f, obs, usr: USR?.usuario || '' }); if (s.det) x.det = s.det; else delete x.det; if (auto) x.man = true; }
+      else DB.movimientos.push({ id: 'M' + Date.now(), fecha: f, ced: r.ced, nom: r.nom, clase: s.clase, tipo: s.tipo, ...(s.det ? { det: s.det } : {}), valor: v, obs, usr: USR?.usuario || '' });
+      audit(mov ? 'Rubro del mes modificado' : 'Novedad rol administrativo', `${r.nom} · ${s.det || s.tipo} · ${money(v)}`); save(); closeModal(); toast(mov ? 'Valor actualizado' : 'Novedad registrada'); done(); };
+  });
+}
+
+/* ---------- Excel: plantillas ---------- */
+const personasArea = area => DB.personal.filter(p => p.nomina === area && !esPasivo(p) && !esContrP(p) && verPersona(p)).sort((a, b) => a.nombre.localeCompare(b.nombre));
+function plantillaMes(anio, m, area) {
+  const L = rubrosDe(area).filter(r => !r.solo1), per = perRub(anio, m, area), V = new Map(DB.movimientos.filter(x => x.per === per && x.src === 'EXCEL').map(x => [x.ced + '|' + rubDe(x), N(x.valor)]));
+  const enc = r => r.n === 'ANTICIPOS' ? 'ANTICIPOS ADICIONALES' : r.n;
+  XL.write(`RUBROS ${area} ${MESES[m - 1].toUpperCase()} ${anio}.xlsx`, [{ name: 'RUBROS DEL MES', rows: [['CEDULA', 'NOMBRES', 'CENTRO DE COSTO', 'SUB CARGO', ...L.map(enc)], ...personasArea(area).map(p => [p.cedula, p.nombre, p.cc || '', p.subcargo || '', ...L.map(r => V.get(p.cedula + '|' + r.n) ?? '')])], widths: [12, 36, 20, 26, ...L.map(() => 14)] },
+    { name: 'INSTRUCCIONES', rows: [['COMO LLENAR'], ['Escriba el valor de cada rubro en la fila de la persona. Las celdas vacías no cambian nada; un 0 borra lo que se cargó antes por Excel en ese rubro.'], ['Puede volver a cargar el archivo las veces que necesite: el valor nuevo reemplaza al anterior, no se suma.'], ['Si una persona tiene ese rubro como fijo, cuota o movilización, el valor del Excel lo reemplaza solo en este mes.'], ['La quincena, el aporte al IESS, los décimos y el fondo de reserva los calcula el sistema: no se cargan.'], ['También se acepta una lista con las columnas CEDULA, RUBRO, VALOR y OBSERVACION.']], widths: [120] }]);
+}
+const CAB_FIJOS = ['CEDULA', 'NOMBRES', 'RUBRO', 'VALOR MENSUAL', 'FORMA (MES / DIAS)', 'DESDE (AAAA-MM)', 'HASTA (AAAA-MM)', 'TOTAL A DESCONTAR', 'OBSERVACION'];
+function plantillaFijos(anio, m, area) {
+  const F = (DB.rubrosFijos || []).filter(f => IX.pByCed.get(f.ced)?.nomina === area);
+  XL.write(`RUBROS FIJOS ${area}.xlsx`, [{ name: 'RUBROS FIJOS', rows: [CAB_FIJOS, ...F.map(f => [f.ced, f.nom, rubDe(f), N(f.valor), f.dias ? 'DIAS' : 'MES', f.desde, f.hasta || '', N(f.total) || '', f.obs || ''])], widths: [12, 36, 28, 14, 18, 16, 16, 18, 50] },
+    { name: 'MOVILIZACION CARGO', rows: [['SUB CARGO', 'CONDICION', 'VALOR'], ...Object.entries(DB.config.movCargo || {}).map(([c, x]) => [c, x.c, N(x.v)])], widths: [36, 14, 10] },
+    { name: 'MOVILIZACION PERSONA', rows: [['CEDULA', 'NOMBRES', 'CONDICION', 'VALOR'], ...Object.entries(DB.config.movPers || {}).map(([c, x]) => [c, IX.pByCed.get(c)?.nombre || '', x.c, N(x.v)])], widths: [12, 36, 14, 10] },
+    { name: 'INSTRUCCIONES', rows: [['COMO LLENAR'], ['FORMA: MES = valor completo cada mes; DIAS = proporcional a los días del rol (valor ÷ 30 × días).'], ['TOTAL A DESCONTAR: solo para cuotas. El sistema descuenta el valor mensual hasta completar el total y se detiene.'], ['HASTA vacío = sin fecha final. CONDICION de movilización: NO APLICA, DIARIO (valor por día) o FIJO (valor mensual).'], ['Rubros disponibles: ' + rubrosDe(area).filter(r => !r.solo1).map(r => r.n).join(' · ')]], widths: [130] }]);
+}
+/* ---------- Excel: lectura. Reconoce cada hoja por sus encabezados ---------- */
+const celNum = v => typeof v === 'number' ? v : /^-?[\d.,\s$]+$/.test(String(v ?? '').trim()) ? (s => +(/,\d{1,2}$/.test(s) ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '')))(String(v).replace(/[\s$]/g, '')) : NaN;
+const celCed = v => { const s = String(v ?? '').trim().replace(/\.0$/, ''); return /^\d{9}$/.test(s) ? '0' + s : /^00\d{10}$/.test(s) ? s.slice(1) : s; }, celMes = v => { if (typeof v === 'number') return serialToIso(v).slice(0, 7); const s = String(v ?? '').trim(), a = s.match(/^(\d{4})-(\d{1,2})/), b = s.match(/^(\d{1,2})[/-](\d{4})$/); return a ? `${a[1]}-${a[2].padStart(2, '0')}` : b ? `${b[2]}-${b[1].padStart(2, '0')}` : serialToIso(s).slice(0, 7); };
+const celCond = v => { const s = norm(v); return /DIARI/.test(s) ? 'DIARIO' : /FIJ/.test(s) ? 'FIJO' : 'NO'; };
+const hashTxt = s => { let h = 5381; for (const c of String(s)) h = ((h << 5) + h + c.charCodeAt(0)) | 0; return (h >>> 0).toString(36); };
+async function leerCargaRubros(file, anio, m, area) {
+  const p0 = await XL.read(file), nom = p0.names, H = nom.map(norm), rol = H.indexOf('ADMINISTRATIVO') >= 0; // libro de la nómina: solo se leen las hojas ADMINISTRATIVO y MOVILIZACION
+  const idx = rol ? ['ADMINISTRATIVO', 'MOVILIZACION'].map(x => H.indexOf(x)).filter(i => i >= 0) : nom.map((_, i) => i).filter(i => !/INSTRUCC|^RESUMEN|POR CONFIRMAR/.test(H[i])).slice(0, 8);
+  const O = { mes: new Map(), fijos: [], cargo: [], pers: [], dias: null, err: [], ign: new Set(), hojas: [] }, per = perRub(anio, m, area), k = mesK(anio, m);
+  const persona = (ced, hoja, f) => { const p = IX.pByCed.get(ced); if (!p) { O.err.push(`${hoja}, fila ${f}: la cédula ${ced || '(vacía)'} no está en Personal`); return null; } if (p.nomina !== area) { O.err.push(`${hoja}, fila ${f}: ${nomP(p.nombre)} es de la nómina ${p.nomina || 'sin definir'}`); return null; } if (!verPersona(p)) return null; return p; };
+  for (const i of idx) {
+    const rows = i ? (await XL.read(file, i)).rows : p0.rows, hoja = nom[i], hi = rows.slice(0, 30).findIndex(r => r && r.some(c => ['CEDULA', 'C.I', 'SUB CARGO', 'SUBCARGO'].includes(norm(c)))); if (hi < 0) continue;
+    const h = Array.from(rows[hi], x => norm(x)), col = (...n) => h.findIndex(x => n.some(y => x === y || (y.endsWith('*') && x.startsWith(y.slice(0, -1))))), cC = col('CEDULA', 'C.I'), cR = col('RUBRO'), cV = col('VALOR'), cM = col('VALOR MENSUAL'), cK = col('CONDICION'), cS = col('SUB CARGO', 'SUBCARGO'), cO = col('OBSERVACION', 'OBS'); let n = 0;
+    const datos = []; for (let f = hi + 1; f < rows.length; f++) { const r = rows[f] || []; if (r.some(c => norm(c) === 'CEDULA')) break; if (r.some(c => c != null && c !== '')) datos.push([r, f + 1]); }
+    if (cC >= 0 && cK >= 0) { // movilización por persona (plantilla o pestaña MOVILIZACION)
+      const cD = col('DIARIO'), cP = col('PAGO'), cT = col('MOVILIZACION'), cE = col('DIAS EFECTIVOS'), cVa = col('VACACIONES'), cPe = col('PERMISOS'), cnt = {};
+      for (const [r, f] of datos) { const ced = celCed(r[cC]); if (!ced) continue; const p = rol ? IX.pByCed.get(ced) : persona(ced, hoja, f); if (!p || p.nomina !== area) { if (rol) O.err.push(`${hoja}, fila ${f}: ${ced} no está en la nómina ${area}`); continue; } const c = celCond(r[cK]), v = cV >= 0 ? celNum(r[cV]) : c === 'DIARIO' ? celNum(r[cD]) : c === 'FIJO' ? (celNum(r[cT]) || celNum(r[cP])) : 0;
+        O.pers.push({ ced, nom: p.nombre, c, v: v > 0 ? r2(v) : 0 }); n++; if (cE >= 0) { O.dias = O.dias || { p: {} }; const e = celNum(r[cE]); if (c === 'DIARIO' && e > 0) cnt[e] = (cnt[e] || 0) + 1; const va = celNum(r[cVa]) || 0, pe = celNum(r[cPe]) || 0; if (va || pe) O.dias.p[ced] = { vac: va, per: pe }; } }
+      if (O.dias) O.dias.d = +(Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0] || 0) || null;
+    } else if (cC < 0 && cS >= 0 && cK >= 0) { for (const [r] of datos) { const s = norm(r[cS]); if (s) { O.cargo.push({ s, c: celCond(r[cK]), v: r2(celNum(r[cV]) || 0) }); n++; } } }
+    else if (cC >= 0 && cR >= 0 && cM >= 0) { // fijos y cuotas
+      const cF = col('FORMA*'), cD = col('DESDE*'), cH = col('HASTA*'), cT = col('TOTAL*');
+      for (const [r, f] of datos) { const p = persona(celCed(r[cC]), hoja, f); if (!p) continue; const R = buscarRubro(r[cR], area), v = celNum(r[cM]); if (!R || R.solo1) { O.err.push(`${hoja}, fila ${f}: el rubro «${r[cR] || ''}» no aplica a la nómina ${area}`); continue; } if (!(v > 0)) { O.err.push(`${hoja}, fila ${f}: valor mensual no válido`); continue; }
+        const desde = celMes(r[cD]) || k, hasta = cH >= 0 ? celMes(r[cH]) : '', obs = String(r[cO] ?? '').trim(); if (hasta && hasta < desde) { O.err.push(`${hoja}, fila ${f}: HASTA es anterior a DESDE`); continue; }
+        O.fijos.push({ id: `F-${p.cedula}-${claveRub(R.n)}-${desde}-${hashTxt(norm(obs))}`, ced: p.cedula, nom: p.nombre, clase: R.clase, tipo: R.tipo, ...(R.propio ? { det: R.n } : {}), valor: r2(v), dias: /DIA/.test(norm(r[cF])), desde, hasta, total: r2(celNum(r[cT]) || 0), obs }); n++; }
+    } else if (cC >= 0 && cR >= 0 && cV >= 0) { for (const [r, f] of datos) { const p = persona(celCed(r[cC]), hoja, f); if (!p) continue; const R = buscarRubro(r[cR], area), v = celNum(r[cV]); if (!R || R.solo1) { O.err.push(`${hoja}, fila ${f}: el rubro «${r[cR] || ''}» no aplica a la nómina ${area}`); continue; } if (!(v >= 0)) { O.err.push(`${hoja}, fila ${f}: valor no válido`); continue; } pon(p, R, v, String(r[cO] ?? '').trim(), true); n++; } }
+    else if (cC >= 0) { // matriz: una columna por rubro
+      const cols = []; h.forEach((x, j) => { if (!x || j === cC) return; if (x === 'ANTICIPOS') { O.ign.add('ANTICIPOS (la quincena la calcula el sistema; use ANTICIPOS ADICIONALES)'); return; } const R = buscarRubro(x === 'ANTICIPOS ADICIONALES' ? 'ANTICIPOS' : x, area); if (R && !R.solo1) cols.push([j, R]); }); if (!cols.length) continue;
+      for (const [r, f] of datos) { const ced = celCed(r[cC]); if (!ced || !/\d{5}/.test(ced)) continue; if (!cols.some(([j]) => celNum(r[j]) > 0) && !IX.pByCed.has(ced)) continue; const p = persona(ced, hoja, f); if (!p) continue; for (const [j, R] of cols) { if (r[j] == null || r[j] === '') continue; const v = celNum(r[j]); if (!(v >= 0)) { if (!/^#/.test(String(r[j]))) O.err.push(`${hoja}, fila ${f}, ${R.n}: «${r[j]}» no es un valor válido`); continue; } pon(p, R, v, '', false); n++; } }
+    } else continue;
+    O.hojas.push(`${hoja} (${n})`);
+  }
+  function pon(p, R, v, obs, suma) { const id = `RX|${per}|${p.cedula}|${claveRub(R.n)}`, a = O.mes.get(id), val = r2(v + (suma && a ? a.valor : 0)); O.mes.set(id, { id, fecha: fechaRub(anio, m, area), ced: p.cedula, nom: p.nombre, clase: R.clase, tipo: R.tipo, ...(R.propio ? { det: R.n } : {}), valor: val, obs: suma && a ? [a.obs, obs].filter(Boolean).join(' · ') : obs, src: 'EXCEL', per }); }
+  return O;
+}
+async function cargarRubros(file, anio, m, area, done) {
+  if (!file) return; let O; try { toast('Leyendo el archivo…'); O = await leerCargaRubros(file, anio, m, area); } catch (e) { return avisar('No se pudo leer el archivo: ' + (e.message || e)); }
+  const ya = new Map(DB.movimientos.map(x => [x.id, x])), mes = [...O.mes.values()].filter(x => x.valor > 0 || ya.has(x.id)), M = mes.filter(x => x.valor > 0), G = [...groupBy(M, x => x.clase + '|' + rubDe(x))].map(([q, L]) => ({ c: q.split('|')[0], n: q.split('|')[1], p: L.length, v: sum(L, x => x.valor), nv: L.filter(x => !ya.has(x.id)).length, ch: L.filter(x => ya.has(x.id) && Math.abs(N(ya.get(x.id).valor) - x.valor) > 0.004).length }));
+  const clave = x => x.ced + '|' + claveRub(rubDe(x)), nuevas = new Set(M.map(clave)), otros = DB.movimientos.filter(x => !x.src && x.fecha >= ymd(anio, m, 1) && x.fecha <= ymd(anio, m, diasMes(anio, m)) && nuevas.has(clave(x)));
+  const e = estadoRub(anio, m, area), nada = !mes.length && !O.fijos.length && !O.cargo.length && !O.pers.length, b = (id, t, cuerpo, on = true) => `<div class="card" style="margin-top:10px"><label style="font-weight:650"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}> ${t}</label>${cuerpo}</div>`;
+  modal(`<h3>Revisar la carga · ${esc(file.name)}</h3><p class="sub">Nómina ${area} · ${MESES[m - 1]} ${anio}. Nada se guarda hasta pulsar «Aplicar».${O.hojas.length ? ' Hojas leídas: ' + esc(O.hojas.join(', ')) + '.' : ''}</p>
+   ${nada ? '<div class="errbox">No se encontraron rubros. Use la plantilla o una hoja con la columna CEDULA y una columna por rubro.</div>' : ''}
+   ${mes.length ? b('crM', `Rubros del mes: ${M.length} valores`, tableHTML([{ h: 'Clase', f: x => x.c === 'ingreso' ? 'Ingreso' : 'Descuento' }, { h: 'Rubro', k: 'n' }, { h: 'Personas', k: 'p', n: 1, d: 0 }, { h: 'Nuevos', k: 'nv', n: 1, d: 0 }, { h: 'Cambian', k: 'ch', n: 1, d: 0 }, { h: 'Total', k: 'v', n: 1 }], G, { h: 260 }) + `${mes.length > M.length ? `<p class="small">${mes.length - M.length} valor(es) en 0 se borrarán.</p>` : ''}${e.bloq ? `<div class="errbox">${esc(e.bloq)}</div>` : ''}${otros.length ? `<div class="warnbox">${otros.length} de estos rubros ya tienen un registro individual en el mes y se sumarían: ${esc(otros.slice(0, 6).map(x => nomP(x.nom) + ' (' + nomP(rubDe(x)) + ')').join(', '))}${otros.length > 6 ? '…' : ''}.</div>` : ''}`, !e.bloq) : ''}
+   ${O.fijos.length ? b('crF', `Fijos y cuotas: ${O.fijos.length}`, `<p class="small muted">${O.fijos.filter(x => (DB.rubrosFijos || []).some(y => y.id === x.id)).length} ya existen y se actualizan.</p>` + tableHTML([{ h: 'Nombre', f: x => nomP(x.nom) }, { h: 'Rubro', f: rubDe }, { h: 'Valor', k: 'valor', n: 1 }, { h: 'Desde', k: 'desde' }, { h: 'Total', f: x => x.total || null, n: 1 }], O.fijos, { h: 200 })) : ''}
+   ${O.cargo.length ? b('crC', `Movilización por sub cargo: ${O.cargo.length}`, '') : ''}
+   ${O.pers.length ? b('crP', `Movilización por persona: ${O.pers.length}`, `<p class="small muted">Diaria ${O.pers.filter(x => x.c === 'DIARIO').length} · fija ${O.pers.filter(x => x.c === 'FIJO').length} · no aplica ${O.pers.filter(x => x.c === 'NO').length}. Solo se guarda como propia la que sea distinta a la de su cargo.</p>${O.dias ? `<label class="small"><input type="checkbox" id="crD"> Usar también los días de esa hoja en ${MESES[m - 1]}${O.dias.d ? `: ${O.dias.d} efectivos` : ''} y ${Object.keys(O.dias.p).length} persona(s) con permisos o vacaciones</label>` : ''}`) : ''}
+   ${O.ign.size ? `<p class="small muted">No se cargan: ${esc([...O.ign].join(' · '))}.</p>` : ''}${O.err.length ? `<div class="warnbox"><b>${O.err.length} fila(s) con observaciones, no se cargan:</b><div style="max-height:140px;overflow:auto">${O.err.slice(0, 80).map(x => `<div class="small">${esc(x)}</div>`).join('')}</div></div>` : ''}
+   <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn" id="crX">Cancelar</button><button class="btn pri" id="crOk" ${nada ? 'disabled' : ''}>Aplicar</button></div>`, () => {
+    $('#crX').onclick = closeModal;
+    $('#crOk').onclick = async () => { const on = id => !!$('#' + id)?.checked, conMes = on('crM') || (on('crP') && on('crD')); if (conMes && !await puedeRub(anio, m)) return; const ts = new Date().toISOString(), u = USR?.usuario || '', hecho = [];
+      if (on('crM')) { const ids = new Set(mes.map(x => x.id)), claves = new Set(mes.filter(x => x.valor > 0).map(clave)), per = perRub(anio, m, area), rep = DB.movimientos.filter(x => x.per === per && (x.src === 'FIJO' || x.src === 'MOVI') && claves.has(clave(x))), repId = new Set(rep.map(x => x.id)), fij = groupBy((DB.rubrosFijos || []).filter(f => vigenteFijo(f, mesK(anio, m))), clave);
+        DB.movimientos = DB.movimientos.filter(x => !ids.has(x.id) && !repId.has(x.id)).concat(M.map(x => { const F = fij.get(clave(x)) || []; return { ...x, ...(F.length === 1 ? { fid: F[0].id } : {}), usr: u, ts }; })); hecho.push(`${M.length} rubros del mes`); }
+      if (on('crF')) { const N1 = new Map(O.fijos.map(x => [x.id, { ...x, u, ts }])); DB.rubrosFijos = (DB.rubrosFijos || []).filter(x => !N1.has(x.id)).concat([...N1.values()]); hecho.push(`${N1.size} fijos`); }
+      if (on('crC')) { const c = { ...(DB.config.movCargo || {}) }; O.cargo.forEach(x => { c[x.s] = { c: x.c, v: x.v }; }); DB.config.movCargo = c; hecho.push(`${O.cargo.length} sub cargos con movilización`); }
+      if (on('crP')) { const c = { ...(DB.config.movPers || {}) }; O.pers.forEach(x => { const g = DB.config.movCargo?.[cargoMov(IX.pByCed.get(x.ced))]; if (g ? g.c === x.c && Math.abs(N(g.v) - x.v) < 0.005 : x.c === 'NO') delete c[x.ced]; else c[x.ced] = { c: x.c, v: x.v }; }); DB.config.movPers = c; hecho.push(`movilización de ${O.pers.length} personas`);
+        if (on('crD')) DB.movMes = { ...(DB.movMes || {}), [mesK(anio, m)]: { ...(DB.movMes?.[mesK(anio, m)] || {}), ...(O.dias.d ? { d: O.dias.d } : {}), p: O.dias.p } }; }
+      if (!hecho.length) return toast('Marque al menos un bloque'); audit('Carga de rubros por Excel', `${area} ${mesK(anio, m)} · ${file.name} · ${hecho.join(' · ')}`); closeModal(); await saveNow(); toast('Cargado: ' + hecho.join(' · '), 5000); done(); };
+  });
+}
+
+/* ---------- Pestaña «Rubros del mes» (antes Novedades) ---------- */
+function adNovedades(B) {
+  adMesSel('an'); const op = AREA_T === 'OPERATIVA', S = [['mes', 'Registro del mes'], ['fijos', 'Fijos y cuotas'], ...(op ? [] : [['movi', 'Movilización']])]; if (!S.some(x => x[0] === AD.nsub)) AD.nsub = 'mes';
+  const e = estadoRub(RAD.anio, RAD.m), c = op && cortesDe(RAD.anio).find(x => x.m === RAD.m);
+  B.innerHTML = `<div class="card noprint"><div class="row">${adMesSel('an')}${op && c ? `<label class="f">Se aplica en la semana<select id="anS">${opts(Array.from({ length: c.sFin - c.sIni + 1 }, (_, i) => c.sIni + i), semRub(RAD.anio, RAD.m))}</select></label>` : ''}<div class="tabs2" style="margin:0">${S.map(([k, l]) => `<button type="button" data-ns="${k}" class="${AD.nsub === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>${e.bloq ? `<div class="note" style="margin:8px 0 0">${esc(e.bloq)}</div>` : e.aviso ? `<div class="note" style="margin:8px 0 0">${esc(e.aviso)}</div>` : ''}</div>${avisoRubros(RAD.anio, RAD.m)}<div id="anB"></div>`;
+  adMesBind('an'); if ($('#anS')) $('#anS').onchange = x => { AD.nsem = +x.target.value; reArea(); }; $$('[data-ns]', B).forEach(b => b.onclick = () => { AD.nsub = b.dataset.ns; reArea(); }); bindAvisoRubros(B, reArea);
+  ({ mes: rubMes, fijos: rubFijos, movi: rubMovi })[AD.nsub]($('#anB'));
+}
+const btnCarga = (id, t) => `<label class="btn" style="cursor:pointer">⬆ ${t}<input type="file" id="${id}" accept=".xlsx,.xlsm" hidden></label>`;
+const bindCarga = id => { $('#' + id).onchange = e => { const f = e.target.files[0]; e.target.value = ''; cargarRubros(f, RAD.anio, RAD.m, AREA_T, reArea); }; };
+function rubMes(B) {
+  let ini = ymd(RAD.anio, RAD.m, 1), fin = ymd(RAD.anio, RAD.m, diasMes(RAD.anio, RAD.m)); if (AREA_T === 'OPERATIVA') { const c = cortesDe(RAD.anio).find(x => x.m === RAD.m); if (c) { ini = weekRange(RAD.anio, c.sIni).ini; fin = weekRange(RAD.anio, c.sFin).fin; } }
+  const adm = personasArea(AREA_T), set = new Set(adm.map(p => p.cedula)), L = DB.movimientos.filter(m => set.has(m.ced) && m.fecha >= ini && m.fecha <= fin).sort((a, b) => a.nom.localeCompare(b.nom) || a.fecha.localeCompare(b.fecha));
+  const resumen = v => [...groupBy(v, m => m.clase + '|' + rubDe(m))].map(([t, ls]) => ({ t: rubDe(ls[0]), clase: ls[0].clase === 'ingreso' ? 'Ingreso' : 'Descuento', n: ls.length, v: sum(ls, m => N(m.valor)) })).sort((a, b) => b.clase.localeCompare(a.clase) || a.t.localeCompare(b.t));
+  B.innerHTML = `<div class="card noprint"><div class="row"><label class="f w2">Registrar a un colaborador<input type="text" id="anW" list="dlAdm" placeholder="Nombre o cédula"></label><button class="btn pri" id="anAdd">＋ Registrar rubro</button><button class="btn" id="anPl">⬇ Plantilla del mes</button>${btnCarga('anUp', 'Cargar Excel')}</div>
+   <datalist id="dlAdm">${adm.map(p => `<option value="${esc(nomP(p.nombre))}">${esc(p.cedula)}</option>`).join('')}</datalist>
+   <p class="small muted" style="margin:8px 0 0">Horas extras, subsidios, reembolsos, multas, préstamos y demás ingresos o descuentos. Todo lo registrado aquí se suma automáticamente en el rol del mes.${AREA_T === 'ADMINISTRATIVA' ? ' También puede cargar el libro de la nómina administrativa: se leen las hojas ADMINISTRATIVO y MOVILIZACION.' : ''}</p></div>
+   <div class="rubG"><div class="card"><h3>Resumen por rubro</h3><div id="anR"></div></div>
+   <div class="card"><h3>Rubros de ${MESES[RAD.m - 1]}</h3><div id="anT"></div></div></div>`;
+  tablaFiltros($('#anT'), 'novedades' + AREA_T, [{ h: '', html: m => `<button class="btn sm" data-ane="${esc(m.id)}" title="Editar valor">✎</button> <button class="btn sm dan" data-anx="${esc(m.id)}" title="Eliminar">✕</button>` }, { h: 'Nombre', f: m => nomP(m.nom) }, { h: 'Rubro', f: m => nomP(rubDe(m)) }, { h: 'Clase', f: m => m.clase === 'ingreso' ? 'Ingreso' : 'Descuento' }, { h: 'Valor', k: 'valor', n: 1 }, { h: 'Origen', f: m => (SRC_LBL[m.src] || SRC_LBL.MANUAL) + (m.man ? ' (editado)' : '') }, { h: 'Obs.', k: 'obs', wrap: 1 }, { h: 'Fecha', f: m => fmtDate(m.fecha) }], L, { h: 480, ph: 'Nombre, cédula, rubro…', busca: m => m.ced + ' ' + m.tipo, alCambiar: v => { const R = resumen(v), s = c => sum(R.filter(x => x.clase === c), x => x.v); $('#anR').innerHTML = tableHTML([{ h: 'Rubro', html: x => `${esc(nomP(x.t))} <span class="small muted">${x.clase === 'Ingreso' ? '＋' : '−'}</span>` }, { h: 'N°', k: 'n', n: 1, d: 0 }, { h: 'Valor', k: 'v', n: 1 }], R) + `<p class="small">Ingresos <b>${money(s('Ingreso'))}</b> · descuentos <b>${money(s('Descuento'))}</b></p>`; } });
+  const uno = () => { const q = norm($('#anW').value), H = adm.filter(p => p.cedula === q || norm(nomP(p.nombre)) === q), G = H.length ? H : q.length > 3 ? adm.filter(p => norm(p.nombre).includes(q)) : []; return G.length === 1 ? G[0] : null; };
+  $('#anAdd').onclick = () => { const p = uno(); if (!p) return toast('Seleccione un colaborador de la lista'); novedadRolAdmin({ ced: p.cedula, nom: p.nombre }, reArea); };
+  $('#anPl').onclick = () => plantillaMes(RAD.anio, RAD.m, AREA_T); bindCarga('anUp'); const de = id => DB.movimientos.find(x => x.id === id);
+  $$('[data-ane]', B).forEach(b => b.onclick = () => { const m = de(b.dataset.ane); if (m) novedadRolAdmin({ ced: m.ced, nom: m.nom }, reArea, m); });
+  $$('[data-anx]', B).forEach(b => b.onclick = async () => { const m = de(b.dataset.anx); if (!m) return; const auto = m.src === 'FIJO' || m.src === 'MOVI'; if (!await puedeRub(RAD.anio, RAD.m)) return; if (!await confirmar(auto ? 'Este valor viene de un fijo o de la movilización y volverá a proponerse. Para no aplicarlo solo este mes, edítelo y escriba 0.\n\n¿Eliminarlo de todos modos?' : `¿Eliminar ${nomP(rubDe(m))} de ${nomP(m.nom)} por ${money(m.valor)}?`)) return; DB.movimientos = DB.movimientos.filter(x => x.id !== m.id); audit('Rubro del mes eliminado', `${m.nom} · ${rubDe(m)} · ${money(m.valor)}`); save(); reArea(); });
+}
+function rubFijos(B) {
+  const k = mesK(RAD.anio, RAD.m), L = (DB.rubrosFijos || []).filter(f => { const p = IX.pByCed.get(f.ced); return p && p.nomina === AREA_T && verPersona(p); }).sort((a, b) => a.nom.localeCompare(b.nom)), dias = AREA_T === 'ADMINISTRATIVA' ? new Map(calcRolesAdminSis(RAD.anio, RAD.m).map(r => [r.ced, r.dias])) : new Map();
+  const est = f => esPasivo(IX.pByCed.get(f.ced)) ? 'Pasivo' : N(f.total) > 0 && N(f.total) - pagadoFijo(f) < 0.005 ? 'Completado' : f.hasta && k > f.hasta ? 'Terminado' : f.desde > k ? 'Por iniciar' : 'Vigente';
+  B.innerHTML = `<div class="card"><div class="row noprint" style="margin-bottom:10px"><button class="btn pri" id="rfN">＋ Nuevo fijo o cuota</button><button class="btn" id="rfP">⬇ Plantilla / respaldo</button>${btnCarga('rfU', 'Cargar Excel')}</div>
+   <p class="small muted">Valores que se repiten cada mes: subsidio de vivienda, horas extras fijas, pensión alimenticia, préstamos o multas en cuotas. Con un total, el sistema lleva el saldo y se detiene al completarlo.</p><div id="rfT"></div></div>`;
+  tablaFiltros($('#rfT'), 'fijos' + AREA_T, [{ h: '', html: f => `<button class="btn sm" data-rfe="${esc(f.id)}" title="Editar">✎</button> <button class="btn sm dan" data-rfx="${esc(f.id)}" title="Eliminar o terminar">✕</button>` }, { h: 'Nombre', f: f => nomP(f.nom) }, { h: 'Rubro', f: f => nomP(rubDe(f)) }, { h: 'Clase', f: f => f.clase === 'ingreso' ? 'Ingreso' : 'Descuento' }, { h: 'Valor mensual', k: 'valor', n: 1 }, { h: 'Forma', f: f => f.dias ? 'Por días' : 'Mes completo' }, { h: 'Desde', k: 'desde' }, { h: 'Hasta', f: f => f.hasta || '' }, { h: 'Total', f: f => N(f.total) || null, n: 1 }, { h: 'Aplicado', f: f => pagadoFijo(f) || null, n: 1 }, { h: 'Saldo', f: f => N(f.total) ? r2(N(f.total) - pagadoFijo(f)) : null, n: 1 }, { h: MESES[RAD.m - 1], f: f => vigenteFijo(f, k) ? valorFijo(f, k, dias.get(f.ced)) : 0, n: 1 }, { h: 'Estado', f: est }, { h: 'Obs.', k: 'obs', wrap: 1 }], L, { h: 520, ph: 'Nombre, cédula, rubro…', busca: f => f.ced });
+  $('#rfN').onclick = () => editarFijo(); $('#rfP').onclick = () => plantillaFijos(RAD.anio, RAD.m, AREA_T); bindCarga('rfU');
+  $$('[data-rfe]', B).forEach(b => b.onclick = () => editarFijo(DB.rubrosFijos.find(f => f.id === b.dataset.rfe)));
+  $$('[data-rfx]', B).forEach(b => b.onclick = async () => { const f = DB.rubrosFijos.find(x => x.id === b.dataset.rfx), prev = DB.movimientos.some(x => x.fid === f.id && String(x.per).slice(0, 7) < k); if (!await confirmar(prev ? `${nomP(rubDe(f))} de ${nomP(f.nom)} ya se aplicó en meses anteriores: se terminará y no se aplicará desde ${MESES[RAD.m - 1]}. ¿Continuar?` : `¿Eliminar ${nomP(rubDe(f))} de ${nomP(f.nom)}?`)) return;
+    if (prev) { const [y, m] = k.split('-').map(Number); f.hasta = m === 1 ? `${y - 1}-12` : mesK(y, m - 1); } else DB.rubrosFijos = DB.rubrosFijos.filter(x => x.id !== f.id); audit(prev ? 'Rubro fijo terminado' : 'Rubro fijo eliminado', `${f.nom} · ${rubDe(f)} · ${money(f.valor)}`); save(); reArea(); });
+}
+function editarFijo(f) {
+  const adm = personasArea(AREA_T), k = mesK(RAD.anio, RAD.m), x = f || { desde: k };
+  modal(`<h3>${f ? 'Editar' : 'Nuevo'} rubro fijo o cuota</h3><div class="fgrid"><label class="f w2">Colaborador<input type="text" id="efP" list="dlEf" value="${esc(f ? nomP(f.nom) : '')}" ${f ? 'readonly' : ''}><datalist id="dlEf">${adm.map(p => `<option value="${esc(nomP(p.nombre))}">${esc(p.cedula)}</option>`).join('')}</datalist></label>
+   <label class="f">Rubro<select id="efR">${optsRub(AREA_T, f && rubDe(f), false)}</select></label><label class="f">Valor mensual $<input type="number" id="efV" step="0.01" min="0" value="${f ? N(f.valor) : ''}"></label>
+   <label class="f">Forma<select id="efD">${opts([{ v: 'M', l: 'Mes completo' }, { v: 'D', l: 'Proporcional a los días' }], f?.dias ? 'D' : 'M')}</select></label><label class="f">Desde<input type="month" id="efI" value="${x.desde}"></label><label class="f">Hasta (opcional)<input type="month" id="efH" value="${x.hasta || ''}"></label>
+   <label class="f">Total a completar $ (solo cuotas)<input type="number" id="efT" step="0.01" min="0" value="${N(x.total) || ''}"></label><label class="f w2">Observación<input type="text" id="efO" value="${esc(x.obs || '')}" placeholder="Ej.: préstamo del 19/10/2026"></label></div>
+   ${f && N(f.total) ? `<p class="small muted">Aplicado hasta hoy: ${money(pagadoFijo(f))}.</p>` : ''}<div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn" id="efX">Cancelar</button><button class="btn pri" id="efOk">Guardar</button></div>`, () => {
+    $('#efX').onclick = closeModal;
+    $('#efOk').onclick = () => { const q = norm($('#efP').value), p = f ? IX.pByCed.get(f.ced) : adm.find(y => y.cedula === q || norm(nomP(y.nombre)) === q), r = rubSel(AREA_T, $('#efR').value), v = r2(N($('#efV').value)), d = $('#efI').value, h = $('#efH').value; if (!p) return toast('Seleccione un colaborador de la lista'); if (!r) return toast('Elija el rubro'); if (!(v > 0)) return toast('Indique el valor mensual'); if (!d) return toast('Indique desde qué mes'); if (h && h < d) return toast('«Hasta» no puede ser anterior a «Desde»');
+      const o = { id: f?.id || 'F' + Date.now(), ced: p.cedula, nom: p.nombre, clase: r.clase, tipo: r.tipo, ...(r.det ? { det: r.det } : {}), valor: v, dias: $('#efD').value === 'D', desde: d, hasta: h, total: r2(N($('#efT').value)), obs: $('#efO').value.trim(), u: USR?.usuario || '', ts: new Date().toISOString() };
+      DB.rubrosFijos = f ? DB.rubrosFijos.map(y => y.id === f.id ? o : y) : [...(DB.rubrosFijos || []), o]; audit(f ? 'Rubro fijo modificado' : 'Rubro fijo registrado', `${o.nom} · ${rubDe(o)} · ${money(v)} desde ${d}${o.total ? ' · total ' + money(o.total) : ''}`); save(); closeModal(); reArea(); };
+  });
+}
+function rubMovi(B) {
+  const a = RAD.anio, m = RAD.m, k = mesK(a, m), L = calcRolesAdminSis(a, m).map(r => ({ p: r.p, ced: r.ced, nom: r.nom, sub: r.p.subcargo || r.p.cargo || '', ...calcMov(r.p, a, m) })).sort((x, y) => x.nom.localeCompare(y.nom)), bl = !!estadoRub(a, m).bloq, dis = bl ? 'disabled' : '';
+  B.innerHTML = `<div class="card"><div class="row noprint" style="margin-bottom:8px"><label class="f">Días efectivos de ${MESES[m - 1]}<input type="number" id="mvD" min="0" max="31" value="${diasMov(a, m)}" style="width:90px" ${dis}></label><button class="btn" id="mvC">Valores por cargo</button>${btnCarga('mvU', 'Cargar Excel')}</div>
+   <p class="small muted">Diaria = (días efectivos − vacaciones − permisos) × tarifa. La condición viene del sub cargo; si la cambia aquí, queda como propia de la persona (↺ vuelve a la del cargo).</p><div id="mvT"></div></div>`;
+  const num = (d, v, w = 64, mx = 31) => `<input type="number" step="0.01" min="0" max="${mx}" data-mv="${d}" value="${v || ''}" style="width:${w}px;text-align:right" ${dis}>`;
+  tablaFiltros($('#mvT'), 'movi', [{ h: 'Nombre', f: x => nomP(x.nom) }, { h: 'Sub cargo', k: 'sub' }, { h: 'Condición', fv: x => MOV_COND.find(c => c.v === x.c).l, html: x => `<select data-mv="${x.ced}|c" ${dis}>${opts(MOV_COND, x.c)}</select>` }, { h: 'Tarifa / valor', fv: x => x.v, n: 1, html: x => x.c === 'NO' ? '' : num(x.ced + '|v', x.v, 78, 9999) }, { h: 'Origen', fv: x => x.de || 'Sin definir', html: x => `${x.de || '<span class="muted">Sin definir</span>'}${x.de === 'Propia' && !bl ? ` <button class="btn sm" data-mvr="${x.ced}" title="Volver a la condición del cargo">↺</button>` : ''}` }, { h: 'Vacaciones', fv: x => x.vac, n: 1, html: x => x.c === 'DIARIO' ? num(x.ced + '|vac', x.vac) : '' }, { h: 'Permisos', fv: x => x.per, n: 1, html: x => x.c === 'DIARIO' ? num(x.ced + '|per', x.per) : '' }, { h: 'Días pagados', f: x => x.c === 'DIARIO' ? x.dias : null, n: 1, d: 0 }, { h: 'Movilización', fv: x => x.valor, n: 1, html: x => `<b>${fmt(x.valor)}</b>` }], L, { h: 560, ph: 'Nombre, cédula, sub cargo…', busca: x => x.ced, foot: v => ['TOTAL', v.filter(x => x.valor > 0).length + ' con movilización', '', '', '', '', '', '', fmt(sum(v, x => x.valor))] });
+  const re = () => { save(); const t = $('#mvT .tw')?.scrollTop || 0; reArea(); const n = $('#mvT .tw'); if (n) n.scrollTop = t; }, mes = () => { DB.movMes = DB.movMes || {}; return (DB.movMes[k] = DB.movMes[k] || { p: {} }); };
+  $('#mvD').onchange = e => { mes().d = Math.max(0, N(e.target.value)); audit('Días de movilización', `${k}: ${mes().d}`); re(); };
+  $$('[data-mv]', B).forEach(i => i.onchange = () => { const [ced, f] = i.dataset.mv.split('|'), x = L.find(y => y.ced === ced); if (f === 'vac' || f === 'per') { const M = mes(); M.p = { ...(M.p || {}), [ced]: { vac: x.vac, per: x.per, [f]: Math.max(0, N(i.value)) } }; } else { DB.config.movPers = { ...(DB.config.movPers || {}), [ced]: { c: f === 'c' ? i.value : x.c, v: f === 'v' ? Math.max(0, r2(N(i.value))) : N(x.v) } }; audit('Movilización de la persona', `${x.nom}: ${DB.config.movPers[ced].c} ${fmt(DB.config.movPers[ced].v)}`); } re(); });
+  $$('[data-mvr]', B).forEach(b => b.onclick = () => { const c = { ...DB.config.movPers }; delete c[b.dataset.mvr]; DB.config.movPers = c; re(); }); bindCarga('mvU');
+  $('#mvC').onclick = () => { modal('<div id="mvM"></div><div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn pri" id="mvK">Listo</button></div>', () => { movCargoUI($('#mvM')); $('#mvK').onclick = () => { closeModal(); reArea(); }; }); };
+}
+function movCargoUI(B) { // condición por sub cargo (también en Parámetros › Rubros de nómina)
+  const uso = groupBy(DB.personal.filter(p => p.nomina === 'ADMINISTRATIVA' && !esPasivo(p)), cargoMov), C = DB.config.movCargo || {}, S = uniq([...uso.keys(), ...Object.keys(C)]).filter(Boolean).sort();
+  B.innerHTML = `<h3>Movilización por sub cargo</h3><p class="sub">Condición general de cada sub cargo administrativo. Una persona puede tener una propia en Rol administrativo › Rubros del mes › Movilización.</p><div class="tw" style="max-height:420px"><table class="t"><thead><tr><th>Sub cargo</th><th class="n">Personas</th><th>Condición</th><th class="n">Tarifa / valor</th></tr></thead><tbody>${S.map(s => { const x = C[s] || { c: 'NO', v: 0 }; return `<tr><td>${esc(s)}</td><td class="n">${(uso.get(s) || []).length}</td><td><select data-mc="${esc(s)}|c">${opts(MOV_COND, x.c)}</select></td><td class="n"><input type="number" step="0.01" min="0" data-mc="${esc(s)}|v" value="${N(x.v) || ''}" style="width:90px;text-align:right"></td></tr>`; }).join('')}</tbody></table></div>`;
+  $$('[data-mc]', B).forEach(i => i.onchange = () => { const [s, f] = i.dataset.mc.split('|'), x = DB.config.movCargo?.[s] || { c: 'NO', v: 0 }; DB.config.movCargo = { ...(DB.config.movCargo || {}), [s]: { ...x, [f]: f === 'v' ? Math.max(0, r2(N(i.value))) : i.value } }; audit('Movilización por cargo', `${s}: ${DB.config.movCargo[s].c} ${fmt(DB.config.movCargo[s].v)}`); save(); });
+}
+/* ---------- Parámetros › Rubros de nómina ---------- */
+function renderRubrosParam(B, done) {
+  const NOM = [{ v: 'AMBAS', l: 'Ambas nóminas' }, { v: 'OPERATIVA', l: 'Solo operativa' }, { v: 'ADMINISTRATIVA', l: 'Solo administrativa' }, { v: 'NINGUNA', l: 'No se usa' }], ops = r => r.max === 'AMBAS' ? NOM : NOM.filter(x => x.v === r.max || x.v === 'NINGUNA'), P = rubPropios();
+  const fila = r => `<tr><td><b>${esc(r.n)}</b>${r.propio ? ' <span class="pill">propio</span>' : ''}</td><td>${r.clase === 'ingreso' ? 'Ingreso' : 'Descuento'}</td><td>${r.clase === 'ingreso' ? (r.ap ? 'Sí' : 'No') : '—'}</td><td><select data-rn2="${esc(r.n)}">${opts(ops(r), aplicaRub(r))}</select></td><td>${r.propio ? esc(r.tipo) : 'La misma'}</td><td>${r.propio ? `<button class="btn sm dan" data-rpx="${esc(r.n)}" title="Quitar">✕</button>` : ''}</td></tr>`;
+  B.innerHTML = `<h3>Rubros de nómina</h3><p class="sub">Define en qué nómina se puede registrar o cargar cada rubro. Con un <b>rubro propio</b> se da nombre a lo que hoy va como «otros» (por ejemplo, arreglo de vehículo): se registra con ese detalle y se suma en la columna elegida de la hoja.</p>
+   <div class="row" style="margin-bottom:10px;align-items:flex-end"><label class="f w2">Nuevo rubro propio<input type="text" id="rpN" placeholder="Ej.: ARREGLO DE VEHICULO"></label><label class="f">Se suma en la columna<select id="rpB">${['ingreso', 'egreso'].map(c => `<optgroup label="${c === 'ingreso' ? 'Ingresos' : 'Descuentos'}">${RUB_BASE.filter(r => r.clase === c && !r.solo1).map(r => opt(r.tipo, r.tipo, r.tipo === 'OTROS DESCUENTOS')).join('')}</optgroup>`).join('')}</select></label><button class="btn pri" id="rpA">＋ Agregar</button></div>
+   <div class="tw" style="max-height:460px"><table class="t"><thead><tr><th>Rubro</th><th>Clase</th><th>Aporta al IESS</th><th>Se usa en</th><th>Columna en la nómina</th><th></th></tr></thead><tbody>${[...RUB_BASE, ...P].sort((a, b) => b.clase.localeCompare(a.clase)).map(fila).join('')}</tbody></table></div><div id="rpM" style="margin-top:18px"></div>`;
+  const re = () => { done(); renderParametros(PR._last); };
+  $$('[data-rn2]', B).forEach(s => s.onchange = () => { DB.config.rubrosAp = { ...(DB.config.rubrosAp || {}), [s.dataset.rn2]: s.value }; audit('Rubro de nómina', `${s.dataset.rn2}: ${s.value}`); re(); });
+  $('#rpA').onclick = () => { const n = norm($('#rpN').value).replace(/[|]/g, ' ').trim(); if (!n) return toast('Escriba el nombre del rubro'); if ([...RUB_BASE, ...P].some(r => claveRub(r.n) === claveRub(n)) || RUB_ALIAS[claveRub(n)]) return toast('Ese rubro ya existe'); DB.config.rubrosPropios = [...(DB.config.rubrosPropios || []), { id: 'RP' + Date.now(), n, base: $('#rpB').value }]; audit('Rubro propio agregado', `${n} → ${$('#rpB').value}`); re(); };
+  $$('[data-rpx]', B).forEach(b => b.onclick = async () => { const n = b.dataset.rpx; if ((DB.rubrosFijos || []).some(f => f.det === n)) return avisar('Hay rubros fijos con ese nombre. Termínelos primero o elija «No se usa».'); if (!await confirmar(`¿Quitar el rubro ${n}? Lo ya registrado se conserva.`)) return; DB.config.rubrosPropios = DB.config.rubrosPropios.filter(x => x.n !== n); audit('Rubro propio quitado', n); re(); });
+  if (verAdmin()) movCargoUI($('#rpM'));
 }
 
 /* =====================================================================
@@ -7741,8 +7963,8 @@ El supervisor del sector revisa y aprueba cada día por hacienda/empaque; lo obs
 **Cerrar la semana**: revise el rol (ingreso, IESS, préstamos, EPPs, líquido) y pulse **Cerrar semana**. Se aplican las cuotas y se guarda el respaldo de pago. Archivos: Banco Pichincha, Cooperco, cheques.
 **Reabrir semana**: solo administrador, indicando el motivo; recuerde volver a cerrarla.
 **Cerrar el mes**: en «Resumen/Nómina operativa del mes» pulse **Cerrar mes y guardar respaldo** (avisa si quedan semanas abiertas). La conciliación compara lo calculado con la nómina entregada.` },
-  { id: 'roladm', t: 'Rol administrativo', v: 'administrativo', x: `Menú **Administrativo › Rol administrativo** (solo perfiles con acceso a la nómina administrativa). Pestañas: Roles del mes (en proceso), Quincena, Novedades, Décimos y beneficios, Personal administrativo.
-1. Registre las novedades del mes (horas extras, bonificaciones, descuentos).
+  { id: 'roladm', t: 'Rol administrativo', v: 'administrativo', x: `Menú **Administrativo › Rol administrativo** (solo perfiles con acceso a la nómina administrativa). Pestañas: Roles del mes (en proceso), Quincena, Rubros del mes, Décimos y beneficios, Personal administrativo.
+1. En **Rubros del mes** registre los ingresos y descuentos: uno por uno, con la **plantilla de Excel** o cargando el libro de la nómina administrativa. En **Fijos y cuotas** se guardan los que se repiten (subsidios, pensión, préstamos en cuotas) y en **Movilización** la condición de cada cargo o persona. Pulse **Incorporar ahora** para llevarlos al mes: puede repetirlo, no duplica.
 2. Genere la **quincena** (anticipo) en la fecha del calendario.
 3. Revise los roles y **cierre el mes**: la nómina pasa a Nóminas y se guarda el respaldo.
 **Buscar y filtrar** (en todas las pestañas): escriba en 🔍 para buscar en toda la tabla, o pulse el embudo junto al título de una columna para buscar y marcar valores (en columnas de valores: desde / hasta). Los totales, la impresión y el Excel toman solo lo filtrado; el **cierre del mes siempre incluye a todo el personal**. «Quitar filtros» vuelve a mostrar todo.` },
@@ -7762,6 +7984,7 @@ El supervisor del sector revisa y aprueba cada día por hacienda/empaque; lo obs
   { id: 'cierres', t: 'Cierres y respaldos (calendario de pagos)', v: 'cierres', x: `Menú **Nómina › Cierres y respaldos**. Siga el calendario: cierre cada semana (anticipo semanal), genere la quincena y cierre el fin de mes. Cada cierre guarda un **respaldo** con el detalle de pago para consultarlo o descargarlo después. Un respaldo reemplazado o anulado queda en el historial. «Reabrir mes» permite corregir y volver a cerrar.` },
   { id: 'param', t: 'Parámetros', v: 'param', x: `Menú **Sistema › Parámetros** (administrador). Tarifarios de campo y contratistas, esquemas autorizados (FLA), labores por cargo, matriz de cargos, administradores por lote, calendario, configuración (SBU, % IESS, días de mes completo, etc.). Los cambios se aplican a los registros nuevos y a los cálculos.
 - **Configuración de campo** (antes en Campo › Configuración): Esquema autorizado (FLA), Programa de campo, Labores por cargo y Administradores por sector están en pestañas de Parámetros (los lotes y sus hectáreas, en Lotes y áreas de producción). La asignación de responsables por lote (lotero, deshojador, etc.) se hace en Campo › Asignación de lotes. En Campo quedan Programa del día, Asignación de lotes, Lotes y áreas, Equipos y labores y Reportes.
+- **Rubros de nómina**: en qué nómina se usa cada ingreso o descuento, rubros propios para detallar los «otros» y movilización por sub cargo.
 - **Configuración › Empresas del grupo**: registro general de cada empresa (razón social, RUC o cédula del empleador doméstico, tipo de empleador, aplicación en el sistema y empresa en la que se contabiliza). *Activa* opera en personal, nómina y reportes; *Histórica* se mantiene para historial y nóminas cerradas; *No aplica* queda solo registrada. Con **＋ Incorporar empresa** se añade una nueva y aparece en todas las listas del sistema. El RUC registrado aquí es el que usan el estudio actuarial y los archivos legales. **Representantes legales**: en las sociedades se registran el gerente general y el presidente; en personas naturales y empleadores domésticos el representante es su titular. Solo en la empresa que representan no perciben décimos ni utilidades y aportan al IESS como directivos; afiliados en otra empresa del grupo se calculan como cualquier trabajador.
 - **Lotes y áreas de producción**: matriz oficial de haciendas, lotes y hectáreas (área total, renovación, virosis y productiva), base de presupuestos y de la cobertura de labores y asignaciones. Se importa desde el Excel «LOTES DE FINCA CON SUS ÁREAS DE PRODUCCIÓN» con vista previa de diferencias; los responsables por lote se conservan. En **Campo › Lotes y áreas** cada usuario la consulta según su alcance (todas, por sector o por hacienda; el administrador de campo solo su hacienda) y en **Campo › Equipos y labores** ve las labores por cargo y por trabajador de la hacienda.
 - **Zonas y sectores**: las **zonas** (ZONA I, II, III; antes «sectores») reparten el hectareaje total de la empresa entre las haciendas; se ven y se asignan en el cuadro «Zonas de la empresa» de Lotes y áreas de producción (o en Accesos › Zonas de supervisión). Los **sectores** (A, B, C) solo dividen una hacienda que tiene más de un administrador: en **Administradores por sector** cada administrador es un sector con sus lotes; con un solo administrador toda la hacienda es Sector A. El personal operativo se asigna por lotes. Todo cambio de zona o de división pide desde qué corte rige (inicio de mes o de año): los periodos anteriores conservan la estructura con que se trabajaron y los cambios futuros se muestran como «programados».` },
@@ -8490,7 +8713,7 @@ function repsCelda(e, i) {
 }
 function renderParametros(host) {
   PR._last = host || null;
-  const tabs = [['gen', 'Configuración'], ['mc', 'Matriz de cargos'], ['mlot', 'Lotes y áreas de producción'], ['fla', 'Esquema autorizado (FLA)'], ['prog', 'Programa de campo'], ['lc', 'Labores por cargo'], ['adm', 'Administradores por sector'], ['tc', 'Tarifario campo'], ['tco', 'Tarifario contratista'], ['cal', 'Calendario'], ['cortes', 'Calendario de pagos']];
+  const tabs = [['gen', 'Configuración'], ['mc', 'Matriz de cargos'], ['rub', 'Rubros de nómina'], ['mlot', 'Lotes y áreas de producción'], ['fla', 'Esquema autorizado (FLA)'], ['prog', 'Programa de campo'], ['lc', 'Labores por cargo'], ['adm', 'Administradores por sector'], ['tc', 'Tarifario campo'], ['tco', 'Tarifario contratista'], ['cal', 'Calendario'], ['cortes', 'Calendario de pagos']];
   $$('#prBody').forEach(e => e.remove()); // evita dos #prBody (Parámetros y Configuración de campo)
   if (host) { const vp = $('#v-param'); if (vp) vp.innerHTML = ''; PR.tab = host.tab; $(host.el).innerHTML = '<div id="prBody"></div>'; }
   else { if (PR.tab === 'lot') PR.tab = 'mlot'; // la asignación de responsables por lote está en Campo › Asignación de lotes
@@ -8501,6 +8724,7 @@ function renderParametros(host) {
   const B = $('#prBody'), done = () => { reindex(); audit('Parámetro modificado', PR.tab); save(); toast('Parámetro actualizado'); };
   if (PR.tab === 'cortes') return renderCortesParam(B);
   if (PR.tab === 'adm') return renderAdminLotes(B, done);
+  if (PR.tab === 'rub') return renderRubrosParam(B, done);
   if (PR.tab === 'mc') return renderMatrizCargosParam(B);
   if (PR.tab === 'mlot') return renderMatrizLotes(B, done);
   if (PR.tab === 'gen') {
