@@ -30,7 +30,7 @@ function repsCelda(e, i) {
 }
 function renderParametros(host) {
   PR._last = host || null;
-  const tabs = [['gen', 'Configuración'], ['mc', 'Matriz de cargos'], ['mlot', 'Lotes y áreas de producción'], ['fla', 'Esquema autorizado (FLA)'], ['prog', 'Programa de campo'], ['lc', 'Labores por cargo'], ['adm', 'Administradores por sector'], ['tc', 'Tarifario campo'], ['tco', 'Tarifario contratista'], ['cal', 'Calendario'], ['cortes', 'Calendario de pagos']];
+  const tabs = [['gen', 'Configuración'], ['mc', 'Matriz de cargos'], ['rub', 'Rubros de nómina'], ['mlot', 'Lotes y áreas de producción'], ['fla', 'Esquema autorizado (FLA)'], ['prog', 'Programa de campo'], ['lc', 'Labores por cargo'], ['adm', 'Administradores por sector'], ['tc', 'Tarifario campo'], ['tco', 'Tarifario contratista'], ['cal', 'Calendario'], ['cortes', 'Calendario de pagos']];
   $$('#prBody').forEach(e => e.remove()); // evita dos #prBody (Parámetros y Configuración de campo)
   if (host) { const vp = $('#v-param'); if (vp) vp.innerHTML = ''; PR.tab = host.tab; $(host.el).innerHTML = '<div id="prBody"></div>'; }
   else { if (PR.tab === 'lot') PR.tab = 'mlot'; // la asignación de responsables por lote está en Campo › Asignación de lotes
@@ -41,6 +41,7 @@ function renderParametros(host) {
   const B = $('#prBody'), done = () => { reindex(); audit('Parámetro modificado', PR.tab); save(); toast('Parámetro actualizado'); };
   if (PR.tab === 'cortes') return renderCortesParam(B);
   if (PR.tab === 'adm') return renderAdminLotes(B, done);
+  if (PR.tab === 'rub') return renderRubrosParam(B, done);
   if (PR.tab === 'mc') return renderMatrizCargosParam(B);
   if (PR.tab === 'mlot') return renderMatrizLotes(B, done);
   if (PR.tab === 'gen') {

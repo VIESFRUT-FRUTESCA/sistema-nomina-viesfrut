@@ -35,7 +35,7 @@ function calcRolesAdminSis(anio, m) {
     const epp = sum(weeks, s => sum(DB.epps.filter(x => x.cedula === p.cedula), x => eppCuota(x, wkKey(anio, s)).v));
     const quin = o.quincena ?? (qVig ? N(qVig.filas.find(f => f.ced === p.cedula)?.liq) : N(qCalc.get(p.cedula)));
     const eg = { 'APORTE PERSONAL IESS': iess, 'ANTICIPO QUINCENA': quin, 'PRESTAMOS EMPRESARIALES': prest, 'EPPs Y UNIFORMES': epp };
-    for (const t of TIPOS_MOV.egreso) if (mv[t]) eg[t] = (eg[t] || 0) + mv[t];
+    for (const t of [...TIPOS_MOV.egreso, ...TIPOS_ADM_EG]) if (mv[t]) eg[t] = (eg[t] || 0) + mv[t];
     const totIng = r2(sum(Object.values(ing))), totEg = r2(sum(Object.values(eg)));
     out.push({ ced: p.cedula, nom: p.nombre, p, cia: p.empresa || 'VIESFRUT', cc: p.cc || '', cargo: p.cargo || '', depto: p.depto || '', estatus: afil ? 'AFILIADO' : 'EVENTUAL', sueldo, horas, dias, aport, ing, eg, totIng, totEg, liq: r2(totIng - totEg), quinOrigen: o.quincena != null ? 'manual' : qVig ? 'cerrada' : 'calculada', mvL, banco: p.tipoPago || '', cta: p.cuenta || '', obs: o.obs || '' });
   }
@@ -72,7 +72,8 @@ function hojaRolAdmin(L, anio, m) {
   return { name: 'ADMINISTRATIVO', rows: [f1, f2, f3, f4, f5, f6, RA_COLS.map(c => ({ v: c[0], s: XS['h_' + c[2]] })), ...datos], widths: RA_COLS.map(c => c[1]), heights: { 0: 61.5, 1: 26.25, 2: 26.25, 3: 15.75, 5: 23.25, 6: 114.75 }, merges: [`${XL.colName(i0)}6:${XL.colName(i1)}6`, `${XL.colName(e0)}6:${XL.colName(e1)}6`], headerRow: H, sinPanel: true, zoom: 85, landscape: true };
 }
 function rolAdminHTML(r, anio, m) {
-  const ln = (a, b) => Math.abs(b) > 0.004 ? `<tr><td>${esc(a)}</td><td class="n">${fmt(b)}</td></tr>` : '';
+  const det = k => { const D = uniq((r.mvL || []).filter(x => x.tipo === k).map(x => x.det || x.obs).filter(Boolean)); return D.length ? ` (${D.join(', ').toLowerCase()})` : ''; }; // detalle de «otros»
+  const ln = (a, b) => Math.abs(b) > 0.004 ? `<tr><td>${esc(a)}${/^OTROS/.test(a) ? `<span class="small">${esc(det(a))}</span>` : ''}</td><td class="n">${fmt(b)}</td></tr>` : '';
   return `<div class="rol"><div class="rh"><b>${esc(r.cia === 'VIESFRUT' ? DB.config.empresa : r.cia)}</b> · ROL DE PAGOS · ${MESES[m - 1].toUpperCase()} ${anio}</div>
    <div class="rp"><b>${esc(r.nom)}</b> · C.I. ${esc(r.ced)}<br>${esc(r.cargo)}${r.cc ? ' · ' + esc(r.cc) : ''} · ${r.estatus} · Sueldo ${money(r.sueldo)}${r.horas !== 1 ? ' · jornada ' + fmt(r.horas, 2) : ''} · Días ${r.dias}</div>
    <div class="cols"><table><tr><th colspan="2">INGRESOS</th></tr>${Object.entries(r.ing).map(([k, v]) => ln(k, v)).join('')}<tr class="tt"><td>Total ingresos</td><td class="n">${fmt(r.totIng)}</td></tr></table>
@@ -93,9 +94,10 @@ function renderRolesAdmin(cont) {
   <div class="card"><h3>Resumen por empresa</h3><div id="raRes"></div>
    <p class="small muted">Ximena Viteri y Rodrigo Viteri se registran contablemente en VIESFRUT como servicios prestados de personal eventual.</p></div>
   ${all.some(r => r.oficial) ? '<div class="note">Mes ya pagado: se muestran los valores de la nómina administrativa entregada (Compensación y Remuneraciones). Las novedades nuevas se registran en el mes abierto.</div>' : ''}
+  ${avisoRubros(RAD.anio, RAD.m, 'ADMINISTRATIVA')}
   <div class="card"><div class="row noprint" style="margin-bottom:10px"><button class="btn pri" id="raPrint">Imprimir roles</button><button class="btn" id="raXls">Exportar nómina administrativa (Excel)</button>
    <button class="btn ${R ? '' : 'pri'}" id="raClose">${R ? 'Volver a cerrar el mes' : 'Cerrar mes y guardar respaldo'}</button></div>
-   <div class="note">Mes calendario: sueldo ÷ 30 × días × jornada. La quincena se descuenta como anticipo (la cerrada en Cierres; si no está cerrada se usa la calculada al ${fmt0((DB.config.quincenaPct ?? 0.5) * 100)}%). Las novedades del mes (horas extras, bonos, multas, etc.) se registran con «＋» en cada colaborador y quedan también en Descuentos.</div>
+   <div class="note">Mes calendario: sueldo ÷ 30 × días × jornada. La quincena se descuenta como anticipo (la cerrada en Cierres; si no está cerrada se usa la calculada al ${fmt0((DB.config.quincenaPct ?? 0.5) * 100)}%). Las novedades del mes (horas extras, bonos, multas, etc.) se registran con «＋» en cada colaborador y quedan en Rubros del mes, donde también se cargan por Excel.</div>
    <div id="raT"></div></div>`;
   const COLS = [{ h: 'Empresa', k: 'cia' }, { h: 'Cédula', k: 'ced' }, { h: 'Nombres', fv: r => nomP(r.nom), html: r => `<a href="#" data-rv="${esc(r.ced)}">${esc(nomP(r.nom))}</a>` }, { h: 'Cargo', k: 'cargo' }, { h: 'C. costo', k: 'cc' }, { h: 'Estatus', k: 'estatus' }, { h: 'Sueldo', k: 'sueldo', n: 1 }, { h: 'Días', k: 'dias', n: 1, d: 0 },
      ...ingK.map(k => ({ h: k === 'SUELDO' ? 'Sueldo del mes' : nomP(k), f: r => r.ing[k] || null, n: 1 })), { h: 'Total ingresos', k: 'totIng', n: 1 }, ...egK.map(k => ({ h: nomP(k), f: r => r.eg[k] || null, n: 1 })), { h: 'Total desc.', k: 'totEg', n: 1 },
@@ -114,8 +116,11 @@ function renderRolesAdmin(cont) {
   $$('[data-rv]', cont).forEach(a => a.onclick = e => { e.preventDefault(); verRolAdmin(byCed(a.dataset.rv), rr); });
   $$('[data-rn]', cont).forEach(b => b.onclick = () => novedadRolAdmin(byCed(b.dataset.rn), rr));
   $('#raXls').onclick = () => XL.write(`${String(RAD.m).padStart(2, '0')} NOMINA ADMINISTRATIVA ${MESES[RAD.m - 1].toUpperCase()} ${RAD.anio}.xlsx`, [hojaRolAdmin(rows, RAD.anio, RAD.m),
-    { name: 'RESUMEN', rows: [['EMPRESA', 'PERSONAS', 'INGRESOS', 'DESCUENTOS', 'LIQUIDO'], ...porCia.map(x => [x.c, x.n, r2(x.ing), r2(x.eg), r2(x.liq)])], widths: [18, 10, 12, 12, 12] }]);
-  $('#raClose').onclick = async () => { if (!await confirmar(`Cerrar la nómina administrativa de ${MESES[RAD.m - 1]} ${RAD.anio}: ${all.length} colaboradores · líquido ${money(sum(all, r => r.liq))}. Se guarda un respaldo con el detalle.`)) return;
+    { name: 'RESUMEN', rows: [['EMPRESA', 'PERSONAS', 'INGRESOS', 'DESCUENTOS', 'LIQUIDO'], ...porCia.map(x => [x.c, x.n, r2(x.ing), r2(x.eg), r2(x.liq)])], widths: [18, 10, 12, 12, 12] },
+    { name: 'DETALLE DE RUBROS', rows: [['CEDULA', 'NOMBRES', 'CLASE', 'RUBRO', 'COLUMNA EN LA NOMINA', 'VALOR', 'ORIGEN', 'OBSERVACION'], ...rows.flatMap(r => r.mvL.map(x => [r.ced, r.nom, x.clase === 'ingreso' ? 'INGRESO' : 'DESCUENTO', rubDe(x), x.tipo, N(x.valor), (SRC_LBL[x.src] || SRC_LBL.MANUAL).toUpperCase(), x.obs || '']))], widths: [12, 36, 12, 30, 30, 11, 14, 46] }]);
+  bindAvisoRubros(cont, rr);
+  $('#raClose').onclick = async () => { const pl = estadoRub(RAD.anio, RAD.m, 'ADMINISTRATIVA').bloq ? { n: 0 } : planRubros(RAD.anio, RAD.m, 'ADMINISTRATIVA'); if (pl.n && await dialogo({ msg: `Antes de cerrar: ${txtPlan(pl)} (fijos, cuotas y movilización).\n\n¿Incorporarlos ahora? Después revise los totales y vuelva a pulsar «Cerrar mes».`, ok: 'Incorporar y revisar', cancel: 'Cerrar sin ellos' })) { aplicarPlan(RAD.anio, RAD.m, 'ADMINISTRATIVA'); toast('Rubros incorporados: revise los totales y cierre el mes', 5000); return rr(); }
+    if (!await confirmar(`Cerrar la nómina administrativa de ${MESES[RAD.m - 1]} ${RAD.anio}: ${all.length} colaboradores · líquido ${money(sum(all, r => r.liq))}. Se guarda un respaldo con el detalle.`)) return;
     const R2 = crearRespaldo('ADMINISTRATIVA', RAD.anio, String(RAD.m), `Nómina administrativa ${MESES[RAD.m - 1]} ${RAD.anio}`, all.map(r => ({ ced: r.ced, nom: r.nom, cia: r.cia, cc: r.cc, nomina: 'ADMINISTRATIVA', dias: r.dias, ing: r.totIng, eg: r.totEg, liq: r.liq, banco: r.banco, cta: r.cta, det: { ...r.ing, ...Object.fromEntries(Object.entries(r.eg).map(([k, v]) => ['(-) ' + k, v])) } })));
     await saveNow(); toast('Mes cerrado: ' + R2.cod); rr(); };
 }
@@ -123,7 +128,7 @@ function verRolAdmin(r, done) {
   const ov = (DB.rolesAdm = DB.rolesAdm || {})[mesKeyRA(RAD.anio, RAD.m)] = DB.rolesAdm[mesKeyRA(RAD.anio, RAD.m)] || {}, o = ov[r.ced] || {};
   modal(`<h3>Rol de ${esc(nomP(r.nom))} · ${MESES[RAD.m - 1]} ${RAD.anio}</h3>${rolAdminHTML(r, RAD.anio, RAD.m)}
    <div class="row" style="margin-top:10px"><label class="f">Días a pagar<input type="number" id="rvD" min="0" max="30" value="${r.dias}"></label><label class="f">Quincena descontada<input type="number" id="rvQ" step="0.01" value="${r2(r.eg['ANTICIPO QUINCENA'] || 0)}"></label><span class="small muted">Quincena: ${r.quinOrigen}</span></div>
-   ${r.mvL.length ? `<h4 style="margin-top:10px">Novedades del mes</h4>${tableHTML([{ h: 'Fecha', f: x => fmtDate(x.fecha) }, { h: 'Tipo', k: 'tipo' }, { h: 'Valor', k: 'valor', n: 1 }, { h: 'Obs.', k: 'obs' }, { h: '', html: x => `<button class="btn sm dan" data-mx="${esc(x.id)}">✕</button>` }], r.mvL)}` : ''}
+   ${r.mvL.length ? `<h4 style="margin-top:10px">Novedades del mes</h4>${tableHTML([{ h: 'Fecha', f: x => fmtDate(x.fecha) }, { h: 'Rubro', f: rubDe }, { h: 'Origen', f: x => SRC_LBL[x.src] || SRC_LBL.MANUAL }, { h: 'Valor', k: 'valor', n: 1 }, { h: 'Obs.', k: 'obs' }, { h: '', html: x => `<button class="btn sm dan" data-mx="${esc(x.id)}">✕</button>` }], r.mvL)}` : ''}
    <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn" id="rvNov">＋ Novedad</button><button class="btn" id="rvPr">🖨 Imprimir</button><button class="btn" id="rvCl">Cerrar</button><button class="btn pri" id="rvOk">Guardar ajustes</button></div>`, b => {
     $('#rvCl').onclick = closeModal; $('#rvPr').onclick = () => imprimirRoles([rolAdminHTML(r, RAD.anio, RAD.m)], `ROL ${r.nom}`);
     $('#rvNov').onclick = () => { closeModal(); novedadRolAdmin(r, done); };
@@ -131,16 +136,5 @@ function verRolAdmin(r, done) {
     $('#rvOk').onclick = () => { const d = N($('#rvD').value), q = N($('#rvQ').value), nv = { ...o };
       if (d !== r.dias || o.dias != null) nv.dias = Math.max(0, Math.min(30, d)); if (Math.abs(q - (r.eg['ANTICIPO QUINCENA'] || 0)) > 0.004 || o.quincena != null) nv.quincena = q;
       ov[r.ced] = nv; audit('Ajuste rol administrativo', `${r.nom} · ${MESES[RAD.m - 1]} ${RAD.anio} · días ${nv.dias ?? '-'} · quincena ${nv.quincena ?? '-'}`); save(); closeModal(); done(); };
-  });
-}
-function novedadRolAdmin(r, done) {
-  modal(`<h3>Novedad del mes · ${esc(nomP(r.nom))}</h3><div class="row"><label class="f w2">Tipo<select id="nvT"><optgroup label="Ingresos">${[...TIPOS_MOV.ingreso, ...(AREA_T === 'OPERATIVA' ? [] : [TIPO_SUBS])].map(t => opt('ingreso|' + t, nomP(t))).join('')}</optgroup><optgroup label="Descuentos">${TIPOS_MOV.egreso.map(t => opt('egreso|' + t, nomP(t))).join('')}</optgroup></select></label>
-   <label class="f">Valor $<input type="number" id="nvV" step="0.01"></label><label class="f">Fecha<input type="date" id="nvF" value="${ymd(RAD.anio, RAD.m, Math.min(diasMes(RAD.anio, RAD.m), 28))}"></label></div>
-   <label class="f" style="margin-top:8px">Observación<input type="text" id="nvO"></label>
-   <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn" id="nvX">Cancelar</button><button class="btn pri" id="nvOk">Registrar</button></div>`, () => {
-    $('#nvX').onclick = closeModal;
-    $('#nvOk').onclick = () => { const v = N($('#nvV').value), f = $('#nvF').value; if (!(v > 0)) return toast('Indique el valor'); if (AREA_T !== 'OPERATIVA' && !f.startsWith(mesKeyRA(RAD.anio, RAD.m))) return toast('La fecha debe estar dentro del mes del rol');
-      const [clase, tipo] = $('#nvT').value.split('|'); DB.movimientos.push({ id: 'M' + Date.now(), fecha: f, ced: r.ced, nom: r.nom, clase, tipo, valor: v, obs: $('#nvO').value, usr: USR?.usuario || '' });
-      audit('Novedad rol administrativo', `${r.nom} · ${tipo} · ${money(v)}`); save(); closeModal(); toast('Novedad registrada'); done(); };
   });
 }

@@ -16,8 +16,8 @@ function renderArea(tipo) {
   AREA_T = tipo; if (AD._area !== tipo) { AD._area = tipo; AD.hnom = tipo; } const op = tipo === 'OPERATIVA', id = op ? 'v-operativa' : 'v-administrativo', v = $('#' + id);
   if (!op && !verAdmin()) { v.innerHTML = '<h1 class="vt">Rol administrativo</h1><div class="note">Solo el personal autorizado puede trabajar los roles administrativos.</div>'; return; }
   AD.host = 'area';
-  const T = op ? [['rsem', 'Pagos semanales'], ['semanas', 'Roles semanales'], ['resumen', 'Resumen'], ['bancos', 'Bancos'], ['concil', 'Conciliación'], ['novedades', 'Novedades'], ['beneficios', 'Décimos y beneficios'], ['personal', 'Personal operativo']]
-    : [['roles', 'Roles del mes (en proceso)'], ['quincena', 'Quincena'], ['novedades', 'Novedades'], ['beneficios', 'Décimos y beneficios'], ['personal', 'Personal administrativo']];
+  const T = op ? [['rsem', 'Pagos semanales'], ['semanas', 'Roles semanales'], ['resumen', 'Resumen'], ['bancos', 'Bancos'], ['concil', 'Conciliación'], ['novedades', 'Rubros del mes'], ['beneficios', 'Décimos y beneficios'], ['personal', 'Personal operativo']]
+    : [['roles', 'Roles del mes (en proceso)'], ['quincena', 'Quincena'], ['novedades', 'Rubros del mes'], ['beneficios', 'Décimos y beneficios'], ['personal', 'Personal administrativo']];
   if (!T.some(t => t[0] === AD.tabs[tipo])) AD.tabs[tipo] = T[0][0];
   v.innerHTML = `<h1 class="vt">${op ? 'Rol operativo' : 'Rol administrativo'}</h1><p class="vs">${op ? 'Resultado de lo registrado en Campo, Empaque y Cosecha del mes de pago (semanas del corte), con el mismo formato de la nómina operativa de Compensación y Remuneraciones.' : 'Nómina administrativa del grupo: VIESFRUT, Frutesca, Ximena Viteri y Rodrigo Viteri. Roles del mes en proceso, quincena y novedades; al cerrar el mes la nómina pasa a Nóminas.'}</p>
    <div class="tabs2">${T.map(([k, l]) => `<button data-at="${k}" class="${AD.tabs[tipo] === k ? 'on' : ''}">${l}</button>`).join('')}</div><div id="adBody"></div>`;
@@ -51,22 +51,6 @@ function adQuincena(B) {
     const ev = { accion: quitar ? 'NO PAGA' : 'PAGA', nota: String(m).trim(), u: USR?.usuario || '', ts: new Date().toISOString(), mes: `${RAD.anio}-${String(RAD.m).padStart(2, '0')}` };
     (p.qHist = p.qHist || []).push(ev); if (quitar) p.qOff = { nota: ev.nota, u: ev.u, ts: ev.ts }; else delete p.qOff;
     audit(quitar ? 'Quincena suspendida' : 'Quincena reactivada', `${p.cedula} ${p.nombre} · ${ev.nota}`); save(); toast(quitar ? 'Marcado ✕: no se paga quincena' : 'Marcado ✔: se paga quincena'); reArea(); });
-}
-/* ---------- Novedades del mes ---------- */
-function adNovedades(B) {
-  adMesSel('an'); let ini = ymd(RAD.anio, RAD.m, 1), fin = ymd(RAD.anio, RAD.m, diasMes(RAD.anio, RAD.m)); if (AREA_T === 'OPERATIVA') { const c = cortesDe(RAD.anio).find(x => x.m === RAD.m); if (c) { ini = weekRange(RAD.anio, c.sIni).ini; fin = weekRange(RAD.anio, c.sFin).fin; } }
-  const adm = DB.personal.filter(p => esAdmP(p) && !esPasivo(p)), set = new Set(adm.map(p => p.cedula));
-  const L = DB.movimientos.filter(m => set.has(m.ced) && m.fecha >= ini && m.fecha <= fin).sort((a, b) => a.fecha.localeCompare(b.fecha));
-  const resumen = v => [...groupBy(v, m => m.tipo)].map(([t, ls]) => ({ t, clase: ls[0].clase, n: ls.length, v: sum(ls, m => N(m.valor)) }));
-  B.innerHTML = `<div class="card"><div class="row">${adMesSel('an')}<label class="f w2">Colaborador<input type="text" id="anW" list="dlAdm" placeholder="Nombre del colaborador"></label><button class="btn pri" id="anAdd">＋ Registrar novedad</button></div>
-   <datalist id="dlAdm">${adm.map(p => `<option value="${esc(nomP(p.nombre))}">`).join('')}</datalist>
-   <p class="small muted" style="margin-top:8px">Horas extras, bonificaciones, movilización, multas, descuentos, etc. del mes. Se aplican en el rol de fin de mes.</p></div>
-   <div class="grid2"><div class="card"><h3>Resumen por tipo</h3><div id="anR"></div></div>
-   <div class="card"><h3>Novedades de ${MESES[RAD.m - 1]}</h3><div id="anT"></div></div></div>`;
-  tablaFiltros($('#anT'), 'novedades' + AREA_T, [{ h: 'Fecha', f: m => fmtDate(m.fecha) }, { h: 'Nombre', f: m => nomP(m.nom) }, { h: 'Tipo', f: m => nomP(m.tipo) }, { h: 'Valor', k: 'valor', n: 1 }, { h: 'Obs.', k: 'obs', wrap: 1 }, { h: '', html: m => `<button class="btn sm dan" data-anx="${esc(m.id)}">✕</button>` }], L, { h: 460, ph: 'Nombre, cédula, tipo…', busca: m => m.ced, alCambiar: v => { $('#anR').innerHTML = tableHTML([{ h: 'Tipo', f: x => nomP(x.t) }, { h: 'Clase', k: 'clase' }, { h: 'Registros', k: 'n', n: 1, d: 0 }, { h: 'Valor', k: 'v', n: 1 }], resumen(v)); } });
-  adMesBind('an');
-  $('#anAdd').onclick = () => { const q = norm($('#anW').value); const p = adm.find(x => norm(nomP(x.nombre)) === q) || adm.find(x => norm(x.nombre).includes(q) && q.length > 3); if (!p) return toast('Seleccione un colaborador de la lista'); novedadRolAdmin({ ced: p.cedula, nom: p.nombre }, reArea); };
-  $$('[data-anx]', B).forEach(b => b.onclick = async () => { if (!await confirmar('¿Eliminar esta novedad?')) return; DB.movimientos = DB.movimientos.filter(m => m.id !== b.dataset.anx); save(); reArea(); });
 }
 /* ---------- Décimos y beneficios (desde el historial mensual) ---------- */
 function beneficiosHist(anio) {

@@ -743,3 +743,6 @@ tr.p5go{cursor:pointer}tr.p5go:hover{background:var(--wash)}
 .ftTodo{border-bottom:1px solid var(--grid);margin-top:6px;color:var(--ink2)}
 .ftPie{display:flex;justify-content:space-between;margin-top:8px}
 @media (pointer:coarse){.ftB{padding:7px 8px}.ftO{padding:8px 2px}}
+/* ---- rubros del mes (v_rubros.js) ---- */
+.rubG{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}.rubG>.card{margin-bottom:0;min-width:0}
+@media (min-width:1200px){.rubG{grid-template-columns:minmax(300px,1fr) minmax(0,2.3fr);align-items:start}}
