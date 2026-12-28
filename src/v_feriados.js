@@ -29,7 +29,7 @@ function guardarFeriados(cambia, txt, fechas) {
   const c = { ...(DB.config.feriados || {}) }, antes = new Set(Object.keys(c)); cambia(c); DB.config.feriados = c; audit('Feriados de la empresa', txt);
   const cortes = new Map(); for (const f of new Set([...fechas, ...Object.keys(c).filter(k => !antes.has(k)), ...[...antes].filter(k => !(k in c))])) { const o = opInfo(f), r = cortesDe(o.anio).find(x => o.semana >= x.sIni && o.semana <= x.sFin); if (r) cortes.set(mesK(o.anio, r.m), [o.anio, r.m]); }
   const { hecho, cerr } = ajustarMovRol(cortes);
-  save(); toast(hecho.length ? 'Movilización actualizada en el rol · ' + hecho.join(' · ') : cerr.length ? `Festivo guardado. ${cerr.join(', ')} está cerrado: su pago no cambia` : 'Festivo guardado: días hábiles actualizados', 4500);
+  save(); toast(hecho.length ? 'Pago actualizado en el rol · ' + hecho.join(' · ') : cerr.length ? `Festivo guardado. ${cerr.join(', ')} está cerrado: su pago no cambia` : 'Festivo guardado: días hábiles actualizados', 4500);
 }
 const DIA_C = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 function feriadosHTML(anio, puede) {
