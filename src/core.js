@@ -318,16 +318,28 @@ const empresasGrupo = () => (Array.isArray(DB?.config?.empresasGrupo) && DB.conf
 const empDe = c => empresasGrupo().find(e => e.cod === c);
 const empRuc = c => String(empDe(c)?.ruc || DB?.config?.rucEmpresa?.[c] || '');
 const empRazon = c => empDe(c)?.razon || c;
-/* Representantes legales de cada empresa (Parámetros › Configuración › Empresas del grupo): no constan en el estudio actuarial,
-   no perciben décimos y aportan al IESS con la tasa de directivos (iessDirectivo). */
-const repLegalesDe = c => (empDe(c)?.repLegales || []).map(String);
-const esRepLegalCed = (ced, cia) => !!ced && (cia ? repLegalesDe(cia).includes(String(ced)) : empresasGrupo().some(e => (e.repLegales || []).map(String).includes(String(ced))));
-/* La condición de representante legal vale solo en la empresa que representa: afiliado en otra empresa del grupo, ahí es un trabajador más.
-   noRepLegal[empresa] = cédulas cuyo cargo parece de representante pero no lo son en esa empresa. Por defecto: Rodrigo Viteri (persona natural con RUC propio) en VIESFRUT. */
-const noRepDe = cia => (DB?.config?.noRepLegal?.[cia] || (cia === 'VIESFRUT' ? [empRuc('RODRIGO VITERI').slice(0, 10)] : [])).map(String).filter(Boolean);
-const esTitularDe = (ced, cia) => !!ced && ['PERSONA NATURAL', 'EMPLEADOR DOMÉSTICO'].includes(empDe(cia)?.tipo) && empRuc(cia).slice(0, 10) === String(ced);
-function marcarNoRep(cia, ced, no) { const L = noRepDe(cia).filter(c => c !== String(ced)); if (no) { L.push(String(ced)); if (Array.isArray(DB.config.empresasGrupo)) DB.config.empresasGrupo.forEach(e => { if (e.cod === cia && e.repLegales) e.repLegales = e.repLegales.filter(c => String(c) !== String(ced)); }); } DB.config.noRepLegal = { ...(DB.config.noRepLegal || {}), [cia]: L }; audit('Representante legal', `${ced} ${IX.pByCed.get(ced)?.nombre || ''} · ${cia}: ${no ? 'NO es representante legal en esta empresa (percibe beneficios de ley)' : 'se evalúa por su cargo'}`); }
-const esDirectivo = p => !!p && (/GERENTE GENERAL|PRESIDENTE|REPRESENTANTE LEGAL/.test(norm(p.cargo)) || esRepLegalCed(p.cedula));
+/* Representantes legales (Parámetros › Configuración › Empresas del grupo). Es la fuente única para décimos, utilidades, estudio actuarial y
+   aporte IESS de directivos, y vale SOLO en la empresa que representan:
+   · SOCIEDAD: gerente general (e.gerente) y presidente (e.presidente).
+   · PERSONA NATURAL / EMPLEADOR DOMÉSTICO: un solo representante, su titular (cédula = RUC), sin registro manual.
+   Con el registro completo nadie más se considera representante; mientras falte alguno se evalúa además por cargo. */
+const REP_CARGO = { gerente: 'Gerente general', presidente: 'Presidente', titular: 'Titular' };
+const RE_REP = /GERENTE GENERAL|^PRESIDENT|REPRESENTANTE LEGAL/;
+let _repDef = { ix: null };
+function repDefecto() { // VIESFRUT S.A. (indicado el 28/12/2026): gerente general Ximena Viteri, presidente Paula Viteri
+  if (_repDef.ix !== IX.pByCed) _repDef = { ix: IX.pByCed, gerente: empRuc('XIMENA VITERI').slice(0, 10), presidente: (DB?.personal || []).find(p => /^VITERI ESPINOZA PAULA/.test(norm(p.nombre)))?.cedula || '' };
+  return _repDef;
+}
+function repsDe(cia) {
+  const e = empDe(cia); if (!e) return { lista: [], completo: false };
+  if (e.tipo !== 'SOCIEDAD') { const t = empRuc(cia).slice(0, 10); return { titular: t, lista: t ? [t] : [], completo: !!t }; }
+  const d = e.cod === 'VIESFRUT' ? repDefecto() : {}, gerente = String(e.gerente ?? d.gerente ?? ''), presidente = String(e.presidente ?? d.presidente ?? ''), completo = !!(gerente && presidente);
+  return { gerente, presidente, completo, lista: uniq([gerente, presidente, ...(completo ? [] : e.repLegales || [])].map(String).filter(Boolean)) };
+}
+const repLegalesDe = c => repsDe(c).lista;
+const esRepLegalCed = (ced, cia) => !!ced && (cia ? repLegalesDe(cia).includes(String(ced)) : empresasGrupo().some(e => repLegalesDe(e.cod).includes(String(ced))));
+const repCargo = (ced, cia) => { const r = repsDe(cia), k = ['gerente', 'presidente', 'titular'].find(x => r[x] && r[x] === String(ced)); return k ? REP_CARGO[k] : ''; };
+const esDirectivo = p => { if (!p) return false; const cia = p.empresa || 'VIESFRUT'; return esRepLegalCed(p.cedula, cia) || (!repsDe(cia).completo && RE_REP.test(norm(p.cargo))); };
 const empEnUso = (incluirHist = true) => empresasGrupo().filter(e => e.estado === 'ACTIVA' || (incluirHist && e.estado === 'HISTÓRICA')).map(e => e.cod);
 function empValidaRuc(e) { const r = String(e.ruc || '').replace(/\D/g, ''); if (!r) return 'Falta el RUC'; if (e.tipo === 'EMPLEADOR DOMÉSTICO') return /^\d{10}$/.test(r) || /^\d{13}$/.test(r) ? '' : 'Empleador doméstico: cédula de 10 dígitos'; return /^\d{10}001$/.test(r) ? '' : 'El RUC debe tener 13 dígitos y terminar en 001'; }
 function aplicarEmpresas() { // actualiza en el sitio las listas de empresas que usan las pantallas y reportes
