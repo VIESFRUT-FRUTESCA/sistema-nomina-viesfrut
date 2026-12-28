@@ -1112,7 +1112,7 @@ function esAfiliado(p, est) {
   return norm(est) === 'AFILIADO';
 }
 /* Décimos pagados en el rol: afiliado = según ficha (SI). Administrativo no afiliado: contrato eventual siempre se paga en el rol; facturación, según ficha */
-const decEnRol = (p, k) => esAfiliado(p) ? p?.[k] === 'SI' : norm(p?.nomina) === 'ADMINISTRATIVA' && ((/EVENTUAL/.test(norm(p.contrato)) && !p.decExc) || p[k] === 'SI');
+const decEnRol = (p, k) => esAfiliado(p) ? p?.[k] === 'SI' : norm(p?.nomina) === 'ADMINISTRATIVA' && ((/EVENTUAL|FACTURACI/.test(norm(p.contrato)) && !p.decExc) || p[k] === 'SI');
 const TIPO_SUBS = 'SUBSIDIOS VIVIENDA CS'; // ingreso no aportable, solo nómina administrativa
 const TIPOS_ADM_EG = ['PRESTAMOS EMPRESARIALES', 'EPPs Y UNIFORMES', 'DIAS NO LABORADOS', 'SUBSIDIO IESS']; // descuentos que se registran como rubro solo en la nómina administrativa
 let _ultId = 0;
@@ -3855,7 +3855,7 @@ function beneficiosDe(p, hoy = todayIso()) {
   const frDesde = addDays(ini, 365);
   return { ini, anios, dias: d, diasAdic: Math.min(anios >= 6 ? anios - 5 : 0, 15), vacGen, vacTom, vacIni, vacSaldo, vacValor: vacSaldo * diario,
     d13Acum: p.d13 === 'SI' ? 0 : base / 360 * d13, d13Desde: d13ini, d14Acum: p.d14 === 'SI' ? 0 : DB.config.sbu * (N(p.horas) || 1) / 360 * d14, d14Desde: d14ini,
-    frDesde, frDerecho: fin >= frDesde, frMes: fin >= frDesde ? base * 0.0833 : 0 };
+    frDesde, frDerecho: fin >= frDesde || !!p.frIess?.der, frMes: fin >= frDesde || p.frIess?.der ? base * 0.0833 : 0 };
 }
 function beneficiosHTML(p) {
   const b = beneficiosDe(p); if (!b) return '<p class="small muted">Registre tipo de contrato indefinido o tiempo parcial, sueldo y fecha de ingreso para calcular los beneficios.</p>';
@@ -3901,10 +3901,10 @@ function renderPersonal() {
   const anio = todayIso().slice(0, 4);
   $('#v-personal').innerHTML = `<h1 class="vt">Personal</h1><p class="vs">Use los filtros bajo cada encabezado; haga clic en una fila para abrir la ficha.${verAdmin() ? '' : ' <b>Su perfil solo visualiza personal de nómina OPERATIVA.</b>'}</p>
   <div class="tabs2 big"><button data-pt="A" class="${PF.tab === 'A' ? 'on' : ''}">🟢 Personal activo <span class="cnt">${fmt0(act.length)}</span></button><button data-pt="I" class="${PF.tab === 'I' ? 'on' : ''}">⚪ Personal pasivo <span class="cnt">${fmt0(pas.length)}</span></button></div>
-  <div class="kpis">${PF.tab === 'A' ? `<div class="kpi ok"><div class="l">Activos</div><div class="v">${fmt0(act.length)}</div><div class="d">${fmt0(act.filter(p => p.nomina === 'OPERATIVA').length)} operativa · ${fmt0(act.filter(p => p.nomina === 'ADMINISTRATIVA').length)} administrativa · ${fmt0(act.filter(esContrP).length)} contratistas</div></div><div class="kpi"><div class="l">Afiliados / eventuales</div><div class="v">${fmt0(act.filter(p => !esContrP(p) && esAfiliado(p)).length)} / ${fmt0(act.filter(p => !esContrP(p) && !esAfiliado(p)).length)}</div></div><div class="kpi ${act.filter(p => faltaIess(p).length).length ? 'wa' : 'ok'}"><div class="l">Afiliados sin datos IESS completos</div><div class="v">${fmt0(act.filter(p => faltaIess(p).length).length)}</div><div class="d">ver «Datos de empresa e IESS»</div></div><div class="kpi"><div class="l">Hombres / mujeres</div><div class="v">${fmt0(act.filter(p => p.genero === 'M').length)} / ${fmt0(act.filter(p => p.genero === 'F').length)}</div></div><div class="kpi ${act.filter(p => !esContrP(p) && fichaPct(p) < .6).length ? 'wa' : 'ok'}"><div class="l">Fichas incompletas (&lt; 60%)</div><div class="v">${fmt0(act.filter(p => !esContrP(p) && fichaPct(p) < .6).length)}</div></div>`
+  <div class="kpis">${PF.tab === 'A' ? `<div class="kpi ok"><div class="l">Activos</div><div class="v">${fmt0(act.length)}</div><div class="d">${fmt0(act.filter(p => p.nomina === 'OPERATIVA').length)} operativa · ${fmt0(act.filter(p => p.nomina === 'ADMINISTRATIVA').length)} administrativa · ${fmt0(act.filter(esContrP).length)} contratistas</div></div><div class="kpi"><div class="l">Afiliados / eventuales</div><div class="v">${fmt0(act.filter(p => !esContrP(p) && esAfiliado(p)).length)} / ${fmt0(act.filter(p => !esContrP(p) && !esAfiliado(p)).length)}</div></div><div class="kpi ${act.filter(p => faltaIess(p).length).length ? 'wa' : 'ok'}"><div class="l">Afiliados sin datos IESS completos</div><div class="v">${fmt0(act.filter(p => faltaIess(p).length).length)}</div><div class="d">ver «Datos de empresa e IESS»</div></div>${can('personal', 'editar') ? (n => `<div class="kpi ${n ? 'cr' : 'ok'}"><div class="l">Nómina distinta a la matriz</div><div class="v">${fmt0(n)}</div><div class="d">${n ? 'use «Revisar nómina según matriz»' : 'todas cumplen'}</div></div>`)(revisarNomina().cambios.filter(x => x.n !== norm(x.p.nomina)).length) : ''}<div class="kpi"><div class="l">Hombres / mujeres</div><div class="v">${fmt0(act.filter(p => p.genero === 'M').length)} / ${fmt0(act.filter(p => p.genero === 'F').length)}</div></div><div class="kpi ${act.filter(p => !esContrP(p) && fichaPct(p) < .6).length ? 'wa' : 'ok'}"><div class="l">Fichas incompletas (&lt; 60%)</div><div class="v">${fmt0(act.filter(p => !esContrP(p) && fichaPct(p) < .6).length)}</div></div>`
     : `<div class="kpi cr"><div class="l">Pasivos</div><div class="v">${fmt0(pas.length)}</div></div><div class="kpi"><div class="l">Salidas en ${anio}</div><div class="v">${fmt0(pas.filter(p => (p.fSalida || '').startsWith(anio)).length)}</div></div><div class="kpi"><div class="l">Últimos 30 días</div><div class="v">${fmt0(pas.filter(p => p.fSalida && p.fSalida >= addDays(todayIso(), -30)).length)}</div></div>`}</div>
   <div class="card"><div class="row" style="margin-bottom:10px">${PF.tab === 'A' ? '<button class="btn pri" id="pfNew">+ Nuevo colaborador</button>' : ''}<label class="f w2">Buscar en todas las columnas<input type="search" id="pfQ" value="${esc(PF.q)}" placeholder="Nombre, cédula, cargo…"></label>
-   <button class="btn" id="pfClr">Quitar filtros</button><button class="btn" id="pfPrint" title="Imprimir o guardar como PDF lo filtrado">🖨️ Imprimir / PDF</button><button class="btn" id="pfXls">Exportar lo filtrado</button>${can('personal', 'editar') ? '<button class="btn" id="pfReg" title="Ajusta cargos y sub cargos de todo el personal a la matriz de cargos">⚖ Regularizar cargos</button>' : ''}<label class="btn">Importar listado (.xlsx)<input type="file" id="pfImp" accept=".xlsx" hidden></label><span class="small muted" id="pfCnt"></span></div>
+   <button class="btn" id="pfClr">Quitar filtros</button><button class="btn" id="pfPrint" title="Imprimir o guardar como PDF lo filtrado">🖨️ Imprimir / PDF</button><button class="btn" id="pfXls">Exportar lo filtrado</button>${can('personal', 'editar') ? '<button class="btn" id="pfReg" title="Compara la nómina, el cargo y los décimos de cada ficha con la matriz de cargos">⚖ Revisar nómina según matriz</button>' : ''}<label class="btn">Importar listado (.xlsx)<input type="file" id="pfImp" accept=".xlsx" hidden></label><span class="small muted" id="pfCnt"></span></div>
    <div class="tabs2">${VISTAS_P.map(([k, t]) => `<button data-pv="${k}" class="${PF.vista === k ? 'on' : ''}">${t}</button>`).join('')}</div>
    <p class="small muted" style="margin:-4px 0 8px">${PF.vista === 'lista' ? 'Todo el personal activo, incluidos los colaboradores de contratistas.' : PF.vista === 'empleado' ? 'Solo empleados de las empresas (no incluye contratistas).' : 'Solo empleados de las empresas. Los afiliados deben tener completos los datos de contrato e IESS.'}${PF.vista === 'lista' && verAdmin() ? ' <button class="btn sm" id="pfSync">Registrar colaboradores de contratistas desde las labores</button>' : ''}</p>
    <div class="tw" style="max-height:640px"><table class="t" id="tPers"><thead><tr>${cols.map((c, i) => `<th class="s${c.n ? ' n' : ''}" data-i="${i}">${esc(c.h)}</th>`).join('')}</tr>
@@ -3963,23 +3963,20 @@ const mzKey = s => { const k = norm(s).replace(/\s+/g, ' ').trim(); return MZ_AL
 const mzIgual = (r, k) => norm(r.s) === k || norm(r.s).replace(/S$/, '') === k.replace(/S$/, '');
 function matrizDe(sub, nomina) { const k = mzKey(sub); if (!k) return null; const L = mzAll().filter(r => mzIgual(r, k)); return L.find(r => r.n === norm(nomina || '') && !r.bloq) || L.find(r => r.n === norm(nomina || '')) || L.find(r => !r.bloq) || L[0] || null; }
 function areaCargo(nomina, cc, contr) { if (norm(nomina) === 'ADMINISTRATIVA') return 'ADMIN'; const c = norm(cc); if (/EMPAQUE/.test(c)) return 'EMPAQUE'; if (/COSECHA/.test(c)) return 'COSECHA'; if (contr || /FERTILIZ/.test(c) || (IX.haciendas || []).includes(hacBase(cc)) || IX.fla?.has?.(cc)) return 'CAMPO'; return 'OTROS'; }
-const AREA_LBL = { ADMIN: 'administrativos', CAMPO: 'de campo y cosecha', COSECHA: 'de cosecha', EMPAQUE: 'de empaque', OTROS: 'operativos de apoyo' };
 function cargosArea(a, conBloq) { const L = mzAll().filter(r => conBloq || !r.bloq); if (a === 'ADMIN') return L.filter(r => r.n === 'ADMINISTRATIVA'); return L.filter(r => r.a === a || r.a === 'GENERAL' || (a === 'CAMPO' && r.a === 'COSECHA')); }
-const mzPermitido = (mz, area, subAnt) => !!mz && (cargosArea(area).includes(mz) || (!!mz.bloq && cargosArea(area, true).includes(mz) && norm(subAnt || '') && mzIgual(mz, mzKey(subAnt))));
-function subcargoSelHTML(area, cur) { const L = cargosArea(area), k = mzKey(cur), en = cargosArea(area, true).find(r => mzIgual(r, k)); const grp = [...groupBy(L, r => r.c)].sort((a, b) => a[0].localeCompare(b[0])); return '<option value="">— seleccione el sub cargo —</option>' + (cur && !en ? '<option value="' + esc(cur) + '" selected>⚠ ' + esc(cur) + ' (fuera de la matriz)</option>' : '') + (en && en.bloq ? '<option value="' + esc(en.s) + '" selected>🔒 ' + esc(en.s) + ' (bloqueado: lo conserva)</option>' : '') + grp.map(([c, R]) => '<optgroup label="' + esc(c) + '">' + R.map(r => '<option value="' + esc(r.s) + '"' + (en === r ? ' selected' : '') + '>' + esc(r.s) + '</option>').join('') + '</optgroup>').join(''); }
 function renderMatrizCargosParam(B) {
   const ed = can('param', 'editar'), L = mzAll(), AR = MZ_AREAS, uso = new Map();
   for (const p of DB.personal) if (!esPasivo(p)) { const m = matrizDe(p.subcargo, p.nomina); if (m) uso.set(m, (uso.get(m) || 0) + 1); }
   const q = norm(PR.mcQ || ''), V = L.filter(r => !q || norm(r.n + ' ' + r.c + ' ' + r.s + ' ' + (AR[r.a] || '')).includes(q)).sort((a, b) => (a.n + a.c + a.s).localeCompare(b.n + b.c + b.s));
   const selA = (v, attr) => '<select ' + attr + '>' + Object.entries(AR).map(([k, l]) => '<option value="' + k + '"' + (v === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>';
-  B.innerHTML = '<h3>Matriz de cargos</h3><p class="sub">Cargos y sub cargos que se pueden asignar en la ficha del personal. El <b>área</b> define en qué centros de costo aparece cada sub cargo (campo, cosecha, empaque, apoyo operativo o administrativo). Un sub cargo <b>bloqueado</b> deja de aparecer para nuevas asignaciones (quien ya lo tiene lo conserva); uno <b>suprimido</b> sale de la matriz.</p>'
+  B.innerHTML = '<h3>Matriz de cargos</h3><p class="sub">Cargos y sub cargos que se pueden asignar en la ficha del personal. El <b>área</b> define en qué centros de costo aparece cada sub cargo (campo, cosecha, empaque, apoyo operativo o administrativo). Un sub cargo <b>bloqueado</b> deja de aparecer para nuevas asignaciones (quien ya lo tiene lo conserva); uno <b>suprimido</b> sale de la matriz. El sub cargo define la <b>nómina</b> de la persona. Condiciones generales: OPERATIVA, ' + condPar(condNomina('OPERATIVA')) + '; ADMINISTRATIVA, ' + condPar(condNomina('ADMINISTRATIVA')) + ' (se cambian en Configuración).</p>'
     + (ed ? '<div class="row" style="align-items:flex-end;margin-bottom:10px"><label class="f">Nómina<select id="mcN"><option>OPERATIVA</option><option>ADMINISTRATIVA</option></select></label><label class="f">Cargo<input type="text" id="mcC" list="mcDl"><datalist id="mcDl">' + uniq(L.map(r => r.c)).sort().map(c => '<option value="' + esc(c) + '">').join('') + '</datalist></label><label class="f">Sub cargo<input type="text" id="mcS"></label><label class="f">Área' + selA('CAMPO', 'id="mcA"') + '</label><button class="btn pri" id="mcAdd">+ Agregar</button></div>' : '')
     + '<div class="row" style="margin-bottom:8px;align-items:flex-end"><label class="f w2">Buscar<input type="search" id="mcQ" value="' + esc(PR.mcQ || '') + '" placeholder="cargo, sub cargo, área…"></label><span class="small muted">' + L.length + ' sub cargos · ' + L.filter(r => r.bloq).length + ' bloqueados</span><button class="btn" id="mcX">Exportar (Excel)</button></div>'
-    + '<div class="tw" style="max-height:620px"><table class="t mzT" style="width:100%;table-layout:auto"><thead><tr>' + (ed ? '<th style="width:1%">Editar</th>' : '') + '<th>Nómina</th><th>Cargo</th><th>Sub cargo</th><th>Área</th><th class="n">Activos</th><th>Estado</th>' + (ed ? '<th style="width:1%">Acciones</th>' : '') + '</tr></thead><tbody>'
-    + V.map(r => { const i = L.indexOf(r); return '<tr' + (r.bloq ? ' style="opacity:.6"' : '') + '>' + (ed ? '<td><button class="btn sm pri" data-mce="' + i + '" title="Editar nómina, cargo, sub cargo o área (muestra a las personas afectadas)">✏️ Editar</button></td>' : '') + '<td class="small">' + esc(r.n) + '</td><td>' + esc(r.c) + '</td><td><b>' + esc(r.s) + '</b></td><td>' + (ed ? selA(r.a, 'data-mca="' + i + '" style="width:160px"') : esc(AR[r.a] || r.a || '')) + '</td><td class="n">' + (uso.get(r) || 0) + '</td><td>' + (r.bloq ? '<span class="pill wa">BLOQUEADO</span>' : '<span class="pill ok">ACTIVO</span>') + '</td>' + (ed ? '<td><div style="display:flex;gap:4px;flex-wrap:nowrap"><button class="btn sm" data-mcb="' + i + '" title="' + (r.bloq ? 'Volver a ofrecerlo en nuevas asignaciones' : 'Deja de ofrecerse para nuevas asignaciones') + '">' + (r.bloq ? '🔓 Desbloquear' : '🔒 Bloquear') + '</button><button class="btn sm dan" data-mcd="' + i + '" title="Quitar de la matriz">🗑</button></div></td>' : '') + '</tr>'; }).join('') + '</tbody></table></div>';
+    + '<div class="tw" style="max-height:620px"><table class="t mzT" style="width:100%;table-layout:auto"><thead><tr>' + (ed ? '<th style="width:1%">Editar</th>' : '') + '<th>Nómina</th><th>Cargo</th><th>Sub cargo</th><th>Área</th><th>13ro / 14to</th><th class="n">Activos</th><th>Estado</th>' + (ed ? '<th style="width:1%">Acciones</th>' : '') + '</tr></thead><tbody>'
+    + V.map(r => { const i = L.indexOf(r); return '<tr' + (r.bloq ? ' style="opacity:.6"' : '') + '>' + (ed ? '<td><button class="btn sm pri" data-mce="' + i + '" title="Editar nómina, cargo, sub cargo o área (muestra a las personas afectadas)">✏️ Editar</button></td>' : '') + '<td class="small">' + esc(r.n) + '</td><td>' + esc(r.c) + '</td><td><b>' + esc(r.s) + '</b></td><td>' + (ed ? selA(r.a, 'data-mca="' + i + '" style="width:160px"') : esc(AR[r.a] || r.a || '')) + '</td><td class="small">' + (c => esc(c.d13 === c.d14 ? condTxt(c.d13) : condTxt(c.d13) + ' / ' + condTxt(c.d14)) + (r.d13 || r.d14 ? ' <b title="Condición propia del cargo">(propia)</b>' : ''))(condCargo(r)) + '</td><td class="n">' + (uso.get(r) || 0) + '</td><td>' + (r.bloq ? '<span class="pill wa">BLOQUEADO</span>' : '<span class="pill ok">ACTIVO</span>') + '</td>' + (ed ? '<td><div style="display:flex;gap:4px;flex-wrap:nowrap"><button class="btn sm" data-mcb="' + i + '" title="' + (r.bloq ? 'Volver a ofrecerlo en nuevas asignaciones' : 'Deja de ofrecerse para nuevas asignaciones') + '">' + (r.bloq ? '🔓 Desbloquear' : '🔒 Bloquear') + '</button><button class="btn sm dan" data-mcd="' + i + '" title="Quitar de la matriz">🗑</button></div></td>' : '') + '</tr>'; }).join('') + '</tbody></table></div>';
   const guardar = (acc, det) => { audit(acc, det); save(); toast(acc); renderParametros(PR._last); };
   $('#mcQ').oninput = e => { PR.mcQ = e.target.value; clearTimeout(PR._mcT); PR._mcT = setTimeout(() => { renderParametros(PR._last); const x = $('#mcQ'); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } }, 350); };
-  $('#mcX').onclick = () => XL.write('MATRIZ DE CARGOS.xlsx', [{ name: 'MATRIZ', rows: [['NOMINA', 'CARGO', 'SUB CARGO', 'AREA', 'ESTADO', 'ACTIVOS'], ...L.map(r => [r.n, r.c, r.s, AR[r.a] || r.a || '', r.bloq ? 'BLOQUEADO' : 'ACTIVO', uso.get(r) || 0])], widths: [16, 34, 34, 24, 12, 9] }]);
+  $('#mcX').onclick = () => XL.write('MATRIZ DE CARGOS.xlsx', [{ name: 'MATRIZ', rows: [['NOMINA', 'CARGO', 'SUB CARGO', 'AREA', '13RO', '14TO', 'ESTADO', 'ACTIVOS'], ...L.map(r => [r.n, r.c, r.s, AR[r.a] || r.a || '', condTxt(condCargo(r).d13).toUpperCase(), condTxt(condCargo(r).d14).toUpperCase(), r.bloq ? 'BLOQUEADO' : 'ACTIVO', uso.get(r) || 0])], widths: [16, 34, 34, 24, 16, 16, 12, 9] }]);
   if (!ed) return;
   $('#mcAdd').onclick = () => { const n = $('#mcN').value, c = norm($('#mcC').value).replace(/\s+/g, ' ').trim(), s = norm($('#mcS').value).replace(/\s+/g, ' ').trim(), a = $('#mcA').value; if (!c || !s) return toast('Ingrese el cargo y el sub cargo'); const M = mzEditable(); if (M.some(r => r.n === n && norm(r.s) === s)) return toast('Ese sub cargo ya existe en la nómina ' + n); M.push({ n, c, s, a: n === 'ADMINISTRATIVA' && a !== 'ADMIN' && a !== 'EMPAQUE' ? 'ADMIN' : a }); guardar('Cargo agregado a la matriz', n + ' · ' + c + ' / ' + s); };
   $$('[data-mca]').forEach(x => x.onchange = () => { const r = mzEditable()[+x.dataset.mca]; r.a = x.value; guardar('Área de cargo modificada', r.c + ' / ' + r.s + ' → ' + AR[r.a]); });
@@ -3994,7 +3991,8 @@ function mzEditar(i) {
   const M = mzEditable(), r = M[i], AR = MZ_AREAS, fijo = MZ_COL_LOTE.includes(norm(r.s)), af = mzAfectados(r);
   modal(`<h3>✏️ Editar cargo de la matriz</h3><p class="sub">${esc(r.n)} · <b>${esc(r.c)} / ${esc(r.s)}</b> · ${af.length} colaborador(es) activo(s) con este sub cargo.</p>
    <div class="fgrid"><label class="f">Nómina<select id="meN">${opts(['OPERATIVA', 'ADMINISTRATIVA'], r.n)}</select></label><label class="f">Cargo<input type="text" id="meC" value="${esc(r.c)}" list="mcDl2"><datalist id="mcDl2">${uniq(M.map(x => x.c)).sort().map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
-   <label class="f">Sub cargo<input type="text" id="meS" value="${esc(r.s)}" ${fijo ? 'readonly style="background:#f4f6f8" title="Es una columna de responsables por lote (Asignación de lotes): su nombre no se cambia"' : ''}></label><label class="f">Área<select id="meA">${Object.entries(AR).map(([k, l]) => `<option value="${k}"${r.a === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
+   <label class="f">Sub cargo<input type="text" id="meS" value="${esc(r.s)}" ${fijo ? 'readonly style="background:#f4f6f8" title="Es una columna de responsables por lote (Asignación de lotes): su nombre no se cambia"' : ''}></label><label class="f">Área<select id="meA">${Object.entries(AR).map(([k, l]) => `<option value="${k}"${r.a === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+   ${['d13', 'd14'].map(k => `<label class="f">${k === 'd13' ? 'Décimo tercero' : 'Décimo cuarto'}<select id="me_${k}">${[['', 'Según la nómina'], ['NO', 'Se acumula'], ['SI', 'Se mensualiza']].map(([v, l]) => opt(v, l, v === (r[k] || ''))).join('')}</select></label>`).join('')}</div>
    ${fijo ? '<div class="note small">Este sub cargo es también una columna de responsables por lote y de labores por cargo; puede cambiar su cargo, nómina o área, pero no su nombre.</div>' : ''}
    <div class="row" style="margin-top:12px"><button class="btn pri" id="meOk">Revisar cambio</button><button class="btn" onclick="closeModal()">Cancelar</button></div>`, () => {
     $('#meOk').onclick = () => {
@@ -4002,7 +4000,9 @@ function mzEditar(i) {
       if (nv.n === 'ADMINISTRATIVA' && nv.a !== 'ADMIN' && nv.a !== 'EMPAQUE') nv.a = 'ADMIN';
       if (!nv.c || !nv.s) return toast('Ingrese el cargo y el sub cargo');
       if (M.some(x => x !== r && x.n === nv.n && norm(x.s) === nv.s)) return toast('Ya existe el sub cargo ' + nv.s + ' en la nómina ' + nv.n);
-      if (nv.n === r.n && nv.c === r.c && nv.s === r.s && nv.a === r.a) return closeModal();
+      const cd = { d13: $('#me_d13').value, d14: $('#me_d14').value }, cdCh = cd.d13 !== (r.d13 || '') || cd.d14 !== (r.d14 || '');
+      if (nv.n === r.n && nv.c === r.c && nv.s === r.s && nv.a === r.a) { if (cdCh) { Object.assign(r, cd); audit('Condición de décimos del cargo', `${r.c} / ${r.s} · ${condPar(condCargo(r))}`); save(); toast('Condición guardada. Revise las fichas con «Revisar nómina según matriz»', 5000); renderParametros(PR._last); } return closeModal(); }
+      if (cdCh) Object.assign(nv, cd);
       mzRevisar(r, 'editar', nv);
     };
   });
@@ -4039,20 +4039,12 @@ function mzRevisar(r, accion, nv) {
       } else if (accion === 'bloquear') r.bloq = true;
       for (const { p, v } of dec) {
         let dest = null; if (v === 'NUEVO' && ren) dest = r; else if (v && v[0] === 'M') dest = M[+v.slice(1)];
-        if (dest) { const a0 = (p.cargo || '') + ' / ' + (p.subcargo || ''); p.cargo = dest.c; p.subcargo = dest.s; nP++; audit('Cargo de colaborador ajustado por la matriz', `${p.cedula} ${p.nombre}: ${a0} → ${dest.c} / ${dest.s}`); }
+        if (dest) { const a0 = (p.cargo || '') + ' / ' + (p.subcargo || ''); const n0 = p.nomina; p.cargo = dest.c; p.subcargo = dest.s; p.nomina = dest.n; nP++; audit('Cargo de colaborador ajustado por la matriz', `${p.cedula} ${p.nombre}: ${a0} → ${dest.c} / ${dest.s}${n0 !== dest.n ? ` · nómina ${n0} → ${dest.n}` : ''}`); }
       }
       if (accion === 'suprimir') M.splice(M.indexOf(r), 1);
       audit(ren ? 'Cargo de la matriz modificado' : accion === 'bloquear' ? 'Cargo bloqueado' : 'Cargo suprimido de la matriz', `${ant.n} · ${ant.c} / ${ant.s}${ren ? ` → ${r.n} · ${r.c} / ${r.s} · área ${MZ_AREAS[r.a]}` : ''} · ${nP} ficha(s) ajustada(s)`);
       reindex(); save(); closeModal(); toast(`Matriz actualizada · ${nP} ficha(s) ajustada(s)`); renderParametros(PR._last);
     };
-  });
-}
-function regularizarCargos() {
-  const cambios = [], pend = [];
-  for (const p of DB.personal) { if (esContrP?.(p)) continue; const mz = matrizDe(p.subcargo, p.nomina) || matrizDe(p.cargo, p.nomina); if (!mz) { pend.push(p); continue; } if (p.cargo !== mz.c || p.subcargo !== mz.s) cambios.push({ p, mz }); }
-  modal('<h3>Regularizar cargos según la matriz de cargos</h3><p class="sub">Se revisan todos los colaboradores (activos y pasivos del año). El sub cargo se ajusta al nombre de la matriz y el cargo se toma de la matriz.</p><div class="kpis"><div class="kpi"><div class="l">Se ajustan</div><div class="v">' + cambios.length + '</div></div><div class="kpi"><div class="l">Sin equivalencia (revisar a mano)</div><div class="v">' + pend.length + '</div></div><div class="kpi"><div class="l">Ya conformes</div><div class="v">' + (DB.personal.length - cambios.length - pend.length) + '</div></div></div>' + (cambios.length ? '<h4>Cambios</h4>' + tableHTML([{ h: 'Cédula', k: 'ced' }, { h: 'Nombre', k: 'nom' }, { h: 'Nómina', k: 'nmn' }, { h: 'Antes', k: 'a' }, { h: 'Después (matriz)', k: 'd' }], cambios.map(({ p, mz }) => ({ ced: p.cedula, nom: p.nombre, nmn: p.nomina, a: (p.cargo || '—') + ' / ' + (p.subcargo || '—'), d: mz.c + ' / ' + mz.s })), { h: 260 }) : '') + (pend.length ? '<h4>Sin equivalencia en la matriz</h4><p class="small muted">Abra la ficha y elija el sub cargo de la lista.</p>' + tableHTML([{ h: 'Cédula', k: 'cedula' }, { h: 'Nombre', k: 'nombre' }, { h: 'Nómina', k: 'nomina' }, { h: 'C. costo', k: 'cc' }, { h: 'Cargo', k: 'cargo' }, { h: 'Sub cargo', k: 'subcargo' }], pend, { h: 220 }) : '') + '<div class="row" style="margin-top:10px"><button class="btn pri" id="rgOk"' + (cambios.length ? '' : ' disabled') + '>Aplicar ' + cambios.length + ' ajustes</button><button class="btn" id="rgX">Exportar revisión (Excel)</button><button class="btn right" onclick="closeModal()">Cerrar</button></div>', () => {
-    $('#rgX').onclick = () => XL.write('REGULARIZACION DE CARGOS.xlsx', [{ name: 'AJUSTES', rows: [['CEDULA', 'NOMBRES', 'NOMINA', 'CENTRO DE COSTO', 'CARGO ANTES', 'SUB CARGO ANTES', 'CARGO MATRIZ', 'SUB CARGO MATRIZ'], ...cambios.map(({ p, mz }) => [p.cedula, p.nombre, p.nomina, p.cc, p.cargo, p.subcargo, mz.c, mz.s])], widths: [12, 36, 14, 18, 26, 26, 26, 26] }, { name: 'SIN EQUIVALENCIA', rows: [['CEDULA', 'NOMBRES', 'NOMINA', 'CENTRO DE COSTO', 'CARGO', 'SUB CARGO', 'ESTADO'], ...pend.map(p => [p.cedula, p.nombre, p.nomina, p.cc, p.cargo, p.subcargo, esPasivo(p) ? 'PASIVO' : 'ACTIVO'])], widths: [12, 36, 14, 18, 26, 26, 10] }]);
-    $('#rgOk').onclick = () => { DB.respaldoPersonal = { ts: new Date().toISOString(), motivo: 'antes de regularizar cargos', personal: JSON.parse(JSON.stringify(DB.personal)) }; for (const { p, mz } of cambios) { p.cargo = mz.c; p.subcargo = mz.s; } audit('Cargos regularizados según matriz', cambios.length + ' ajustes · ' + pend.length + ' sin equivalencia'); reindex(); save(); closeModal(); toast(cambios.length + ' cargos regularizados'); renderPersonal(); };
   });
 }
 async function importListado(f) {
@@ -4062,7 +4054,7 @@ async function importListado(f) {
     if (hi < 0) throw new Error('No se encontró la columna CEDULA');
     const H = rows[hi].map(norm), map = {}; LISTADO_COLS.forEach(([k, h]) => { if (k) { const i = H.indexOf(norm(h)); if (i >= 0) map[k] = i; } });
     [['estado', 'ESTADO'], ['motivoSalida', 'MOTIVO DE SALIDA']].forEach(([k, h]) => { const i = H.indexOf(norm(h)); if (i >= 0) map[k] = i; });
-    let nuevos = 0, act = 0;
+    let nuevos = 0, act = 0, nomFix = 0; const ixM = mzIndice(); // la nómina la define el sub cargo (matriz de cargos)
     for (const r of rows.slice(hi + 1)) {
       let ced = String(r[map.cedula] ?? '').trim(); if (!ced) continue; if (/^\d{9}$/.test(ced)) ced = '0' + ced;
       const rec = {};
@@ -4072,12 +4064,12 @@ async function importListado(f) {
         if (['nombre', 'estadoCivil', 'nivelEstudios', 'tipoVivienda', 'provincia', 'canton', 'parroquia'].includes(k)) v = norm(v);
         rec[k] = v;
       }
-      rec.cedula = ced; if (rec.estado) rec.estado = /^(A|ACTIVO)$/i.test(rec.estado) ? 'A' : 'I'; if (rec.estado === 'A') { rec.fSalida = ''; rec.motivoSalida = ''; } if (rec.fSalida) rec.estado = 'I'; if (rec.fIngreso && !rec.fIngresoReal) rec.fIngresoReal = rec.fIngreso; { const mz = matrizDe(rec.subcargo, rec.nomina || IX.pByCed.get(ced)?.nomina) || matrizDe(rec.cargo, rec.nomina); if (mz) { rec.cargo = mz.c; rec.subcargo = mz.s; } }
+      rec.cedula = ced; if (rec.estado) rec.estado = /^(A|ACTIVO)$/i.test(rec.estado) ? 'A' : 'I'; if (rec.estado === 'A') { rec.fSalida = ''; rec.motivoSalida = ''; } if (rec.fSalida) rec.estado = 'I'; if (rec.fIngreso && !rec.fIngresoReal) rec.fIngresoReal = rec.fIngreso; { const q = { ...(IX.pByCed.get(ced) || {}), ...rec }; if (esContrP(q)) { const mz = matrizDe(rec.subcargo, q.nomina) || matrizDe(rec.cargo, rec.nomina); if (mz) { rec.cargo = mz.c; rec.subcargo = mz.s; } } else { const R = mzResolver(q, ixM); if (R.mz) { rec.cargo = R.mz.c; rec.subcargo = R.mz.s; } if (R.n && !esPasivo(q)) { if (R.n !== norm(q.nomina)) nomFix++; rec.nomina = R.n; } } }
       const ex = IX.pByCed.get(ced); if (ex) { Object.assign(ex, rec); act++; } else { DB.personal.push({ estado: 'A', horas: 1, sueldo: DB.config.sbu, d13: 'NO', d14: 'NO', fr: 'NO', ...rec }); nuevos++; }
     }
     let fx = 0; for (const p of DB.personal) { let c = false; if (p.fIngreso && conContrato(p.contrato) && p.fIess !== p.fIngreso) { p.fIess = p.fIngreso; c = true; } if (p.fIngreso && !p.fIngresoReal) { p.fIngresoReal = p.fIngreso; c = true; } if (c) fx++; } // F. IESS = F. ingreso al sistema; F. real igual si no tiene otra
-    audit('Listado de personal importado', `${f.name}: ${nuevos} nuevos, ${act} actualizados, ${fx} fechas de ingreso unificadas`);
-    reindex(); save(); toast(`Listado importado: ${nuevos} nuevos, ${act} actualizados, ${fx} fechas unificadas`); renderPersonal();
+    audit('Listado de personal importado', `${f.name}: ${nuevos} nuevos, ${act} actualizados, ${fx} fechas de ingreso unificadas, ${nomFix} nóminas ajustadas a la matriz`);
+    reindex(); save(); toast(`Listado importado: ${nuevos} nuevos, ${act} actualizados, ${fx} fechas unificadas, ${nomFix} nóminas ajustadas a la matriz`); renderPersonal();
   } catch (err) { await avisar('No se pudo importar: ' + err.message); }
 }
 /* ---------- ficha en tres etapas ---------- */
@@ -4112,10 +4104,10 @@ function editPersona(ced, tab) {
      <label class="f">Apellidos completos<input type="text" name="apellidos" value="${esc(ape)}"></label><label class="f">Nombres completos<input type="text" name="nombres" value="${esc(nom)}"></label>
      ${F('genero', 'Género', 'sel', [{v: 'M', l: 'Masculino'}, {v: 'F', l: 'Femenino'}])}
      <label class="f">Centro de costo<select name="cc"><option value="">— seleccione —</option><optgroup label="Centros de costo">${uniq([...ccEmpresa, 'COSECHA']).map(c => opt(c, c, c === p.cc)).join('')}</optgroup>${ccContr.length ? `<optgroup label="Contratistas">${ccContr.map(c => opt(c, c, c === p.cc)).join('')}</optgroup>` : ''}</select></label>
-     <span id="lbNom" style="display:contents">${F('nomina', 'Nómina', 'sel', verAdmin() ? ['OPERATIVA', 'ADMINISTRATIVA'] : ['OPERATIVA'])}</span>
      <label class="f">Sub cargo (matriz de cargos)<select name="subcargo"></select><span class="small muted" id="subMsg"></span></label>
      <label class="f">Cargo (según matriz de cargos)<input type="text" name="cargo" value="${esc(p.cargo || '')}" readonly data-ro="1" style="background:#f4f6f8" title="Se completa al elegir el sub cargo"></label>
-</div>
+     <label class="f" id="lbNomina">Nómina (según matriz de cargos)<input type="text" name="nomina" value="${esc(nuevo ? '' : p.nomina || '')}" readonly data-ro="1" style="background:#f4f6f8;font-weight:650" title="La define el sub cargo"></label>
+</div><div id="condMsg" class="note small hide" style="margin-top:8px"></div>
      <div id="contrMsg" class="note small hide">Colaborador de contratista: solo se registran identificación, cargo, centro de costo y el contratista con el que se le paga. Si no tiene cédula ni pasaporte, deje el documento vacío y el sistema genera un código único (${esc(codigoContr())}). No aparece en los datos de empleado ni de empresa/IESS.</div>`, 'p1')}
    ${paso(2, 'Datos del trabajador', 'Información personal que la empresa resguarda, empresa y tipo de contrato', `
      <div class="small" style="font-weight:700;margin:4px 0">Datos personales</div><div class="fgrid">${['fNac', 'lugarNac', 'estadoCivil', 'tipoSangre', 'nivelEstudios', 'tipoVivienda', 'provincia', 'canton', 'parroquia', 'direccion', 'referencia', 'celular', 'telefono2', 'correo', 'licencia', 'tipoDiscap', 'pctDiscap', 'contactoEmerg', 'celEmerg'].map(FF).join('')}</div>
@@ -4154,7 +4146,7 @@ function editPersona(ced, tab) {
     const flujo = () => {
       const cond = g('condicion').value, contr = cond === 'CONTRATISTA', emp = cond === 'EMPRESA';
       const okId = validaId(), p1 = !!cond && okId && g('apellidos').value.trim() && g('nombres').value.trim() && g('genero').value && g('cargo').value.trim() && g('cc').value && (!contr || g('contratista').value);
-      $('#contrMsg').classList.toggle('hide', !contr); $('#lbNom')?.classList.toggle('hide', contr); $('#lbContr').classList.toggle('hide', !contr); $('#p2')?.classList.toggle('hide', !emp); /* la ficha siguiente aparece solo al elegir «Empleado de la empresa» */
+      $('#contrMsg').classList.toggle('hide', !contr); $('#lbNomina')?.classList.toggle('hide', contr); $('#lbContr').classList.toggle('hide', !contr); $('#p2')?.classList.toggle('hide', !emp); /* la ficha siguiente aparece solo al elegir «Empleado de la empresa» */
       setPaso('p1', true, !cond ? '<span class="pill wa">ELIJA LA CONDICIÓN</span>' : p1 ? '<span class="pill ok">COMPLETO</span>' : '<span class="pill wa">PENDIENTE</span>');
       const on2 = emp; setPaso('p2', on2, (g('fNac').value && g('fIngresoReal').value && g('contrato').value) ? '<span class="pill ok">COMPLETO</span>' : '<span class="pill wa">PENDIENTE</span>');
       const on3 = on2 && conContrato(g('contrato').value);
@@ -4168,15 +4160,22 @@ function editPersona(ced, tab) {
       const tabCg = $('#ptabs [data-pt="cargas"]'); if (tabCg) tabCg.classList.toggle('hide', !on3);
       setPaso('p3', on3, !on2 ? '<span class="pill nd">NO APLICA</span>' : on3 ? ((N(g('sueldo').value) > 0 && g('fIess').value) ? '<span class="pill ok">COMPLETO</span>' : '<span class="pill wa">PENDIENTE</span>') : '<span class="pill nd">SOLO INDEFINIDO / T. PARCIAL</span>');
     };
-    const subSel = () => { const s = g('subcargo'); if (!s || s.tagName !== 'SELECT') return; const cur = s.dataset.ini ? s.value : (p.subcargo || ''); s.dataset.ini = 1; const a = areaCargo(g('nomina')?.value, g('cc')?.value, g('condicion')?.value === 'CONTRATISTA'); s.innerHTML = subcargoSelHTML(a, cur); const mz = s.value ? matrizDe(s.value, g('nomina')?.value) : null, okA = mzPermitido(mz, a, p.subcargo); if (g('cargo')) g('cargo').value = okA ? mz.c : (s.value ? (p.cargo || '') : ''); if ($('#subMsg')) $('#subMsg').innerHTML = 'Cargos ' + AREA_LBL[a] + ' según la matriz' + (s.value && !okA ? ' · <b class="c-cr">elija un sub cargo de la lista</b>' : ''); flujo(); };
-    subSel(); form.addEventListener('change', e => { if (['nomina', 'cc', 'condicion', 'subcargo'].includes(e.target.name)) subSel(); });
+    /* el sub cargo define cargo y nómina; aplicar = true (cambio del usuario o ficha nueva) también pone las condiciones de esa nómina */
+    const mzSel = () => { const o = g('subcargo').selectedOptions[0], i = o?.dataset.i; return i === undefined ? null : mzAll()[+i]; };
+    const subSel = aplicar => { const s = g('subcargo'), contr = g('condicion').value === 'CONTRATISTA', prev = s.dataset.ini ? mzSel() : null; const cur = s.dataset.ini ? s.value : (p.subcargo || ''), nom = s.dataset.ini ? (prev?.n || g('nomina').value) : p.nomina; s.dataset.ini = 1;
+      s.innerHTML = subcargoNomHTML(g('cc').value, contr, cur, nom); const mz = mzSel(), c = mz && !contr ? condCargo(mz, g('contrato').value) : null, noAf = !!g('contrato').value && !conContrato(g('contrato').value);
+      g('cargo').value = mz ? mz.c : (s.value ? (p.cargo || '') : ''); g('nomina').value = contr ? 'CONTRATISTA' : mz ? mz.n : (nuevo ? '' : p.nomina || '');
+      if (aplicar && c) ['d13', 'd14'].forEach(k => { if (c[k] || nuevo) g(k).value = c[k] || 'NO'; });
+      $('#subMsg').innerHTML = s.value && !mz ? '<b class="c-cr">elija un sub cargo de la lista</b>' : 'Define el cargo y la nómina';
+      $('#condMsg').classList.toggle('hide', !c); if (c) $('#condMsg').innerHTML = `<b>Nómina ${esc(mz.n)}</b> · Pago: ${esc(COND_PAGO[mz.n] || '')} · ${noAf && !c.d13 && !c.d14 ? 'sin décimos por el tipo de contrato' : condPar(c) + (noAf ? ' (se pagan en el rol por ser contrato eventual)' : '')}${!nuevo && p.nomina && p.nomina !== mz.n ? `<br><b class="c-cr">La ficha guardada dice ${esc(p.nomina)}; al guardar quedará ${esc(mz.n)}.</b>` : ''}`;
+      flujo(); };
+    subSel(nuevo); form.addEventListener('change', e => { if (['cc', 'condicion', 'subcargo', 'contrato'].includes(e.target.name)) subSel(e.target.name === 'subcargo' || e.target.name === 'contrato' || nuevo); });
     form.addEventListener('input', flujo); form.addEventListener('change', e => {
       if (e.target.name === 'contrato' && conContrato(e.target.value)) { if (/PARCIAL/.test(norm(e.target.value)) && N(g('horas').value) >= 1) g('horas').value = 0.5; g('fIess').value = g('fIngreso').value || g('fIess').value || g('fIngresoReal').value; ['d13', 'd14'].forEach(k => g(k).value = g(k).value || 'NO'); }
       if (e.target.name === 'fIngresoReal' && !g('fIngreso').value) g('fIngreso').value = e.target.value;
       if (e.target.name === 'fIngreso' && g('fIess') && e.target.value && conContrato(g('contrato').value)) g('fIess').value = e.target.value;
       if (e.target.name === 'fIess' && e.target.value && g('fIngreso') && !g('fIngreso').disabled) g('fIngreso').value = e.target.value;
       if (e.target.name === 'actSectorial') { const m = DB.personal.find(x => x.actSectorial === e.target.value && x.codSectorial); if (m && !g('codSectorial').value) g('codSectorial').value = m.codSectorial; }
-      if (e.target.name === 'cc' && EMP_CC.includes(e.target.value) && !g('cargo').value) g('cargo').value = 'TRABAJADOR DE EMPAQUE';
       flujo();
     });
     flujo();
@@ -4201,7 +4200,7 @@ function editPersona(ced, tab) {
       if ((!fd.genero || !fd.cargo || !fd.cc) && falta('Paso 1: falta género, cargo o centro de costo.', 'p1')) return;
       fd.cargo = norm(fd.cargo);
       const contr = fd.condicion === 'CONTRATISTA', contrN = fd.contratista; delete fd.condicion; delete fd.contratista;
-      { const nm = contr ? 'OPERATIVA' : fd.nomina, ar = areaCargo(nm, fd.cc, contr), mz = matrizDe(fd.subcargo, nm); if (!mzPermitido(mz, ar, p.subcargo)) return err('El sub cargo debe elegirse de la matriz de cargos (cargos ' + AREA_LBL[ar] + ' para esta nómina y centro de costo).', 'p1'); fd.cargo = mz.c; fd.subcargo = mz.s; }
+      const mzF = mzSel(); if (!mzF) return err('Elija el sub cargo de la lista (matriz de cargos): con él se definen el cargo y la nómina.', 'p1'); fd.cargo = mzF.c; fd.subcargo = mzF.s; if (!contr) fd.nomina = mzF.n;
       if (contr) { if (!contrN) return err('Seleccione el contratista con el que se registran sus pagos.', 'p1'); if (nuevo && !fd.cedula) fd.cedula = codigoContr();
         Object.assign(fd, { empresa: contrN, nomina: 'CONTRATISTA', contrato: 'CONTRATISTA', horas: 1, sueldo: 0, d13: 'NO', d14: 'NO', fr: 'NO', docTipo: /^CT-/.test(fd.cedula) ? 'CODIGO' : /^\d{10}$/.test(fd.cedula) ? 'CEDULA' : 'PASAPORTE' }); }
       else {
@@ -4210,7 +4209,7 @@ function editPersona(ced, tab) {
         if (fd.nomina === 'ADMINISTRATIVA' && !verAdmin()) return err('Su perfil no puede registrar personal administrativo.', 'p2');
         fd.fIngreso = fd.fIngreso || p.fIngreso || fd.fIngresoReal || fd.fIess; if (conContrato(fd.contrato) && fd.fIngreso) fd.fIess = fd.fIngreso; if (!fd.fIngresoReal) fd.fIngresoReal = fd.fIngreso; // F. ingreso al sistema = F. IESS; la F. real solo cambia si es distinta
         if (conContrato(fd.contrato)) { fd.horas = N(fd.horas) || 1; fd.sueldo = N(fd.sueldo); fd.vacTomados = fd.vacTomados === '' ? '' : N(fd.vacTomados); fd.vacSaldoIni = fd.vacSaldoIni === '' ? '' : N(fd.vacSaldoIni); if ((!(fd.sueldo > 0) || !fd.fIess) && falta('Paso 3: falta el sueldo o la fecha de aviso de entrada al IESS (los beneficios se calculan con esos datos).', 'p3')) return; }
-        else Object.assign(fd, { horas: N(p.horas) || 1, sueldo: N(fd.sueldo) || N(p.sueldo) || DB.config.sbu, d13: 'NO', d14: 'NO', fr: 'NO', fIess: '' });
+        else Object.assign(fd, { horas: N(p.horas) || 1, sueldo: N(fd.sueldo) || N(p.sueldo) || DB.config.sbu, d13: 'NO', d14: 'NO', fr: 'NO', fIess: '' }, esEvAdm(fd) ? (p.decExc ? { d13: p.d13 || 'NO', d14: p.d14 || 'NO' } : (c => ({ d13: c.d13 || p.d13 || 'NO', d14: c.d14 || p.d14 || 'NO' }))(condCargo(mzF, fd.contrato))) : {});
         fd.fIngreso = fd.fIngreso || p.fIngreso || fd.fIngresoReal;
         fd.pctDiscap = fd.pctDiscap === '' || fd.pctDiscap == null ? '' : N(fd.pctDiscap);
         ['estadoCivil', 'nivelEstudios', 'tipoVivienda', 'provincia', 'canton', 'parroquia', 'lugarNac', 'subcargo'].forEach(k => { if (fd[k]) fd[k] = norm(fd[k]); });
@@ -4218,12 +4217,17 @@ function editPersona(ced, tab) {
       if (fd.fSalida && !fd.motivoSalida && falta('Falta la causa de salida.', 'pSal')) return;
       if (fd.fSalida && fd.motivoSalida && conContrato(fd.contrato) && !CAUSAS_MDT.some(([x]) => x === fd.motivoSalida) && (!p0 || fd.motivoSalida !== p0.motivoSalida)) return err('Para contrato indefinido o a tiempo parcial la causa de salida debe ser una de las causales legales del MDT.', 'pSal');
       if (fd.fSalida) fd.estado = 'I'; else if (!nuevo && fd.estado === 'I' && !fd.fSalida) fd.estado = 'I';
+      if (!contr && conContrato(fd.contrato)) { // décimos distintos a la condición de la nómina: solo con motivo registrado
+        const dif = condDif(fd, mzF), toco = nuevo || ['d13', 'd14'].some(k => (fd[k] || 'NO') !== (p0[k] || 'NO'));
+        if (dif.length && toco) { const m = await pedir(`${fd.nombre}: la nómina ${mzF.n} indica ${condPar(condCargo(mzF, fd.contrato))}.\n\nPara guardar una modalidad distinta, indique el motivo (por ejemplo, la solicitud escrita del trabajador y su fecha):`, p.decExc?.nota || ''); if (m === null) return; if (!String(m).trim()) return err('Indique el motivo de la excepción de décimos o use la condición de la nómina.', 'p3'); fd.decExc = { nota: String(m).trim(), u: USR?.usuario || '', ts: new Date().toISOString() }; audit('Excepción de décimos', `${fd.cedula || ced} ${fd.nombre} · ${fd.decExc.nota}`); }
+        else if (!dif.length && p.decExc) fd.decExc = null; }
+      if (!nuevo && !contr && p0.nomina && !esContrP(p0) && p0.nomina !== fd.nomina) { if (!await confirmar(`${fd.nombre} pasa de la nómina ${p0.nomina} a la ${fd.nomina}.\n\nEl mes abierto se calculará con la nueva nómina (${COND_PAGO[fd.nomina].toLowerCase()}). Los meses cerrados no cambian. ¿Continuar?`)) return; audit('Cambio de nómina', `${fd.cedula || ced} ${fd.nombre}: ${p0.nomina} → ${fd.nomina} (${fd.cargo} / ${fd.subcargo})`); }
       if (avisos.length && !await confirmar('La ficha tiene datos incompletos:\n\n• ' + avisos.join('\n• ') + '\n\n¿Guardar los cambios de todos modos? Los cálculos usarán los datos que haya.')) return;
       if (!nuevo && !contr && p0.contrato && norm(p0.contrato) !== norm(fd.contrato)) { // cambio de contrato: se guarda el tramo anterior con sus condiciones
         const desde = (conContrato(fd.contrato) ? fd.fIess : '') || todayIso(), ini0 = p0.contDesde || p0.fIngreso || p0.fIngresoReal || desde;
         if (desde <= ini0) return err(`El nuevo contrato debe iniciar después del ${fmtDate(ini0)} (inicio del contrato anterior).`, 'p3');
         if (!await confirmar(`Cambio de contrato de ${fd.nombre}:\n\n${p0.contrato} del ${fmtDate(ini0)} al ${fmtDate(addDays(desde, -1))}\n${fd.contrato} desde el ${fmtDate(desde)}\n\nEl histórico se mantiene: los pagos y roles hasta el ${fmtDate(addDays(desde, -1))} se calculan como ${p0.contrato.toLowerCase()}.`)) return;
-        const h = { desde: ini0, hasta: addDays(desde, -1), u: USR?.usuario || '', ts: new Date().toISOString() }; for (const k of COND_KEYS) h[k] = p0[k] ?? ''; if (!conContrato(p0.contrato)) Object.assign(h, { d13: 'NO', d14: 'NO', fr: 'NO' });
+        const h = { desde: ini0, hasta: addDays(desde, -1), u: USR?.usuario || '', ts: new Date().toISOString() }; for (const k of COND_KEYS) h[k] = p0[k] ?? ''; if (!conContrato(p0.contrato) && !esEvAdm(p0)) Object.assign(h, { d13: 'NO', d14: 'NO', fr: 'NO' });
         fd.histCont = [...(p0.histCont || []), h]; fd.contDesde = desde; audit('Cambio de contrato', `${fd.cedula || ced} ${fd.nombre}: ${p0.contrato} → ${fd.contrato} desde ${desde}`); }
       fd._mod = true;
       const salida = !nuevo && fd.fSalida && !p0.fSalida;
@@ -4501,6 +4505,141 @@ function aplicarAltas() {
     const p = { ...a.nuevo, origen: a.id }; const m = DB.personal.find(q => q.cargo === p.cargo && q.codSectorial); if (m) { p.codSectorial = m.codSectorial; p.actSectorial = m.actSectorial || ''; }
     DB.personal.push(p); n++; try { audit('Colaborador agregado', `${p.cedula} ${p.nombre} · ${p.cargo} · ${p.cc} · ingreso ${p.fIngreso}`); } catch (e) { } }
   if (n) reindex(); return n;
+}
+
+/* =====================================================================
+   REGLA DE NÓMINA SEGÚN LA MATRIZ DE CARGOS
+   El sub cargo define cargo y nómina; la nómina define las condiciones
+   generales (13ro y 14to). Un cargo de la matriz puede tener su propia
+   condición (r.d13 / r.d14) y una persona su excepción documentada (p.decExc).
+   ===================================================================== */
+const COND_NOM_DEF = { OPERATIVA: { d13: 'SI', d14: 'SI' }, ADMINISTRATIVA: { d13: 'NO', d14: 'NO', e13: 'SI', e14: 'SI' } }; // e13/e14 = administrativos con contrato eventual o facturación · // NO = acumula · SI = mensualiza · '' = según cada ficha
+const COND_OPC = [{ v: 'NO', l: 'Se acumula' }, { v: 'SI', l: 'Se mensualiza' }, { v: '', l: 'Según cada ficha' }];
+const COND_PAGO = { OPERATIVA: 'Semanal, por labores registradas; la última semana del corte se paga a fin de mes', ADMINISTRATIVA: 'Mensual, sueldo fijo con anticipo de quincena' };
+const condNomina = n => ({ ...(COND_NOM_DEF[n] || { d13: '', d14: '' }), ...(DB.config.condNomina?.[n] || {}) });
+const esEvAdm = p => norm(p?.nomina) === 'ADMINISTRATIVA' && /EVENTUAL|FACTURACI/.test(norm(p?.contrato)); // administrativo eventual o por facturación: décimos pagados en el rol
+const pagaDecRol = p => esAfiliado(p) || esEvAdm(p);
+const condCargo = (mz, contrato) => { const g = condNomina(mz.n); if (contrato && !conContrato(contrato)) return esEvAdm({ nomina: mz.n, contrato }) ? { d13: g.e13 || '', d14: g.e14 || '' } : { d13: '', d14: '' }; return { d13: mz.d13 || g.d13, d14: mz.d14 || g.d14 }; };
+const condTxt = v => v === 'NO' ? 'se acumula' : v === 'SI' ? 'se mensualiza' : 'según ficha';
+const condPar = c => c.d13 === c.d14 ? `13ro y 14to: ${c.d13 === 'NO' ? 'se acumulan' : c.d13 === 'SI' ? 'se mensualizan' : 'según cada ficha'}` : `13ro: ${condTxt(c.d13)} · 14to: ${condTxt(c.d14)}`;
+const condDif = (p, mz) => { const c = condCargo(mz, p.contrato); return ['d13', 'd14'].filter(k => c[k] && (p[k] || 'NO') !== c[k]); };
+const mzIndice = () => mzAll().map(r => ({ r, s: norm(r.s), s1: norm(r.s).replace(/S$/, ''), c: norm(r.c) }));
+/* Fila de la matriz que corresponde a la persona. n = nómina que debe tener; mz = sub cargo; por = motivo si hay que revisarla a mano */
+const MZ_FIRME = ['ANOTADORA DE CINTA']; // RRHH: siempre administrativa, aunque el cargo registrado sea operativo
+function mzResolver(p, ix = mzIndice()) {
+  const nom = norm(p.nomina), car = norm(p.cargo), busca = t => { const k = mzKey(t), k1 = k.replace(/S$/, ''); return k ? ix.filter(x => x.s === k || x.s1 === k1) : []; };
+  let L = busca(p.subcargo); if (!L.length && !norm(p.subcargo)) L = busca(p.cargo);
+  const C = ix.filter(x => x.c === car), nC = uniq(C.map(x => x.r.n));
+  if (!L.length) return nC.length === 1 ? { n: nC[0], mz: null, por: 'El sub cargo no está en la matriz' } : { n: '', mz: null, por: norm(p.subcargo) ? 'El sub cargo no está en la matriz' : 'Falta el sub cargo' };
+  const act = L.filter(x => !x.r.bloq), noms = uniq(L.map(x => x.r.n)); let x;
+  if (noms.length === 1) { x = act[0] || L[0]; if (nC.length && !nC.includes(x.r.n) && !MZ_FIRME.includes(x.s)) return { n: '', mz: null, por: `El cargo es ${nC.join(' / ')} y el sub cargo es ${x.r.n}` }; }
+  else { const M = L.filter(y => y.c === car), nM = uniq(M.map(y => y.r.n)); x = nM.length === 1 ? M[0] : L.find(y => y.r.n === nom); if (!x) return { n: '', mz: null, por: 'El sub cargo existe en las dos nóminas: elija cuál corresponde' }; }
+  return { n: x.r.n, mz: x.r, por: '' };
+}
+/* ---------- Sub cargo según las labores reportadas ----------
+   Cada labor equivale a un sub cargo: 1) cargo con el que se programó, 2) Parámetros › Labores por cargo, 3) equivalencias de abajo,
+   4) sub cargo más frecuente entre los compañeros que hacen esa labor. Gana el sub cargo con más días. */
+const LAB_SUB = { EM17: 'ASPIRADOR', EM07: 'BOTADOR DE CARTON', EM06: 'LLENADOR DE PLATOS', EM27: 'ETIQUETADOR', EM14: 'TAPADOR DE CARTON', EM16: 'FUMIGADOR', EM16A: 'FUMIGADOR', EM03: 'PESADOR', EM08: 'PEGADOR DE CARTON', EM01: 'DESMANADOR', EM10: 'SANEADOR', EM05: 'EMBALADOR', EM04: 'DESFLORADOR', EM12: 'LAVADOR DE RACIMOS', EM02: 'SACADOR DE TALLOS', EM11: 'PASADOR DE BANDEJAS', EM09: 'SACADOR DE PROTECTORES', EM17C: 'SACADOR DE PROTECTORES', EM19: 'LIMPIEZA Y SERVICIOS', EM17A: 'LIMPIEZA Y SERVICIOS', EM17B: 'LIMPIEZA Y SERVICIOS',
+  LC16A: 'TRABAJADOR DE FERTILIZACION', LC16B: 'TRABAJADOR DE FERTILIZACION', LC16C: 'TRABAJADOR DE FERTILIZACION', LC16D: 'TRABAJADOR DE FERTILIZACION', LC16E: 'TRABAJADOR DE FERTILIZACION', LC31A: 'TRABAJADOR DE FERTILIZACION', RE01: 'TRABAJADOR DE FERTILIZACION', RE12: 'TRABAJADOR DE FERTILIZACION', RE16: 'BOMBERO', RE19: 'BOMBERO', RE23: 'REGADOR', RE04: 'CONTROLADOR DE MALEZA', RE07: 'DESHOJADOR', RE08: 'DESHOJADOR', LC07C: 'DESHOJADOR', RE10: 'LOTERO', RE11: 'LOTERO', RE27: 'SELECTOR', RE17: 'DESCHANTADOR', SA05B: 'GUARDIA', SA19: 'AYUDANTE DE MAYORDOMO', SA15: 'ALBAÑIL', SA15A: 'OFICIAL DE ALBAÑIL' };
+const LAB_DIAS = 90, LAB_MIN = 3, LAB_PCT = 0.6; // ventana reciente (si no alcanza, todo el historial) y umbral para darlo por claro
+function subLabIndice() {
+  const op = new Map(mzAll().filter(r => r.n === 'OPERATIVA' && !r.bloq).map(r => [norm(r.s), r])), por = new Map(), com = new Map(), hoy = todayIso();
+  for (const l of DB.labores) { if (!l.ced || l.f > hoy || areaDe(l.cod) === 'NOVEDAD') continue; const c = String(l.cod || '').toUpperCase(); if (!por.has(l.ced)) por.set(l.ced, []); por.get(l.ced).push(l);
+    const s = norm(IX.pByCed.get(l.ced)?.subcargo); if (op.has(s)) { if (!com.has(c)) com.set(c, new Map()); const m = com.get(c); if (!m.has(s)) m.set(s, new Set()); m.get(s).add(l.ced); } }
+  return { op, por, com, de(l) { const c = String(l.cod || '').toUpperCase(); for (const v of [l.cargoProg, IX.codCargo.get(c), LAB_SUB[c]]) { const r = v && op.get(norm(v)); if (r) return r; } const m = com.get(c); if (!m) return null; const o = [...m].sort((a, b) => b[1].size - a[1].size), t = sum(o, x => x[1].size); return o[0][1].size >= 2 && o[0][1].size / t >= .5 ? op.get(o[0][0]) : null; } };
+}
+function subSegunLabores(p, X) {
+  const T = X.por.get(p.cedula) || [], lim = addDays(todayIso(), -LAB_DIAS), nd = L => new Set(L.map(l => l.f)).size; let L = T.filter(l => l.f >= lim); const rec = nd(L) >= LAB_MIN; if (!rec) L = T;
+  const S = new Map(), C = new Map(); for (const l of L) { const r = X.de(l); if (r) { if (!S.has(r)) S.set(r, new Set()); S.get(r).add(l.f); } const c = String(l.cod || '').toUpperCase(); if (!C.has(c)) C.set(c, { lab: l.lab || IX.tar.get(c)?.labor || c, d: new Set() }); C.get(c).d.add(l.f); }
+  const O = [...S].map(([r, d]) => ({ r, d: d.size })).sort((a, b) => b.d - a.d), dias = nd(L), top = O[0], ar = cargosArea(areaCargo('OPERATIVA', p.cc, false)), area = !!top && ar.includes(top.r);
+  const pct = top ? top.d / dias : 0, emp = O[1] && O[1].d === top.d;
+  return { mz: top?.r || null, dias, d: top?.d || 0, pct, rec, claro: !!top && area && !emp && top.d >= LAB_MIN && pct >= LAB_PCT, ult: L.reduce((m, l) => l.f > m ? l.f : m, ''),
+    nota: !T.length ? 'Sin labores registradas' : !top ? 'Sus labores no equivalen a un sub cargo' : !area ? 'El sub cargo no es del área de su centro de costo' : emp ? 'Mismos días en ' + O[0].r.s + ' y ' + O[1].r.s : top.d < LAB_MIN ? 'Pocos días registrados' : pct < LAB_PCT ? 'Labores variadas' : '',
+    det: [...C].map(([c, x]) => ({ c, lab: x.lab, d: x.d.size })).sort((a, b) => b.d - a.d) };
+}
+const detLab = q => q.det.slice(0, 3).map(x => `${x.lab} (${x.d} d)`).join(' · ') + (q.det.length > 3 ? ` · +${q.det.length - 3}` : '');
+function revisarNomina() {
+  let X; const ix = mzIndice(), out = { cambios: [], dec: [], pend: [], exc: [], pas: [], sub: [], ok: 0, tot: 0 };
+  for (const p of DB.personal) {
+    if (esContrP(p) || !verPersona(p)) continue;
+    const R = mzResolver(p, ix), txt = R.mz && (p.cargo !== R.mz.c || p.subcargo !== R.mz.s);
+    if (esPasivo(p)) { if (txt && R.n === norm(p.nomina)) out.pas.push({ p, ...R }); continue; }
+    out.tot++; let bien = true;
+    if (R.n === 'ADMINISTRATIVA' && !verAdmin()) { out.pend.push({ p, por: 'La matriz lo ubica en la nómina administrativa: debe revisarlo un usuario con ese acceso' }); continue; }
+    if (R.n && (R.n !== norm(p.nomina) || txt)) { out.cambios.push({ p, ...R }); bien = false; }
+    if (!R.mz && !norm(p.subcargo) && norm(p.nomina) !== 'ADMINISTRATIVA') { X = X || subLabIndice(); out.sub.push({ p, q: subSegunLabores(p, X) }); bien = false; }
+    else if (!R.mz) { out.pend.push({ p, por: R.por }); bien = false; }
+    else if (!esRepLegal(p) && condDif(p, R.mz).length) { if (p.decExc) out.exc.push({ p, mz: R.mz }); else { out.dec.push({ p, mz: R.mz }); bien = false; } }
+    if (bien) out.ok++;
+  }
+  const o = (a, b) => (norm(a.p.nomina) === a.n) - (norm(b.p.nomina) === b.n) || a.p.nombre.localeCompare(b.p.nombre); out.cambios.sort(o); return out;
+}
+function regularizarCargos() {
+  const R = revisarNomina(), hoy = todayIso(), ini = hoy.slice(0, 8) + '01', lab = new Map(); DB.labores.forEach(l => { if (l.ced && l.f >= ini && l.f <= hoy) lab.set(l.ced, (lab.get(l.ced) || 0) + 1); });
+  const nN = R.cambios.filter(x => x.n !== norm(x.p.nomina)).length, cx = p => esc((p.cargo || '—') + ' / ' + (p.subcargo || '—')), dst = x => x.mz ? x.mz.c + ' / ' + x.mz.s : (x.p.cargo || '—') + ' / ' + (x.p.subcargo || '—');
+  const nm = x => x.n !== norm(x.p.nomina) ? `<b class="c-cr">${esc(x.p.nomina || '—')}</b> → <b>${esc(x.n)}</b>` : esc(x.n), dec = (p, c) => ['d13', 'd14'].filter(k => c[k] && (p[k] || 'NO') !== c[k]).map(k => `${k === 'd13' ? '13ro' : '14to'}: ${condTxt(p[k] || 'NO')} → <b>${condTxt(c[k])}</b>`).join('<br>');
+  const per = p => `<b>${esc(nomP(p.nombre))}</b><div class="small muted">${esc(p.cedula)} · ${esc(p.cc || '')}</div>`, tb = (h, f) => `<div class="tw" style="max-height:260px"><table class="t"><thead><tr>${h.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>${f}</tbody></table></div>`;
+  const M = mzAll(), selSub = (x, i) => { const L = cargosArea(areaCargo('OPERATIVA', x.p.cc, false)).filter(r => r.n === 'OPERATIVA'), T = x.q.mz && !L.includes(x.q.mz) ? [x.q.mz, ...L] : L; return `<select data-s3="${i}" aria-label="Sub cargo ${esc(x.p.nombre)}"><option value="">— elija —</option>${T.map(r => `<option value="${M.indexOf(r)}"${r === x.q.mz ? ' selected' : ''}>${esc(r.s)}</option>`).join('')}</select>`; };
+  modal(`<div id="rgB"><h3>Revisión de nómina y cargos según la matriz</h3><p class="sub">Se revisó a ${R.tot} colaboradores activos (sin contratistas). Nada cambia hasta que pulse «Aplicar lo marcado».</p>
+   <div class="kpis"><div class="kpi ok"><div class="l">Cumplen</div><div class="v">${R.ok}</div></div><div class="kpi ${nN ? 'cr' : 'ok'}"><div class="l">Nómina por corregir</div><div class="v">${nN}</div></div><div class="kpi ${R.cambios.length - nN ? 'wa' : 'ok'}"><div class="l">Solo nombre de cargo</div><div class="v">${R.cambios.length - nN}</div></div><div class="kpi ${R.dec.length ? 'wa' : 'ok'}"><div class="l">Décimos distintos a la regla</div><div class="v">${R.dec.length}</div></div><div class="kpi ${R.sub.length ? 'wa' : 'ok'}"><div class="l">Sin sub cargo</div><div class="v">${R.sub.length}</div></div><div class="kpi ${R.pend.length ? 'wa' : 'ok'}"><div class="l">Revisar a mano</div><div class="v">${R.pend.length}</div></div></div>
+   ${R.cambios.length ? `<h4>1. Nómina y cargo</h4><p class="small muted">Al pasar de administrativa a operativa, el mes abierto se calcula por labores: quien no tenga labores registradas en el mes saldría sin sueldo. Los meses cerrados no cambian.</p>${tb(['<input type="checkbox" id="rgT1" aria-label="Marcar todos">', 'Colaborador', 'Nómina', 'Cargo / sub cargo', 'Labores del mes'], R.cambios.map((x, i) => `<tr><td><input type="checkbox" data-r1="${i}"></td><td>${per(x.p)}</td><td>${nm(x)}</td><td>${cx(x.p)}${dst(x) !== (x.p.cargo || '—') + ' / ' + (x.p.subcargo || '—') ? '<br>→ <b>' + esc(dst(x)) + '</b>' : ''}</td><td class="n${x.n === 'OPERATIVA' && x.n !== norm(x.p.nomina) && !lab.get(x.p.cedula) ? ' c-cr' : ''}">${lab.get(x.p.cedula) || 0}</td></tr>`).join(''))}` : ''}
+   ${R.dec.length ? `<h4 style="margin-top:12px">2. Décimo tercero y décimo cuarto</h4><p class="small muted">Decida caso por caso. Para acumular debe existir la solicitud escrita del trabajador (se recibe del 1 al 15 de enero); para mantener una modalidad distinta indique el motivo y queda como excepción en su ficha.</p>${tb(['Colaborador', 'Nómina', 'Diferencia con la regla', 'Decisión', 'Solicitud / motivo'], R.dec.map((x, i) => `<tr><td>${per(x.p)}</td><td>${esc(x.mz.n)}<div class="small muted">${esc(x.p.contrato || '')}</div></td><td>${dec(x.p, condCargo(x.mz, x.p.contrato))}</td><td><select data-dq="${i}" aria-label="Decisión ${esc(x.p.nombre)}"><option value="">Pendiente</option><option value="R">Aplicar la regla</option><option value="E">Mantener como está (excepción)</option></select></td><td><input type="text" data-dm="${i}" placeholder="Ej.: solicitud del 05/01/2027" style="min-width:190px" aria-label="Motivo ${esc(x.p.nombre)}"></td></tr>`).join(''))}` : ''}
+   ${R.sub.length ? `<h4 style="margin-top:12px">3. Sub cargo según las labores reportadas</h4><p class="small muted">Vienen marcados los ${R.sub.filter(x => x.q.claro).length} casos claros (al menos ${LAB_PCT * 100} % de los días en la misma función, últimos ${LAB_DIAS} días). En los demás elija el sub cargo y márquelo.</p>${tb(['<input type="checkbox" id="rgT3" aria-label="Marcar todos">', 'Colaborador', 'Labores reportadas', 'Días', 'Sub cargo propuesto', 'Observación'], R.sub.map((x, i) => `<tr><td><input type="checkbox" data-r3="${i}"${x.q.claro ? ' checked' : ''}${x.q.mz ? '' : ' disabled'} aria-label="Asignar ${esc(x.p.nombre)}"></td><td>${per(x.p)}</td><td class="wrap small">${esc(detLab(x.q)) || '—'}</td><td class="n">${x.q.d}/${x.q.dias}</td><td>${selSub(x, i)}</td><td class="wrap small${x.q.claro ? '' : ' c-wa'}">${esc(x.q.claro ? 'Claro' + (x.q.rec ? '' : ' (historial)') : x.q.nota)}</td></tr>`).join(''))}` : ''}
+   ${R.pend.length ? `<h4 style="margin-top:12px">4. Revisar a mano</h4>${tb(['Colaborador', 'Nómina', 'Cargo / sub cargo', 'Motivo', ''], R.pend.map(x => `<tr><td>${per(x.p)}</td><td>${esc(x.p.nomina || '—')}</td><td>${cx(x.p)}</td><td class="wrap">${esc(x.por)}</td><td><button class="btn sm" data-rf="${esc(x.p.cedula)}">Abrir ficha</button></td></tr>`).join(''))}` : ''}
+   ${R.exc.length ? `<p class="small muted">${R.exc.length} colaborador(es) con excepción de décimos registrada en su ficha: no se proponen cambios.</p>` : ''}
+   ${R.pas.length ? `<label class="small" style="display:block;margin-top:8px"><input type="checkbox" id="rgPas"> Unificar también el nombre del cargo de ${R.pas.length} colaborador(es) pasivos (no cambia su nómina)</label>` : ''}
+   <div class="row" style="margin-top:12px"><button class="btn pri" id="rgOk"></button><button class="btn" id="rgX">Exportar revisión (Excel)</button><button class="btn right" id="rgC">Cerrar</button></div></div>`, () => {
+    const B = $('#rgB');
+    const deci = v => $$('[data-dq]', B).filter(e => e.value === v).map(e => ({ ...R.dec[+e.dataset.dq], nota: $(`[data-dm="${e.dataset.dq}"]`, B).value.trim() })), mar = k => $$(`[data-${k}]:checked`, B).map(e => +e.getAttribute('data-' + k)), pinta = () => { const n = mar('r1').length + mar('r3').length + deci('R').length + deci('E').length + ($('#rgPas')?.checked ? R.pas.length : 0); $('#rgOk').textContent = `Aplicar lo marcado (${n})`; $('#rgOk').disabled = !n; };
+    B.onchange = e => { if (e.target.id === 'rgT1') $$('[data-r1]', B).forEach(x => x.checked = e.target.checked); if (e.target.id === 'rgT3') $$('[data-r3]', B).forEach(x => { if (!x.disabled) x.checked = e.target.checked; }); if (e.target.dataset.s3 !== undefined) { const c = $(`[data-r3="${e.target.dataset.s3}"]`, B); c.disabled = !e.target.value; c.checked = !!e.target.value; } pinta(); }; pinta();
+    const fin = closeModal; $('#rgC').onclick = fin;
+    $$('[data-rf]', B).forEach(b => b.onclick = () => { fin(); editPersona(b.dataset.rf); });
+    $('#rgX').onclick = () => XL.write('REVISION NOMINA SEGUN MATRIZ.xlsx', [
+      { name: 'NOMINA Y CARGO', rows: [['CEDULA', 'NOMBRES', 'CENTRO DE COSTO', 'NOMINA ACTUAL', 'NOMINA MATRIZ', 'CARGO ACTUAL', 'SUB CARGO ACTUAL', 'CARGO MATRIZ', 'SUB CARGO MATRIZ', 'LABORES DEL MES'], ...R.cambios.map(x => [x.p.cedula, x.p.nombre, x.p.cc, x.p.nomina, x.n, x.p.cargo, x.p.subcargo, x.mz?.c || '', x.mz?.s || '', lab.get(x.p.cedula) || 0])], widths: [12, 36, 18, 16, 16, 26, 26, 26, 26, 10] },
+      { name: 'DECIMOS', rows: [['CEDULA', 'NOMBRES', 'NOMINA', '13RO ACTUAL', '13RO REGLA', '14TO ACTUAL', '14TO REGLA'], ...R.dec.map(x => { const c = condCargo(x.mz, x.p.contrato); return [x.p.cedula, x.p.nombre, x.mz.n, x.p.d13 || 'NO', c.d13 || 'SEGUN FICHA', x.p.d14 || 'NO', c.d14 || 'SEGUN FICHA']; })], widths: [12, 36, 16, 12, 12, 12, 12] },
+      { name: 'SUB CARGO POR LABORES', rows: [['CEDULA', 'NOMBRES', 'EMPRESA', 'CENTRO DE COSTO', 'CARGO ACTUAL', 'SUB CARGO PROPUESTO', 'CARGO MATRIZ', 'DIAS EN LA FUNCION', 'DIAS REPORTADOS', '%', 'ULTIMA LABOR', 'LABORES', 'OBSERVACION'], ...R.sub.map(({ p, q }) => [p.cedula, p.nombre, p.empresa, p.cc, p.cargo, q.mz?.s || '', q.mz?.c || '', q.d, q.dias, Math.round(q.pct * 100), fmtDate(q.ult), q.det.map(x => `${x.c} ${x.lab} (${x.d} d)`).join(' · '), q.claro ? 'CLARO' : q.nota])], widths: [12, 36, 12, 18, 26, 28, 26, 10, 10, 6, 12, 60, 34] },
+      { name: 'REVISAR A MANO', rows: [['CEDULA', 'NOMBRES', 'NOMINA', 'CENTRO DE COSTO', 'CARGO', 'SUB CARGO', 'MOTIVO'], ...R.pend.map(x => [x.p.cedula, x.p.nombre, x.p.nomina, x.p.cc, x.p.cargo, x.p.subcargo, x.por])], widths: [12, 36, 14, 18, 26, 26, 50] }]);
+    $('#rgOk').onclick = async () => {
+      const A = mar('r1').map(i => R.cambios[i]), D = deci('R'), E = deci('E'), S = mar('r3').map(i => ({ p: R.sub[i].p, q: R.sub[i].q, mz: M[+$(`[data-s3="${i}"]`, B).value] })).filter(x => x.mz), P = $('#rgPas')?.checked ? R.pas : [];
+      const sm = [...D, ...E].filter(x => !x.nota); if (sm.length) return avisar(`Indique la solicitud o el motivo de:\n\n${sm.slice(0, 12).map(x => '• ' + x.p.nombre).join('\n')}${sm.length > 12 ? '\n…' : ''}`);
+      const sin = A.filter(x => x.n === 'OPERATIVA' && norm(x.p.nomina) === 'ADMINISTRATIVA' && !lab.get(x.p.cedula));
+      if (sin.length && !await confirmar(`${sin.length} colaborador(es) pasan a la nómina operativa sin labores registradas este mes:\n\n${sin.slice(0, 12).map(x => '• ' + x.p.nombre).join('\n')}${sin.length > 12 ? '\n…' : ''}\n\nEl mes abierto se les calculará por labores. ¿Continuar?`)) return;
+      if (!await confirmar(`Se aplicarán estos cambios:\n\n• ${A.length} ficha(s) con nómina o cargo corregido\n• ${D.length} colaborador(es) pasan a la modalidad de la regla en sus décimos\n• ${E.length} excepción(es) de décimos registradas\n• ${S.length} colaborador(es) con sub cargo asignado según sus labores${P.length ? `\n• ${P.length} pasivos con nombre de cargo unificado` : ''}\n\n¿Confirma?`)) return;
+      DB.respaldoPersonal = { ts: new Date().toISOString(), motivo: 'antes de la revisión de nómina según la matriz', personal: JSON.parse(JSON.stringify(uniq([...A, ...D, ...E, ...S, ...P].map(x => x.p)))) };
+      for (const x of [...A, ...P]) mzAplicar(x.p, x.n, x.mz);
+      for (const x of S) { mzAplicar(x.p, x.mz.n, x.mz); audit('Sub cargo según labores', `${x.p.cedula} ${x.p.nombre} · ${x.mz.s} · ${detLab(x.q) || 'elegido a mano'}`); }
+      for (const x of D) { const c = condCargo(x.mz, x.p.contrato), k = condDif(x.p, x.mz); k.forEach(f => { x.p[f] = c[f]; }); audit('Décimos según la nómina', `${x.p.cedula} ${x.p.nombre} · ${k.map(f => (f === 'd13' ? '13ro ' : '14to ') + condTxt(c[f])).join(' · ')} · ${x.nota}`); }
+      for (const x of E) { x.p.decExc = { nota: x.nota, u: USR?.usuario || '', ts: new Date().toISOString() }; audit('Excepción de décimos', `${x.p.cedula} ${x.p.nombre} · ${x.nota}`); }
+      audit('Revisión de nómina según la matriz', `${A.length} fichas · ${D.length} décimos · ${E.length} excepciones · ${S.length} sub cargos por labores · ${P.length} pasivos · ${R.pend.length} por revisar a mano`);
+      reindex(); fin(); await saveNow(); toast(`Fichas actualizadas: ${uniq([...A, ...D, ...E, ...S, ...P].map(x => x.p)).length}`); if (CUR === 'param') renderParametros(PR._last); else renderPersonal();
+    };
+  });
+}
+function mzAplicar(p, n, mz) {
+  const a = `${p.nomina || '—'} · ${p.cargo || '—'} / ${p.subcargo || '—'}`; if (n && !esPasivo(p)) p.nomina = n; if (mz) { p.cargo = mz.c; p.subcargo = mz.s; }
+  audit('Nómina y cargo según la matriz', `${p.cedula} ${p.nombre}: ${a} → ${p.nomina} · ${p.cargo} / ${p.subcargo}`);
+}
+/* Lista de sub cargos de la ficha: operativos del centro de costo y administrativos. Cada opción lleva su fila de la matriz (data-i) */
+function subcargoNomHTML(cc, contr, sub, nom) {
+  const M = mzAll(), ar = areaCargo('OPERATIVA', cc, contr), k = mzKey(sub), n = norm(nom);
+  const lst = b => [...cargosArea(ar, b).filter(r => r.n === 'OPERATIVA' || r.a !== 'ADMIN' && contr), ...(contr || !verAdmin() ? [] : cargosArea('ADMIN', b))];
+  const L = lst(false), E = k ? lst(true).filter(r => mzIgual(r, k)) : [], en = E.find(r => r.n === n && !r.bloq) || E.find(r => r.n === n) || E.find(r => !r.bloq) || E[0];
+  const op = r => `<option value="${esc(r.s)}" data-i="${M.indexOf(r)}"${r === en ? ' selected' : ''}>${r.bloq ? '🔒 ' : ''}${esc(r.s)}${r.bloq ? ' (bloqueado: lo conserva)' : ''}</option>`;
+  const grp = [...groupBy(L, r => r.n + ' · ' + r.c)].sort((a, b) => b[0].split(' · ')[0].localeCompare(a[0].split(' · ')[0]) || a[0].localeCompare(b[0]));
+  return '<option value="">— seleccione el sub cargo —</option>' + (sub && !en ? `<option value="${esc(sub)}" selected>⚠ ${esc(sub)} (no corresponde a este centro de costo)</option>` : '') + (en?.bloq ? op(en) : '') + grp.map(([g, R]) => `<optgroup label="${esc(g)}">${R.map(op).join('')}</optgroup>`).join('');
+}
+/* Parámetros › Configuración: condiciones generales por nómina */
+function condNominaHTML() {
+  const R = revisarNomina(), f = n => { const c = condNomina(n), s = k => `<select data-cn="${n}" data-f="${k}" aria-label="${/13/.test(k) ? 'Décimo tercero' : 'Décimo cuarto'} ${n}${k[0] === 'e' ? ' eventual' : ''}">${COND_OPC.map(o => opt(o.v, o.l, o.v === c[k])).join('')}</select>`, es = mzAll().filter(r => r.n === n && (r.d13 || r.d14)).length;
+    return `<tr><td><b>${n}</b></td><td class="wrap">${COND_PAGO[n]}</td><td>${s('d13')}</td><td>${s('d14')}</td><td class="n">${fmt0(DB.personal.filter(p => !esPasivo(p) && p.nomina === n && !esEvAdm(p)).length)}</td><td class="n">${fmt0(R.dec.filter(x => x.mz.n === n && !(n === 'ADMINISTRATIVA' && esEvAdm({ nomina: n, contrato: x.p.contrato }))).length)}</td><td class="n">${es}</td></tr>` + (n !== 'ADMINISTRATIVA' ? '' : `<tr><td><b>${n}</b><div class="small">contrato eventual o facturación</div></td><td class="wrap">Mensual; décimos pagados en el rol</td><td>${s('e13')}</td><td>${s('e14')}</td><td class="n">${fmt0(DB.personal.filter(p => !esPasivo(p) && esEvAdm(p)).length)}</td><td class="n">${fmt0(R.dec.filter(x => x.mz.n === n && esEvAdm(x.p)).length)}</td><td></td></tr>`); };
+  const nN = R.cambios.filter(x => x.n !== norm(x.p.nomina)).length;
+  return `<h3 style="margin-top:16px">Condiciones por nómina</h3><p class="sub">El sub cargo elegido en la ficha define la nómina (Matriz de cargos) y la nómina define estas condiciones. Un cargo puede tener una condición propia en Matriz de cargos › Editar.</p>
+   <div class="tw"><table class="t"><thead><tr><th>Nómina</th><th>Forma de pago</th><th>Décimo tercero</th><th>Décimo cuarto</th><th class="n">Personal activo</th><th class="n">Décimos distintos</th><th class="n">Cargos con condición propia</th></tr></thead><tbody>${f('OPERATIVA')}${f('ADMINISTRATIVA')}</tbody></table></div>
+   <div class="row" style="margin-top:8px;align-items:center">${can('personal', 'editar') ? '<button class="btn pri" type="button" id="cnRev">Revisar registros actuales</button>' : ''}<span class="small muted">${nN} ficha(s) con nómina distinta a la matriz · ${R.sub.length} sin sub cargo · ${R.pend.length} por revisar a mano. Cambiar una condición no modifica las fichas: se aplica a los nuevos registros y se propone en la revisión.</span></div>`;
+}
+function condNominaBind(B, done) {
+  $$('[data-cn]', B).forEach(s => s.onchange = () => { const C = DB.config, n = s.dataset.cn; C.condNomina = { ...(C.condNomina || {}), [n]: { ...condNomina(n), [s.dataset.f]: s.value } }; audit('Condición de nómina modificada', `${n} · ${/13/.test(s.dataset.f) ? '13ro' : '14to'}${s.dataset.f[0] === 'e' ? ' (eventual o facturación)' : ''}: ${condTxt(s.value)}`); done(); renderParametros(PR._last); });
+  if ($('#cnRev', B)) $('#cnRev', B).onclick = regularizarCargos;
 }
 
 /* Nóminas mensuales entregadas (Compensación y Remuneraciones) Dic 2025 – Nov 2026: base oficial (SUBTOTAL APORTABLE) */
@@ -6328,11 +6467,11 @@ async function cargarRubros(file, anio, m, area, done) {
 
 /* ---------- Pestaña «Rubros del mes» (antes Novedades) ---------- */
 function adNovedades(B) {
-  adMesSel('an'); const op = AREA_T === 'OPERATIVA', S = [['mes', 'Registro del mes'], ['fijos', 'Fijos y cuotas'], ...(op ? [] : [['movi', 'Movilización']])]; if (!S.some(x => x[0] === AD.nsub)) AD.nsub = 'mes';
+  adMesSel('an'); const op = AREA_T === 'OPERATIVA', S = [['mes', 'Registro del mes'], ['fijos', 'Fijos y cuotas'], ...(op ? [] : [['movi', 'Movilización']]), ['fondos', 'Fondos de reserva']]; if (!S.some(x => x[0] === AD.nsub)) AD.nsub = 'mes';
   const e = estadoRub(RAD.anio, RAD.m), c = op && cortesDe(RAD.anio).find(x => x.m === RAD.m);
   B.innerHTML = `<div class="card noprint"><div class="row">${adMesSel('an')}${op && c ? `<label class="f">Se aplica en la semana<select id="anS">${opts(Array.from({ length: c.sFin - c.sIni + 1 }, (_, i) => c.sIni + i), semRub(RAD.anio, RAD.m))}</select></label>` : ''}<div class="tabs2" style="margin:0">${S.map(([k, l]) => `<button type="button" data-ns="${k}" class="${AD.nsub === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>${e.bloq ? `<div class="note" style="margin:8px 0 0">${esc(e.bloq)}</div>` : e.aviso ? `<div class="note" style="margin:8px 0 0">${esc(e.aviso)}</div>` : ''}</div>${avisoRubros(RAD.anio, RAD.m)}<div id="anB"></div>`;
   adMesBind('an'); if ($('#anS')) $('#anS').onchange = x => { AD.nsem = +x.target.value; reArea(); }; $$('[data-ns]', B).forEach(b => b.onclick = () => { AD.nsub = b.dataset.ns; reArea(); }); bindAvisoRubros(B, reArea);
-  ({ mes: rubMes, fijos: rubFijos, movi: rubMovi })[AD.nsub]($('#anB'));
+  ({ mes: rubMes, fijos: rubFijos, movi: rubMovi, fondos: rubFondos })[AD.nsub]($('#anB'));
 }
 const btnCarga = (id, t) => `<label class="btn" style="cursor:pointer">⬆ ${t}<input type="file" id="${id}" accept=".xlsx,.xlsm" hidden></label>`;
 const bindCarga = id => { $('#' + id).onchange = e => { const f = e.target.files[0]; e.target.value = ''; cargarRubros(f, RAD.anio, RAD.m, AREA_T, reArea); }; };
@@ -6405,6 +6544,102 @@ function renderRubrosParam(B, done) {
   $('#rpA').onclick = () => { const n = norm($('#rpN').value).replace(/[|]/g, ' ').trim(); if (!n) return toast('Escriba el nombre del rubro'); if ([...RUB_BASE, ...P].some(r => claveRub(r.n) === claveRub(n)) || RUB_ALIAS[claveRub(n)]) return toast('Ese rubro ya existe'); DB.config.rubrosPropios = [...(DB.config.rubrosPropios || []), { id: 'RP' + Date.now(), n, base: $('#rpB').value }]; audit('Rubro propio agregado', `${n} → ${$('#rpB').value}`); re(); };
   $$('[data-rpx]', B).forEach(b => b.onclick = async () => { const n = b.dataset.rpx; if ((DB.rubrosFijos || []).some(f => f.det === n)) return avisar('Hay rubros fijos con ese nombre. Termínelos primero o elija «No se usa».'); if (!await confirmar(`¿Quitar el rubro ${n}? Lo ya registrado se conserva.`)) return; DB.config.rubrosPropios = DB.config.rubrosPropios.filter(x => x.n !== n); audit('Rubro propio quitado', n); re(); });
   if (verAdmin()) movCargoUI($('#rpM'));
+}
+
+/* =====================================================================
+   FONDOS DE RESERVA: calificación de derecho del IESS (Rol › Rubros del mes)
+   Tiene derecho y no solicitó acumulación → se paga en el rol (p.fr = 'SI').
+   Tiene derecho y hay fecha de solicitud → se paga en la planilla del IESS (p.fr = 'NO').
+   Sin derecho → la ficha no se modifica (si hoy cobra en el rol, se avisa).
+   ===================================================================== */
+/* Lector mínimo de Excel 97-2003 (.xls / .xlt): primera hoja, solo valores */
+const LibroXls = {
+  libro(buf) { // contenedor OLE2 → flujo «Workbook»
+    const d = new DataView(buf), u = o => d.getUint32(o, true), SS = 1 << d.getUint16(30, true), MS = 1 << d.getUint16(32, true), LIBRE = 0xFFFFFFFA, off = s => (s + 1) * SS, fat = [], dif = [];
+    for (let i = 0; i < 109; i++) dif.push(u(76 + 4 * i)); for (let s = u(68), n = 0; s < LIBRE && n++ < 1e4; s = u(off(s) + SS - 4)) for (let i = 0; i < SS / 4 - 1; i++) dif.push(u(off(s) + 4 * i));
+    for (const s of dif) if (s < LIBRE) for (let i = 0; i < SS / 4; i++) fat.push(u(off(s) + 4 * i));
+    const leer = (s, T, tam, pos, src) => { const L = []; for (let n = 0; s < LIBRE && n++ <= T.length; s = T[s]) L.push(src.subarray(pos(s), pos(s) + tam)); const o = new Uint8Array(sum(L, x => x.length)); let p = 0; for (const x of L) { o.set(x, p); p += x.length; } return o; };
+    const all = new Uint8Array(buf), gran = s => leer(s, fat, SS, off, all), dir = gran(u(48)), dv = new DataView(dir.buffer); let raiz, wb;
+    for (let o = 0; o + 128 <= dir.length; o += 128) { const n = dv.getUint16(o + 64, true); if (!n) continue; let t = ''; for (let i = 0; i < n / 2 - 1; i++) t += String.fromCharCode(dv.getUint16(o + 2 * i, true)); const e = { ini: dv.getUint32(o + 116, true), tam: dv.getUint32(o + 120, true) }; if (dir[o + 66] === 5) raiz = e; else if (/^(workbook|book)$/i.test(t)) wb = e; }
+    if (!wb) throw new Error('El archivo no contiene un libro de Excel');
+    if (wb.tam >= u(56)) return gran(wb.ini).subarray(0, wb.tam);
+    const mf = gran(u(60)), md = new DataView(mf.buffer), mt = Array.from({ length: mf.length / 4 }, (_, i) => md.getUint32(4 * i, true)); return leer(wb.ini, mt, MS, s => s * MS, gran(raiz.ini)).subarray(0, wb.tam);
+  },
+  leer(buf) {
+    const b = LibroXls.libro(buf), d = new DataView(b.buffer, b.byteOffset, b.byteLength), R = []; for (let p = 0; p + 4 <= b.length;) { const t = d.getUint16(p, true), n = d.getUint16(p + 2, true); if (!t && !n) break; R.push({ t, p: p + 4, n, o: p }); p += 4 + n; }
+    if (R[0]?.t !== 0x809 || d.getUint16(R[0].p, true) !== 0x600) throw new Error('Versión de Excel no admitida: guárdelo como .xlsx'); if (R.some(r => r.t === 0x2F)) throw new Error('El archivo tiene contraseña');
+    const ss = [], i0 = R.findIndex(r => r.t === 0xFC);
+    if (i0 >= 0) { // tabla de textos: puede seguir en registros CONTINUE, incluso a mitad de un texto
+      let k = i0, p = R[k].p, fin = p + R[k].n; const sig = () => { k++; if (R[k]?.t !== 0x3C) throw new Error('Archivo incompleto'); p = R[k].p; fin = p + R[k].n; }, by = () => { if (p >= fin) sig(); return b[p++]; }, w = () => by() | by() << 8, q = () => w() + w() * 65536;
+      q(); const N0 = q(); for (let i = 0; i < N0; i++) { let n = w(), f = by(); const rich = f & 8 ? w() : 0, ext = f & 4 ? q() : 0; let s = ''; while (n > 0) { if (p >= fin) { sig(); f = f & ~1 | b[p++] & 1; } s += String.fromCharCode(f & 1 ? w() : by()); n--; } for (let x = rich * 4 + ext; x > 0; x--) by(); ss.push(s); } }
+    const hoja = R.find(r => r.t === 0x85), ini = d.getUint32(hoja.p, true), out = [], pon = (r, c, v) => { (out[r] = out[r] || [])[c] = v; }, rk = o => { const v = d.getInt32(o, true); let x; if (v & 2) x = v >> 2; else { const t = new DataView(new ArrayBuffer(8)); t.setInt32(4, v & ~3, true); x = t.getFloat64(0, true); } return v & 1 ? x / 100 : x; };
+    const txt = o => { const n = d.getUint16(o, true), f = b[o + 2]; let s = ''; for (let i = 0; i < n; i++) s += String.fromCharCode(f & 1 ? d.getUint16(o + 3 + 2 * i, true) : b[o + 3 + i]); return s; }; let ult = null;
+    for (const r of R) { if (r.o <= ini) continue; const p = r.p; if (r.t === 0x0A) break; const F = () => d.getUint16(p, true), C = () => d.getUint16(p + 2, true);
+      if (r.t === 0xFD) pon(F(), C(), ss[d.getUint32(p + 6, true)]); else if (r.t === 0x203) pon(F(), C(), d.getFloat64(p + 6, true)); else if (r.t === 0x27E) pon(F(), C(), rk(p + 6)); else if (r.t === 0x204) pon(F(), C(), txt(p + 6));
+      else if (r.t === 0xBD) { const c0 = C(), n = (r.n - 6) / 6; for (let i = 0; i < n; i++) pon(F(), c0 + i, rk(p + 6 + 6 * i)); }
+      else if (r.t === 0x06) { if (d.getUint16(p + 12, true) !== 0xFFFF) pon(F(), C(), d.getFloat64(p + 6, true)); else if (b[p + 6] === 0) ult = [F(), C()]; } else if (r.t === 0x207 && ult) { pon(ult[0], ult[1], txt(p)); ult = null; } }
+    return Array.from(out, x => x || []);
+  }
+};
+/* Primera hoja de cualquier formato en que se baja o se guarda el archivo del IESS: .xls, .xlt, .xlsx, .csv o tabla HTML */
+async function filasArchivo(file) {
+  const buf = await file.arrayBuffer(), h = new Uint8Array(buf.slice(0, 4)); if (h[0] === 0xD0 && h[1] === 0xCF) return LibroXls.leer(buf); if (h[0] === 0x50 && h[1] === 0x4B) return (await XL.read(file)).rows;
+  let t = new TextDecoder('utf-8').decode(buf); if (t.includes('\uFFFD')) t = new TextDecoder('windows-1252').decode(buf);
+  if (/<t[dr][\s>]/i.test(t)) return [...new DOMParser().parseFromString(t, 'text/html').querySelectorAll('tr')].map(r => [...r.cells].map(c => c.textContent.trim()));
+  const L = t.split(/\r?\n/), c = L.find(x => /cedula|cédula/i.test(x)) || '', sep = [';', '\t', ','].sort((a, b) => c.split(b).length - c.split(a).length)[0]; return L.map(x => x.split(sep).map(y => y.trim().replace(/^"|"$/g, '')));
+}
+const FR_SI = v => /^(SI|OK|S|X|1|VERDADERO|TRUE)$/.test(norm(v));
+/* Interpreta las columnas del archivo «Nómina de Solicitud de Acumulación de Fondos de Reserva» */
+function leerFondos(rows) {
+  const h = rows.findIndex(r => (r || []).some(c => /^CEDULA/.test(norm(c)))); if (h < 0) throw new Error('No se encontró la columna «Cédula». Use el archivo del IESS «Nómina de Solicitud de Acumulación de Fondos de Reserva».');
+  const H = Array.from(rows[h], x => norm(x)), col = re => H.findIndex(x => re.test(x)), cC = col(/^CEDULA/), cN = col(/NOMBRE/), cF = col(/FECHA/), cP = col(/CARGO/), cS = H.findIndex(x => /SOLICITUD/.test(x) && !/FECHA/.test(x)); let cD = col(/DERECHO/); if (cD < 0) cD = H.findLastIndex((x, i) => /^TIENE/.test(x) && i !== cS && i !== cP); // el IESS entrega el título cortado: «Tiene »
+  const falta = [[cF, 'Fecha de Solicitud'], [cD, 'Tiene Derecho']].filter(x => x[0] < 0).map(x => x[1]); if (falta.length) throw new Error('Falta la columna: ' + falta.join(', '));
+  const cab = rows.slice(0, h).map(r => (r || []).join(' ')).join(' '), m = norm(cab).match(/APORTES DE:?\s*([A-Z]+)\s*\/\s*(\d{4})/), im = m ? MESES.findIndex(x => norm(x) === m[1]) : -1, X = new Map(), dup = new Set(), mal = [];
+  for (const r of rows.slice(h + 1)) { if (!r?.length) continue; let c = String(r[cC] ?? '').trim(); if (!c) continue; if (/^\d{9}$/.test(c)) c = '0' + c; if (!/^[A-Z0-9]{6,13}$/i.test(c)) continue; const f = r[cF], sol = typeof f === 'number' ? serialToIso(Math.floor(f)) : serialToIso(f), dt = norm(r[cD]);
+    if (!FR_SI(dt) && !/^(NO|N|0|FALSO|FALSE)$/.test(dt)) { mal.push(c); continue; } const x = { ced: c, nom: String(r[cN] ?? '').trim(), der: FR_SI(dt), sol, acu: !!String(f ?? '').trim() || (cS >= 0 && FR_SI(r[cS])), pend: cP >= 0 && FR_SI(r[cP]) }, y = X.get(c);
+    if (y && (y.der !== x.der || y.acu !== x.acu)) dup.add(c); if (!y || (x.der && !y.der)) X.set(c, x); }
+  return { filas: [...X.values()], per: im >= 0 ? mesK(+m[2], im + 1) : '', dup, mal };
+}
+const FR_L = { SI: 'En el rol', NO: 'Planilla IESS', SD: 'Sin derecho', PC: 'No cobra en el rol' };
+const frCond = p => p.fr === 'SI' ? 'SI' : !p.frIess ? 'PC' : p.frIess.der ? 'NO' : 'SD'; // PC = aún sin calificación del IESS
+function compararFondos(D) {
+  const out = { cambia: [], igual: [], fuera: [], sin: [] }, en = new Set(D.filas.map(x => x.ced));
+  for (const x of D.filas) { const p = IX.pByCed.get(x.ced); if (!p || !verPersona(p)) { out.fuera.push(x); continue; }
+    const act = p.fr === 'SI' ? 'SI' : 'NO', nv = x.der ? (x.acu ? 'NO' : 'SI') : act, nota = [];
+    if (D.dup.has(x.ced)) nota.push('Consta más de una vez con datos distintos: verifique'); if (esPasivo(p)) nota.push('Colaborador pasivo'); if (x.pend) nota.push('Tiene cargos pendientes en el IESS');
+    if (!x.der && act === 'SI') nota.push('Hoy cobra en el rol y el IESS indica que no tiene derecho'); if (nv === 'SI' && !esAfiliado(p)) nota.push(`Su ficha dice ${norm(p.contrato) || 'sin contrato'}: el fondo no se paga en el rol hasta corregir el contrato`);
+    const o = { p, x, act, nv, nota: nota.join(' · '), seguro: !D.dup.has(x.ced) && !esPasivo(p) }; (nv !== act || (!x.der && act === 'SI') ? out.cambia : out.igual).push(o); }
+  out.sin = DB.personal.filter(p => !esPasivo(p) && !esContrP(p) && verPersona(p) && conContrato(p.contrato) && !en.has(p.cedula)); out.cambia.sort((a, b) => a.p.nombre.localeCompare(b.p.nombre)); return out;
+}
+async function cargarFondos(file, done) {
+  if (!file) return; let D; try { D = leerFondos(await filasArchivo(file)); } catch (e) { return avisar('No se pudo leer el archivo.\n\n' + (e?.message || e)); } if (!D.filas.length) return avisar('El archivo no tiene colaboradores.');
+  if (D.per && DB.config.frIess?.per > D.per && !await confirmar(`Ya se cargó la calificación de ${DB.config.frIess.per} y este archivo es de ${D.per}, más antiguo. ¿Continuar?`)) return;
+  const C = compararFondos(D), T = [...C.cambia, ...C.igual], n = f => T.filter(f).length, tb = (H, f) => `<div class="tw" style="max-height:260px"><table class="t"><thead><tr>${H.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>${f}</tbody></table></div>`, per = D.per ? `${MESES[+D.per.slice(5) - 1]} ${D.per.slice(0, 4)}` : 'periodo no indicado', kpi = (l, v, c = '') => `<div class="kpi ${c}"><div class="l">${l}</div><div class="v">${v}</div></div>`;
+  modal(`<div id="frM"><h3>Fondos de reserva · calificación del IESS</h3><p class="sub">Aportes de ${esc(per)} · ${D.filas.length} colaboradores. Nada cambia hasta que pulse «Aplicar».</p>
+   <div class="kpis">${kpi('Cobran en el rol', n(o => o.x.der && !o.x.acu), 'ok')}${kpi('Planilla IESS', n(o => o.x.der && o.x.acu))}${kpi('Sin derecho todavía', n(o => !o.x.der))}${kpi('Fichas por cambiar', C.cambia.length, C.cambia.length ? 'wa' : 'ok')}</div>
+   ${C.cambia.length ? `<h4>Cambios</h4>${tb(['', 'Colaborador', 'Solicitud de acumulación', 'Condición', 'Observación'], C.cambia.map((o, i) => `<tr><td><input type="checkbox" data-fr="${i}"${o.seguro && o.nv !== o.act ? ' checked' : ''} aria-label="Cambiar ${esc(o.p.nombre)}"></td><td><b>${esc(nomP(o.p.nombre))}</b><div class="small muted">${esc(o.p.cedula)} · ${esc(o.p.nomina)} · ${esc(o.p.empresa || '')}</div></td><td>${o.x.sol ? fmtDate(o.x.sol) : o.x.acu ? 'Sí' : 'No'}</td><td>${FR_L[frCond(o.p)]} → <b>${o.x.der ? FR_L[o.nv] : FR_L.SD}</b></td><td class="wrap small c-wa">${esc(o.nota)}</td></tr>`).join(''))}` : '<p>Todas las fichas ya tienen la condición que corresponde.</p>'}
+   ${C.igual.some(o => o.nota) ? `<h4 style="margin-top:12px">Sin cambio, con observación</h4>${tb(['Colaborador', 'Condición', 'Observación'], C.igual.filter(o => o.nota).map(o => `<tr><td>${esc(nomP(o.p.nombre))}</td><td>${FR_L[o.x.der ? o.nv : 'SD']}</td><td class="wrap small">${esc(o.nota)}</td></tr>`).join(''))}` : ''}
+   ${C.fuera.length || D.mal.length ? `<p class="small c-wa">No se procesan ${C.fuera.length + D.mal.length}: ${esc([...C.fuera.map(x => `${x.nom || x.ced} (${IX.pByCed.has(x.ced) ? 'sin acceso' : 'no está en el sistema'})`), ...D.mal.map(c => c + ' (derecho sin SI o NO)')].join(', '))}.</p>` : ''}
+   ${C.sin.length ? `<p class="small muted">Con contrato pero no constan en el archivo (se mantienen como están): ${esc(C.sin.map(p => `${nomP(p.nombre)} · ${FR_L[frCond(p)]}`).join(', '))}.</p>` : ''}
+   <div class="row" style="margin-top:12px"><button class="btn pri" id="frOk"></button><button class="btn right" id="frC">Cancelar</button></div></div>`, () => {
+    const B = $('#frM'), mar = () => $$('[data-fr]:checked', B).map(e => C.cambia[+e.dataset.fr]), pinta = () => { const k = mar().length; $('#frOk').textContent = k ? `Aplicar (${k} ficha${k > 1 ? 's' : ''})` : 'Guardar calificación'; }; B.onchange = pinta; pinta(); $('#frC').onclick = closeModal;
+    $('#frOk').onclick = async () => { const M = mar(), ts = new Date().toISOString(); $('#frOk').disabled = true;
+      if (M.length) DB.respaldoPersonal = { ts, motivo: 'antes de la calificación de fondos de reserva', personal: JSON.parse(JSON.stringify(M.map(o => o.p))) };
+      for (const o of T) o.p.frIess = { per: D.per, der: o.x.der, sol: o.x.sol || '', acu: o.x.acu };
+      for (const o of M) { const v = o.x.der ? o.nv : 'NO'; o.p.fr = v; audit('Fondos de reserva', `${o.p.cedula} ${o.p.nombre}: ${o.act === 'SI' ? FR_L.SI : FR_L.PC} → ${o.x.der ? FR_L[v] : FR_L.SD}${o.x.sol ? ' · solicitud ' + o.x.sol : ''}`); }
+      DB.config.frIess = { per: D.per, ts, u: USR?.usuario || '', archivo: file.name, n: T.length }; audit('Calificación de fondos de reserva cargada', `${file.name} · ${per} · ${T.length} colaboradores · ${M.length} fichas actualizadas`);
+      reindex(); closeModal(); await saveNow(); toast(M.length ? `Fondos de reserva: ${M.length} ficha(s) actualizada(s)` : 'Calificación guardada'); done(); };
+  });
+}
+function rubFondos(B) {
+  const g = DB.config.frIess, adm = AREA_T === 'ADMINISTRATIVA', val = adm ? new Map(calcRolesAdminSis(RAD.anio, RAD.m).map(r => [r.ced, r.aport / 12])) : new Map(), ed = can('personal', 'editar');
+  const L = personasArea(AREA_T).filter(p => conContrato(p.contrato) || p.frIess || p.fr === 'SI' && esAfiliado(p)).map(p => { const c = frCond(p); return { p, ced: p.cedula, nom: p.nombre, c, v: c === 'SD' || !esAfiliado(p) || !(p.frIess?.der || c === 'SI') ? 0 : r2(N(val.get(p.cedula))) }; });
+  const der = x => x.p.frIess ? (x.p.frIess.der ? 'Sí' : 'No') : 'Sin calificar', obs = x => x.c === 'SI' && x.p.frIess && !x.p.frIess.der ? 'El IESS indica sin derecho' : x.c === 'SI' && !esAfiliado(x.p) ? 'Contrato sin afiliación: no se paga en el rol' : g && !x.p.frIess ? 'No consta en el archivo del IESS' : '';
+  B.innerHTML = `<div class="card"><div class="row noprint" style="margin-bottom:8px">${ed ? '<label class="btn pri" style="cursor:pointer">⬆ Cargar archivo del IESS<input type="file" id="frU" accept=".xls,.xlt,.xlsx,.xlsm,.csv" hidden></label>' : ''}<button class="btn" id="frX">Excel</button><span class="small muted">${g ? `Última calificación: ${g.per ? MESES[+g.per.slice(5) - 1] + ' ' + g.per.slice(0, 4) : 'sin periodo'} · cargada el ${fmtDate(g.ts.slice(0, 10))} por ${esc(g.u)}` : 'Aún no se ha cargado la calificación del IESS'}</span></div>
+   <p class="small muted">Con derecho y sin solicitud de acumulación: se paga en el rol. Con fecha de solicitud: se paga en la planilla del IESS. El archivo actualiza a la vez la nómina administrativa y la operativa.</p><div id="frT"></div></div>`;
+  let vis = L; tablaFiltros($('#frT'), 'fondos' + AREA_T, [{ h: 'Nombre', f: x => nomP(x.nom) }, { h: 'Cédula', k: 'ced' }, { h: 'Empresa', f: x => x.p.empresa || '' }, { h: 'Fecha de contrato', f: x => fmtDate(fechaContrato(x.p)) }, { h: 'Derecho (IESS)', f: der }, { h: 'Solicitud de acumulación', f: x => x.p.frIess?.sol ? fmtDate(x.p.frIess.sol) : x.p.frIess?.acu ? 'Sí' : '' }, { h: 'Condición', fv: x => FR_L[x.c], html: x => `<b>${FR_L[x.c]}</b>` }, ...(adm ? [{ h: `Fondo de ${MESES[RAD.m - 1]}`, k: 'v', n: 1 }] : []), { h: 'Observación', f: obs, wrap: 1 }], L, { h: 520, ph: 'Nombre, cédula, empresa…', busca: x => x.ced, alCambiar: v => { vis = v; }, ...(adm ? { foot: v => ['TOTAL', '', '', '', '', '', `Rol ${money(sum(v.filter(x => x.c === 'SI'), x => x.v))} · Planilla ${money(sum(v.filter(x => x.c === 'NO'), x => x.v))}`, fmt(sum(v, x => x.v)), ''] } : {}) });
+  if (ed) $('#frU').onchange = e => { const f = e.target.files[0]; e.target.value = ''; cargarFondos(f, reArea); };
+  $('#frX').onclick = () => XL.write(`FONDOS DE RESERVA ${AREA_T} ${mesK(RAD.anio, RAD.m)}.xlsx`, [{ name: 'FONDOS DE RESERVA', rows: [['CEDULA', 'NOMBRES', 'EMPRESA', 'CONTRATO', 'FECHA CONTRATO', 'DERECHO IESS', 'FECHA SOLICITUD', 'CONDICION', ...(adm ? ['FONDO DEL MES'] : []), 'OBSERVACION'], ...vis.map(x => [x.ced, x.nom, x.p.empresa, x.p.contrato, fmtDate(fechaContrato(x.p)), der(x), x.p.frIess?.sol ? fmtDate(x.p.frIess.sol) : '', FR_L[x.c], ...(adm ? [x.v] : []), obs(x)])], widths: [12, 36, 14, 22, 13, 13, 14, 16, 12, 40] }]);
 }
 
 /* =====================================================================
@@ -7935,6 +8170,8 @@ Cortes 2026: ene 1–4, feb 5–8, mar 9–12, abr 13–17, may 18–21, jun 22�
 **Crear colaborador** (botón de nuevo colaborador): el asistente va por pasos.
 - Paso 1: tipo y número de identificación, apellidos y nombres completos, género, cargo y centro de costo (contratistas: elegir el contratista).
 - Paso 2: fecha de nacimiento, fecha de ingreso real, tipo de contrato, sueldo y jornada (horas), décimos/fondos en rol (SI/NO), forma de pago y cuenta.
+- **La nómina no se elige**: al seleccionar el sub cargo, la matriz de cargos llena el cargo y la nómina (OPERATIVA o ADMINISTRATIVA) y pone las condiciones de esa nómina para el 13ro y 14to. Una modalidad distinta pide el motivo.
+- **⚖ Revisar nómina según matriz**: compara todas las fichas activas con la matriz, muestra las diferencias y aplica solo lo que se marque.
 - Al elegir el sub cargo se habilitan los pasos siguientes en cascada. Si faltan datos el sistema avisa y permite guardar.
 **Editar**: abra la ficha, cambie y guarde; se recalculan beneficios, nómina y vacaciones de la vista abierta. Los cambios de contrato (eventual → indefinido, sueldo, jornada) quedan en el historial de contratos.
 **Salida**: registre la **fecha de salida y el motivo** en la ficha. El acceso al sistema del colaborador se bloquea automáticamente.
@@ -7964,7 +8201,7 @@ El supervisor del sector revisa y aprueba cada día por hacienda/empaque; lo obs
 **Reabrir semana**: solo administrador, indicando el motivo; recuerde volver a cerrarla.
 **Cerrar el mes**: en «Resumen/Nómina operativa del mes» pulse **Cerrar mes y guardar respaldo** (avisa si quedan semanas abiertas). La conciliación compara lo calculado con la nómina entregada.` },
   { id: 'roladm', t: 'Rol administrativo', v: 'administrativo', x: `Menú **Administrativo › Rol administrativo** (solo perfiles con acceso a la nómina administrativa). Pestañas: Roles del mes (en proceso), Quincena, Rubros del mes, Décimos y beneficios, Personal administrativo.
-1. En **Rubros del mes** registre los ingresos y descuentos: uno por uno, con la **plantilla de Excel** o cargando el libro de la nómina administrativa. En **Fijos y cuotas** se guardan los que se repiten (subsidios, pensión, préstamos en cuotas) y en **Movilización** la condición de cada cargo o persona. Pulse **Incorporar ahora** para llevarlos al mes: puede repetirlo, no duplica.
+1. En **Rubros del mes** registre los ingresos y descuentos: uno por uno, con la **plantilla de Excel** o cargando el libro de la nómina administrativa. En **Fijos y cuotas** se guardan los que se repiten (subsidios, pensión, préstamos en cuotas) y en **Movilización** la condición de cada cargo o persona. Pulse **Incorporar ahora** para llevarlos al mes: puede repetirlo, no duplica. En **Fondos de reserva** cargue cada mes el archivo del IESS «Nómina de Solicitud de Acumulación»: con derecho y sin fecha de solicitud se paga en el rol; con fecha, en la planilla del IESS.
 2. Genere la **quincena** (anticipo) en la fecha del calendario.
 3. Revise los roles y **cierre el mes**: la nómina pasa a Nóminas y se guarda el respaldo.
 **Buscar y filtrar** (en todas las pestañas): escriba en 🔍 para buscar en toda la tabla, o pulse el embudo junto al título de una columna para buscar y marcar valores (en columnas de valores: desde / hasta). Los totales, la impresión y el Excel toman solo lo filtrado; el **cierre del mes siempre incluye a todo el personal**. «Quitar filtros» vuelve a mostrar todo.` },
@@ -8732,6 +8969,7 @@ function renderParametros(host) {
     B.innerHTML = `<h3>Reglas de cálculo</h3><div class="fgrid">${F.map(([k, l, t]) => `<label class="f">${l}<input type="${t === 'n' ? 'number' : 'text'}" step="any" data-k="${k}" value="${esc(C[k])}"></label>`).join('')}
     <label class="f">Semáforo verde desde<input type="number" step="0.01" data-s="semVerde.0" value="${C.semVerde[0]}"></label><label class="f">Semáforo verde hasta<input type="number" step="0.01" data-s="semVerde.1" value="${C.semVerde[1]}"></label>
     <label class="f">Semáforo amarillo desde<input type="number" step="0.01" data-s="semAmarillo.0" value="${C.semAmarillo[0]}"></label><label class="f">Semáforo amarillo hasta<input type="number" step="0.01" data-s="semAmarillo.1" value="${C.semAmarillo[1]}"></label></div>
+    ${condNominaHTML()}
     <h3 style="margin-top:16px">Empresas del grupo</h3><p class="sub">Registro general de cada empresa y su aplicación en el sistema. <b>Activa</b>: opera en personal, nómina y reportes · <b>Histórica</b>: sin personal actual, se mantiene en historial, nóminas cerradas y reportes · <b>No aplica</b>: solo registrada. Empleador doméstico se registra con la cédula (10 dígitos); sociedades y personas naturales con RUC de 13 dígitos (001).</p>
     <div class="tw"><table class="t"><thead><tr><th>Código en el sistema</th><th>Razón social / nombre</th><th>RUC / cédula</th><th>Tipo de empleador</th><th>Aplicación en el sistema</th><th>Se contabiliza en</th><th>Representante(s) legal(es)</th><th class="n">Personal activo</th><th></th></tr></thead><tbody>
     ${empresasGrupo().map((e, i) => { const v = empValidaRuc(e), n = DB.personal.filter(p => p.empresa === e.cod && !esPasivo(p)).length; return `<tr><td><b>${esc(e.cod)}</b></td><td><input type="text" data-eg="${i}" data-f="razon" value="${esc(e.razon)}" style="width:170px"></td><td><input type="text" data-eg="${i}" data-f="ruc" value="${esc(e.ruc)}" maxlength="13" style="width:130px">${v ? `<div class="small c-wa">${esc(v)}</div>` : ''}</td><td><select data-eg="${i}" data-f="tipo">${opts(EMP_TIPOS, e.tipo)}</select></td><td><select data-eg="${i}" data-f="estado">${opts(EMP_ESTADOS, e.estado)}</select></td><td><select data-eg="${i}" data-f="contableEn">${opts(empresasGrupo().filter(x => x.cod !== e.cod).map(x => x.cod), e.contableEn, '(la misma)')}</select></td><td>${repsCelda(e, i)}</td><td class="n">${n}</td><td>${n ? '' : `<button class="btn sm" data-egd="${i}">Quitar</button>`}</td></tr>`; }).join('')}
@@ -8741,6 +8979,7 @@ function renderParametros(host) {
     <h3 style="margin-top:16px">Cuadrillas / empresas</h3><p class="sub">Use el prefijo CONTRATISTA para que se liquiden con tarifario de contratista y no entren al rol.</p><textarea id="prCu">${esc(DB.cuadrillas.join('\n'))}</textarea>`;
     $$('#prBody [data-k]').forEach(i => i.onchange = () => { C[i.dataset.k] = i.type === 'number' ? N(i.value) : i.value; done(); });
     $$('#prBody [data-s]').forEach(i => i.onchange = () => { const [a, b] = i.dataset.s.split('.'); C[a][+b] = N(i.value); done(); });
+    condNominaBind(B, done);
     const egSet = () => { if (!Array.isArray(C.empresasGrupo) || !C.empresasGrupo.length) C.empresasGrupo = JSON.parse(JSON.stringify(EMP_DEF)); return C.empresasGrupo; };
     $$('#prBody [data-eg]').forEach(i => i.onchange = () => { const L = egSet(), e = L[+i.dataset.eg]; const v = i.dataset.f === 'ruc' ? i.value.replace(/\D/g, '') : i.value; e[i.dataset.f] = v; const m = i.dataset.f === 'ruc' ? empValidaRuc(e) : ''; if (m) toast(m); audit('Empresa del grupo modificada', `${e.cod} · ${i.dataset.f}: ${v}`); done(); renderParametros(PR._last); });
     $$('#prBody [data-egd]').forEach(b => b.onclick = async () => { const L = egSet(), e = L[+b.dataset.egd]; if (!await confirmar(`¿Quitar ${e.cod} del registro de empresas?`)) return; L.splice(+b.dataset.egd, 1); audit('Empresa del grupo quitada', e.cod); done(); renderParametros(PR._last); });
