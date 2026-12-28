@@ -31,10 +31,10 @@ function renderOtros() {
   $('#v-descuentos').innerHTML = `<h1 class="vt">Otros ingresos y descuentos</h1><p class="vs">Horas extras, bonificaciones, movilización, multas, préstamos y demás valores. Lo que registre aquí entra solo al rol de la nómina elegida.</p>
    <div class="card noprint"><div class="row">${verAdmin() ? `<div class="f">Nómina${seg('data-ota', [['ADMINISTRATIVA', 'Administrativa'], ['OPERATIVA', 'Operativa']], AREA_T)}</div>` : ''}${adMesSel('an')}${op && c && conRol ? `<label class="f">Se aplica en la semana<select id="anS">${opts(Array.from({ length: c.sFin - c.sIni + 1 }, (_, i) => c.sIni + i), semRub(RAD.anio, RAD.m))}</select></label>` : ''}<div class="f">Qué va a registrar${seg('data-otc', [['ingreso', '＋ Ingresos'], ['egreso', '− Descuentos']], OT.cl)}</div></div>
    ${e.bloq || e.aviso ? `<div class="note" style="margin:8px 0 0">${esc(e.bloq || e.aviso)}</div>` : ''}</div>
-   <div class="tabs2">${S.map(([k, l]) => `<button type="button" data-ott="${k}" class="${T === k ? 'on' : ''}">${l}</button>`).join('')}</div>${conRol && ed ? avisoRubros(RAD.anio, RAD.m) : ''}<div id="anB"></div>`;
+   <div class="tabs2">${S.map(([k, l]) => `<button type="button" data-ott="${k}" class="${T === k ? 'on' : ''}">${l}</button>`).join('')}</div>${conRol && ed ? avisoRubros(RAD.anio, RAD.m) : ''}${!op && ed && T !== 'movi' ? avisoNuevos(RAD.anio, RAD.m) : ''}<div id="anB"></div>`;
   const V = $('#v-descuentos'), B = $('#anB'); adMesBind('an'); if ($('#anS')) $('#anS').onchange = x => { AD.nsem = +x.target.value; reArea(); };
   $$('[data-ota]', V).forEach(b => b.onclick = () => { OT.area = b.dataset.ota; reArea(); navPush(); }); $$('[data-otc]', V).forEach(b => b.onclick = () => { OT.cl = b.dataset.otc; reArea(); navPush(); }); $$('[data-ott]', V).forEach(b => b.onclick = () => { OT.tab[OT.cl] = b.dataset.ott; reArea(); navPush(); });
-  bindAvisoRubros(V, reArea);
+  bindAvisoRubros(V, reArea); bindNuevos(V);
   ({ mes: rubMes, col: otPersonas, fijos: rubFijos, movi: rubMovi, fr: renderFondos, prest: descPrestamos, epp: descEpps })[T](B); applyPerms('descuentos');
 }
 

@@ -63,6 +63,7 @@ El supervisor del sector revisa y aprueba cada día por hacienda/empaque; lo obs
 **Por persona**: muestra todas las columnas; pulse una celda para registrar o corregir el valor.
 - Los fijos, las cuotas y la movilización se llevan al mes con **Incorporar ahora**.
 - **Ingresos y salidas dentro del mes** (administrativa): el sueldo se paga por los días del mes desde el ingreso o hasta la salida, y la movilización por los días hábiles que le corresponden, sea local, provincial, con otra tarifa o fija. Quien sale permanece en el rol de su último mes. La fecha de ingreso es la del contrato.
+- **Personal administrativo nuevo**: aparece una alerta 🔔 en el Rol administrativo y en Movilización hasta que se le asigne su condición (o «No aplica»).
 - Una semana cerrada no admite cambios: reábrala o elija otra semana del corte.
 - Las horas extras de la operativa suman en la semana y, desde el corte de diciembre 2026, también en el total del mes.
 - Las cuotas de préstamos y EPPs se aplican al **cerrar la semana**.
