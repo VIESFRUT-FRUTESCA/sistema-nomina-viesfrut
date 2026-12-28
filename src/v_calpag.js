@@ -60,7 +60,7 @@ function descargarCortes(anio) {
 function calPagosHTML(anio, imprimir) {
   const L = cortesDe(anio), hoy = todayIso();
   return `<div class="cpG">${L.map(r => { const a = weekRange(anio, r.sIni), b = weekRange(anio, r.sFin), sems = Array.from({ length: r.sFin - r.sIni + 1 }, (_, i) => r.sIni + i), cur = a && b && hoy >= a.ini && hoy <= b.fin;
-    return `<div class="cpM${cur ? ' cur' : ''}" style="--mc:#${CAL_COL[r.m - 1]}"><div class="cpH"><b>${MESES[r.m - 1]}</b><span>${sems.length} sem.</span></div><div class="cpR">Corte ${fmtDate(a?.ini).slice(0, 5)} al ${fmtDate(b?.fin).slice(0, 5)}</div>
+    return `<div class="cpM${cur ? ' cur' : ''}" style="--mc:#${CAL_COL[r.m - 1]}"><div class="cpH"><b>${MESES[r.m - 1]}</b><span>${sems.length} sem.</span></div><div class="cpR">Corte ${fmtDate(a?.ini).slice(0, 5)} al ${fmtDate(b?.fin).slice(0, 5)}</div><div class="cpR cpHb">${txtHabiles(anio, r.m)}</div>
      <div class="cpW">${sems.map(s => `<span class="${s === r.qSem ? 'q' : s === r.fSem ? 'f' : ''}" title="Semana ${s}: ${fmtDate(weekRange(anio, s).ini)} al ${fmtDate(weekRange(anio, s).fin)}">S${s}${s === r.qSem ? '<i>Q</i>' : s === r.fSem ? '<i>FDM</i>' : ''}</span>`).join('')}</div>
      <div class="cpP q"><span>Quincena</span><b>${diaDe(r.qPago).slice(0, 3)} ${fmtDate(r.qPago)}</b></div><div class="cpP f"><span>Fin de mes</span><b>${diaDe(r.fPago).slice(0, 3)} ${fmtDate(r.fPago)}</b></div></div>`; }).join('')}</div>`;
 }

@@ -746,3 +746,7 @@ tr.p5go{cursor:pointer}tr.p5go:hover{background:var(--wash)}
 /* ---- rubros del mes (v_rubros.js) ---- */
 .rubG{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}.rubG>.card{margin-bottom:0;min-width:0}
 @media (min-width:1200px){.rubG{grid-template-columns:minmax(300px,1fr) minmax(0,2.3fr);align-items:start}}
+
+.cpFe{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px;align-items:start}.cpFe .cpG{grid-template-columns:repeat(3,minmax(0,1fr))}.cpHb{padding-top:0;font-weight:600}
+.feCard{margin:8px 0 4px}.feL{max-height:430px;overflow:auto}.feI{display:grid;grid-template-columns:26px 104px 1fr;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line,#e5e7eb);font-size:12.5px}.feI.off span,.feI.off b{opacity:.55}.feI.pas b{font-weight:500}.feI i{font-size:11px;opacity:.7}.feN{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.feN .w2,.feN .btn{grid-column:1/-1;min-width:0}
+@media(max-width:1250px){.cpFe .cpG{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:900px){.cpFe{grid-template-columns:1fr}}
