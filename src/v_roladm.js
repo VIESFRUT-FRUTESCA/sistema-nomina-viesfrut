@@ -22,9 +22,11 @@ function calcRolesAdminSis(anio, m) {
   const qVig = respVig('QUINCENA', anio, String(m)), qCalc = new Map(calcQuincena(anio, m).map(r => [r.ced, r.liq]));
   const out = [];
   for (const p of DB.personal) {
-    if (p.nomina !== 'ADMINISTRATIVA' || p.estado === 'I' || (p.fSalida && p.fSalida < ini) || (p.fIngreso && p.fIngreso > fin)) continue;
+    if (p.nomina !== 'ADMINISTRATIVA' || (p.estado === 'I' && !enUltimoRol(p, fin)) || (p.fSalida && p.fSalida < ini) || (p.fIngreso && p.fIngreso > fin)) continue;
     const o = ov[p.cedula] || {}, horas = N(p.horas) || 1, afil = esAfiliado(p);
     let dias = 30; if (p.fIngreso && p.fIngreso > ini) dias -= Math.round((isoToT(p.fIngreso) - isoToT(ini)) / DAY); if (p.fSalida && p.fSalida < fin) dias -= Math.round((isoToT(fin) - isoToT(p.fSalida)) / DAY);
+    const sale = p.fSalida && p.fSalida <= fin ? p.fSalida : '', entra = inicioServicio(p, p.fIngreso);
+    if (ini >= PROP_DESDE) { const d1 = entra > ini ? +entra.slice(8) : 1, d2 = sale && sale < fin ? Math.min(30, +sale.slice(8)) : 30; dias = Math.max(1, d2 - d1 + 1); } // mes de 30 días: del día de ingreso al día de salida, ambos incluidos
     dias = Math.max(0, Math.min(30, o.dias ?? dias));
     const mv = {}, mvL = DB.movimientos.filter(x => x.ced === p.cedula && x.fecha >= ini && x.fecha <= fin && !esAntBenef(x)); mvL.forEach(x => mv[x.tipo] = (mv[x.tipo] || 0) + N(x.valor));
     const sueldo = N(p.sueldo) || C.sbu, basico = sueldo / 30 * dias * horas, he = N(mv['HORAS EXTRAS']), bon = N(mv['BONIFICACION']), aport = basico + he + bon;
@@ -33,7 +35,7 @@ function calcRolesAdminSis(anio, m) {
     const directivo = esDirectivo(p), iess = afil ? aport * (directivo ? C.iessDirectivo : C.iess) : 0;
     const prest = sum(weeks, s => sum(DB.prestamos.filter(x => x.cedula === p.cedula), x => prestCuota(x, wkKey(anio, s)).v));
     const epp = sum(weeks, s => sum(DB.epps.filter(x => x.cedula === p.cedula), x => eppCuota(x, wkKey(anio, s)).v));
-    const quin = o.quincena ?? (qVig ? N(qVig.filas.find(f => f.ced === p.cedula)?.liq) : N(qCalc.get(p.cedula)));
+    const quin = o.quincena ?? (qVig ? N(qVig.filas.find(f => f.ced === p.cedula)?.liq) : ini < PROP_DESDE || !corte?.qPago ? N(qCalc.get(p.cedula)) : entra > corte.qPago || (sale && sale < corte.qPago) ? 0 : p.fSalida && !p.qOff ? r2(sueldo * N(C.quincenaPct ?? 0.5) * fraccJornada(p)) : N(qCalc.get(p.cedula))); // solo descuenta la quincena a quien estaba en la empresa el día de su pago
     const eg = { 'APORTE PERSONAL IESS': iess, 'ANTICIPO QUINCENA': quin, 'PRESTAMOS EMPRESARIALES': prest, 'EPPs Y UNIFORMES': epp };
     for (const t of [...TIPOS_MOV.egreso, ...TIPOS_ADM_EG]) if (mv[t]) eg[t] = (eg[t] || 0) + mv[t];
     const totIng = r2(sum(Object.values(ing))), totEg = r2(sum(Object.values(eg)));

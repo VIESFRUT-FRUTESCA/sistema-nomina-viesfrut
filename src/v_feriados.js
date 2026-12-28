@@ -28,8 +28,7 @@ function feTrasladar(c, f, a) { const x = feriadosEntre(f, f)[0], de = x.nac ? f
 function guardarFeriados(cambia, txt, fechas) {
   const c = { ...(DB.config.feriados || {}) }, antes = new Set(Object.keys(c)); cambia(c); DB.config.feriados = c; audit('Feriados de la empresa', txt);
   const cortes = new Map(); for (const f of new Set([...fechas, ...Object.keys(c).filter(k => !antes.has(k)), ...[...antes].filter(k => !(k in c))])) { const o = opInfo(f), r = cortesDe(o.anio).find(x => o.semana >= x.sIni && o.semana <= x.sFin); if (r) cortes.set(mesK(o.anio, r.m), [o.anio, r.m]); }
-  const hecho = [], cerr = []; for (const [k, [a, m]] of cortes) { const per = perRub(a, m, 'ADMINISTRATIVA'), L = DB.movimientos.filter(x => x.per === per && x.src === 'MOVI' && !x.man), e = estadoRub(a, m, 'ADMINISTRATIVA'); if (e.bloq || e.aviso) { cerr.push(MESES[m - 1]); continue; } if (!L.length) continue;
-    const A = ausenciasMov(a, m); let n = 0; for (const x of L) { const p = IX.pByCed.get(x.ced); if (!p) continue; const g = calcMov(p, a, m, A); if (!esDiaria(g.c) || Math.abs(g.valor - N(x.valor)) < 0.005) continue; x.valor = g.valor; x.obs = `${MOV_COND.find(y => y.v === g.c).l}: ${g.dias} días × $${fmt(g.v)}`; n++; } if (n) { hecho.push(`${MESES[m - 1]}: ${n} persona(s)`); audit('Movilización ajustada por festivo', `${k} · ${n} persona(s) · ${habilesCorte(a, m).n} días hábiles`); } }
+  const { hecho, cerr } = ajustarMovRol(cortes);
   save(); toast(hecho.length ? 'Movilización actualizada en el rol · ' + hecho.join(' · ') : cerr.length ? `Festivo guardado. ${cerr.join(', ')} está cerrado: su pago no cambia` : 'Festivo guardado: días hábiles actualizados', 4500);
 }
 const DIA_C = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];

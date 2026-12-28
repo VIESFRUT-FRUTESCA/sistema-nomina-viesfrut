@@ -97,7 +97,7 @@ function calcNominaMensualSis(anio, sIni, sFin, opt = {}) {
   const R1 = weekRange(anio, sIni), R2 = weekRange(anio, sFin), ini = R1.ini, fin = R2.fin;
   // administrativos sin labores
   for (const p of DB.personal) {
-    if (p.nomina !== 'ADMINISTRATIVA' || p.estado === 'I' || (p.fSalida && p.fSalida < ini) || (p.fIngreso && p.fIngreso > fin)) continue;
+    if (p.nomina !== 'ADMINISTRATIVA' || (p.estado === 'I' && !enUltimoRol(p, fin)) || (p.fSalida && p.fSalida < ini) || (p.fIngreso && p.fIngreso > fin)) continue;
     if (acc.has(p.cedula)) continue;
     const mv = {}; DB.movimientos.filter(m => m.ced === p.cedula && m.fecha >= ini && m.fecha <= fin && !esAntBenef(m)).forEach(m => mv[m.tipo] = (mv[m.tipo] || 0) + N(m.valor));
     const prest = sum(weeks, s => sum(DB.prestamos.filter(x => x.cedula === p.cedula), x => prestCuota(x, wkKey(anio, s)).v));

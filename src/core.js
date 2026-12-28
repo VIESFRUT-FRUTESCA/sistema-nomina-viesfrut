@@ -352,6 +352,10 @@ function aplicarEmpresas() { // actualiza en el sitio las listas de empresas que
   if (typeof EMPRESAS_ADM !== 'undefined') put(EMPRESAS_ADM, todas);
   if (typeof EMPRESAS_GRUPO !== 'undefined') put(EMPRESAS_GRUPO, act);
 }
+/* Inicio real del servicio vigente: si solo cambió el contrato (tramos seguidos en histCont), no es un ingreso nuevo */
+function inicioServicio(p, base) { let s = base || p?.fIess || p?.fIngreso || ''; for (const h of [...(p?.histCont || [])].sort((a, b) => b.desde.localeCompare(a.desde))) if (s && h.desde < s && h.hasta >= addDays(s, -1)) s = h.desde; return s; }
+/* Ingresos y salidas dentro del mes: desde diciembre 2026 quien sale sigue en el rol de su último mes, con el proporcional. Los meses anteriores no cambian */
+const PROP_DESDE = '2026-12-01', enUltimoRol = (p, fin) => fin >= PROP_DESDE && !!p.fSalida && p.fSalida >= PROP_DESDE;
 const fechaContrato = p => p?.fIess || p?.fIngreso || '';
 const fIngresoSistema = p => (p?.histCont?.length && p.histCont[0].desde < (p.fIngreso || '9')) ? p.histCont[0].desde : p?.fIngreso;
 function diasNoPagados(p, ini, fin) { const fs = fIngresoSistema(p); if (!p?.fIngresoReal || !fs || p.fIngresoReal >= fs || fs < ini || fs > fin) return 0; return Math.round((isoToT(fs) - isoToT(p.fIngresoReal)) / DAY); }
