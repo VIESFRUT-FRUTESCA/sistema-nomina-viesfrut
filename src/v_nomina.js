@@ -104,8 +104,8 @@ function calcNominaMensualSis(anio, sIni, sFin, opt = {}) {
     const sueldo = N(p?.sueldo) || C.sbu, basico = sueldo / 30 * dias * horas;
     const rep = admin ? basico : a.rep, he = N(a.mv['HORAS EXTRAS']), bon = N(a.mv['BONIFICACION']);
     const aport = basico + he + bon;
-    const d13 = afil && p?.d13 === 'SI' ? aport / 12 : 0, d14 = afil && p?.d14 === 'SI' ? C.sbu / 12 * horas / 30 * dias : 0, fr = afil && p?.fr === 'SI' ? aport / 12 : 0;
-    const subsidio = admin ? 0 : rep - basico - he - d13 - d14;
+    const d13 = (a.admin ? decEnRol(p, 'd13') : afil && p?.d13 === 'SI') ? aport / 12 : 0, d14 = (a.admin ? decEnRol(p, 'd14') : afil && p?.d14 === 'SI') ? C.sbu / 12 * horas / 30 * dias : 0, fr = afil && p?.fr === 'SI' ? aport / 12 : 0;
+    const subsidio = admin ? N(a.mv[TIPO_SUBS]) : rep - basico - he - d13 - d14;
     const mov = N(a.mv['MOVILIZACION']), ali = N(a.mv['ALIMENTACION']), reem = N(a.mv['REEMBOLSOS']), aj = N(a.mv['AJUSTES DE SUELDOS PENDIENTES']), otrosI = N(a.mv['OTROS INGRESOS']);
     const totIng = aport + subsidio + mov + ali + reem + d13 + d14 + fr + aj + otrosI;
     const directivo = esDirectivo(p);

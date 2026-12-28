@@ -279,6 +279,9 @@ function esAfiliado(p, est) {
   if (c.includes('INDEFINIDO') || c.includes('PARCIAL') || c.includes('FIJO') || c.includes('PRUEBA')) return true;
   return norm(est) === 'AFILIADO';
 }
+/* Décimos pagados en el rol: afiliado = según ficha (SI). Administrativo no afiliado: contrato eventual siempre se paga en el rol; facturación, según ficha */
+const decEnRol = (p, k) => esAfiliado(p) ? p?.[k] === 'SI' : norm(p?.nomina) === 'ADMINISTRATIVA' && ((/EVENTUAL/.test(norm(p.contrato)) && !p.decExc) || p[k] === 'SI');
+const TIPO_SUBS = 'SUBSIDIOS VIVIENDA CS'; // ingreso no aportable, solo nómina administrativa
 let _ultId = 0;
 function nuevoId() { let x = Date.now() * 1000 + Math.floor(Math.random() * 1000); if (x <= _ultId) x = _ultId + 1; _ultId = x; DB.seq = (DB.seq || 0) + 1; return x; }
 function nuevaLabor(o) {
@@ -447,6 +450,14 @@ function barChart(cats, series, o = {}) {
 const semColor = p => p == null ? 'var(--ref)' : (p >= DB.config.semVerde[0] && p <= DB.config.semVerde[1]) ? 'var(--good)' : (p >= DB.config.semAmarillo[0] && p <= DB.config.semAmarillo[1]) ? '#e0a100' : 'var(--crit)';
 
 /* ---------------- Excel (XLSX) con JSZip ---------------- */
+/* Estilos adicionales (índice 4 en adelante): celda = {v|f, s: XS.nombre}. [fuente, relleno, formato, borde, alineación] */
+const XS = {}, XS_FONT = ['<sz val="11"/>', '<b/><sz val="36"/><color rgb="FFED7D31"/>', '<sz val="20"/><color rgb="FF70AD47"/>', '<b/><sz val="18"/><color rgb="FFFFFFFF"/>', '<sz val="11"/><color rgb="FFED7D31"/>', '<b/><sz val="11"/>', '<b/><sz val="11"/><color rgb="FFFFFFFF"/>'],
+  XS_FILL = ['DBDBDB', 'B4C7E7', '8FAADC', '996600', 'FFFF00', 'A9D18E', 'C5E0B4', 'ADB9CA', '2F5597', '548235'], XS_DEF = [];
+{ const def = (k, font, fill, fmtN = 0, borde = 0, al = '') => { XS[k] = 4 + XS_DEF.length; XS_DEF.push(`<xf fontId="${2 + font}" fillId="${fill == null ? 0 : 3 + fill}" numFmtId="${fmtN}" borderId="${borde}" applyFont="1" applyFill="1" applyNumberFormat="1" applyBorder="1"${al ? ' applyAlignment="1"' : ''}>${al}</xf>`); };
+  const vert = '<alignment horizontal="center" vertical="center" textRotation="90" wrapText="1"/>', cen = '<alignment horizontal="center" vertical="center"/>';
+  def('titulo', 1); def('subt', 2); def('texto', 0); def('num', 0, null, 2); def('ent', 0, null, 1); def('money', 0, null, 165); def('fecha', 0, null, 14); def('etq', 0, 1); def('etqF', 4, 1, 14); def('suma', 5, null, 4);
+  def('gIng', 3, 8, 0, 0, cen); def('gEgr', 3, 9, 0, 0, cen);
+  ['gris', 'azul', 'azul2', 'cafe', 'amar', 'verde', 'verde2', 'plomo'].forEach((k, i) => def('h_' + k, k === 'cafe' ? 6 : 5, i, 0, 1, vert)); }
 const XL = {
   colName(i) { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; },
   xmlEsc: s => String(s).replace(/[<>&"]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ''),
@@ -455,14 +466,17 @@ const XL = {
     const zip = new JSZip(), ss = [], ssMap = new Map();
     const si = v => { if (!ssMap.has(v)) { ssMap.set(v, ss.length); ss.push(v); } return ssMap.get(v); };
     sheets.forEach((sh, n) => {
-      let xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="' + (sh.headerRow || 1) + '" topLeftCell="A' + ((sh.headerRow || 1) + 1) + '" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>';
+      let xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' + (sh.landscape ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : '') + '<sheetViews><sheetView workbookViewId="0"' + (sh.zoom ? ` zoomScale="${sh.zoom}"` : '') + (sh.sinPanel ? '>' : '><pane ySplit="' + (sh.headerRow || 1) + '" topLeftCell="A' + ((sh.headerRow || 1) + 1) + '" activePane="bottomLeft" state="frozen"/>') + '</sheetView></sheetViews>';
       const ncol = Math.max(...sh.rows.map(r => r.length));
       xml += '<cols>' + Array.from({length: ncol}, (_, i) => `<col min="${i + 1}" max="${i + 1}" width="${(sh.widths && sh.widths[i]) || 14}" customWidth="1"/>`).join('') + '</cols><sheetData>';
       sh.rows.forEach((r, ri) => {
-        xml += `<row r="${ri + 1}">`;
+        xml += `<row r="${ri + 1}"${sh.heights?.[ri] ? ` ht="${sh.heights[ri]}" customHeight="1"` : ''}>`;
         r.forEach((v, ci) => {
           if (v === null || v === undefined || v === '') return;
           const ref = XL.colName(ci) + (ri + 1), bold = ri < (sh.headerRow || 1);
+          if (typeof v === 'object' && v.s != null) { const x = v.v, st = ` s="${v.s}"`; // celda con estilo
+            if (v.f) xml += `<c r="${ref}"${st}><f>${XL.xmlEsc(v.f)}</f>${typeof x === 'number' ? `<v>${x}</v>` : ''}</c>`; else if (x === null || x === undefined || x === '') xml += `<c r="${ref}"${st}/>`; else if (x instanceof Date) xml += `<c r="${ref}"${st}><v>${(x.getTime() / DAY) + 25569}</v></c>`; else if (typeof x === 'number') xml += `<c r="${ref}"${st}><v>${x}</v></c>`; else xml += `<c r="${ref}" t="s"${st}><v>${si(String(x))}</v></c>`;
+            return; }
           if (typeof v === 'object' && v && v.f) { xml += `<c r="${ref}" s="2"><f>${XL.xmlEsc(v.f)}</f></c>`; return; }
           if (typeof v === 'number' && isFinite(v)) xml += `<c r="${ref}"${bold ? ' s="1"' : ' s="2"'}><v>${v}</v></c>`;
           else if (v instanceof Date) xml += `<c r="${ref}" s="3"><v>${(v.getTime() / DAY) + 25569}</v></c>`;
@@ -470,11 +484,11 @@ const XL = {
         });
         xml += '</row>';
       });
-      xml += '</sheetData>' + (sh.rows.length > 1 ? `<autoFilter ref="A${sh.headerRow || 1}:${XL.colName(ncol - 1)}${sh.rows.length}"/>` : '') + '</worksheet>';
+      xml += '</sheetData>' + (sh.rows.length > 1 ? `<autoFilter ref="A${sh.headerRow || 1}:${XL.colName(ncol - 1)}${sh.rows.length}"/>` : '') + (sh.merges ? `<mergeCells count="${sh.merges.length}">${sh.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '') + (sh.landscape ? '<pageMargins left="0.25" right="0.25" top="0.4" bottom="0.4" header="0.2" footer="0.2"/><pageSetup paperSize="8" orientation="landscape" fitToWidth="1" fitToHeight="0"/>' : '') + '</worksheet>';
       zip.file(`xl/worksheets/sheet${n + 1}.xml`, xml);
     });
     zip.file('xl/sharedStrings.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${ss.length}" uniqueCount="${ss.length}">` + ss.map(s => `<si><t xml:space="preserve">${XL.xmlEsc(s)}</t></si>`).join('') + '</sst>');
-    zip.file('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00"/></numFmts><fonts count="2"><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1C5CAB"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="4"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="14" applyNumberFormat="1"/></cellXfs></styleSheet>');
+    zip.file('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.00"/><numFmt numFmtId="165" formatCode="&quot;$&quot;\\ #,##0.00"/></numFmts><fonts count="9"><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>' + XS_FONT.map(f => `<font>${f}<name val="Calibri"/></font>`).join('') + '</fonts><fills count="13"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1C5CAB"/></patternFill></fill>' + XS_FILL.map(c => `<fill><patternFill patternType="solid"><fgColor rgb="FF${c}"/></patternFill></fill>`).join('') + '</fills><borders count="2"><border/><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="' + (4 + XS_DEF.length) + '"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="14" applyNumberFormat="1"/>' + XS_DEF.join('') + '</cellXfs></styleSheet>');
     zip.file('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + sheets.map((s, i) => `<sheet name="${XL.xmlEsc(s.name.slice(0, 31).replace(/[\\/?*[\]:]/g, ' '))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>');
     zip.file('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') + `<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId${sheets.length + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>`);
     zip.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
