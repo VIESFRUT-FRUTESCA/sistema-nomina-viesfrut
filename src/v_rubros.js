@@ -159,11 +159,11 @@ async function cargarRubros(file, anio, m, area, done) {
 
 /* ---------- Pestaña «Rubros del mes» (antes Novedades) ---------- */
 function adNovedades(B) {
-  adMesSel('an'); const op = AREA_T === 'OPERATIVA', S = [['mes', 'Registro del mes'], ['fijos', 'Fijos y cuotas'], ...(op ? [] : [['movi', 'Movilización']])]; if (!S.some(x => x[0] === AD.nsub)) AD.nsub = 'mes';
+  adMesSel('an'); const op = AREA_T === 'OPERATIVA', S = [['mes', 'Registro del mes'], ['fijos', 'Fijos y cuotas'], ...(op ? [] : [['movi', 'Movilización']]), ['fondos', 'Fondos de reserva']]; if (!S.some(x => x[0] === AD.nsub)) AD.nsub = 'mes';
   const e = estadoRub(RAD.anio, RAD.m), c = op && cortesDe(RAD.anio).find(x => x.m === RAD.m);
   B.innerHTML = `<div class="card noprint"><div class="row">${adMesSel('an')}${op && c ? `<label class="f">Se aplica en la semana<select id="anS">${opts(Array.from({ length: c.sFin - c.sIni + 1 }, (_, i) => c.sIni + i), semRub(RAD.anio, RAD.m))}</select></label>` : ''}<div class="tabs2" style="margin:0">${S.map(([k, l]) => `<button type="button" data-ns="${k}" class="${AD.nsub === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>${e.bloq ? `<div class="note" style="margin:8px 0 0">${esc(e.bloq)}</div>` : e.aviso ? `<div class="note" style="margin:8px 0 0">${esc(e.aviso)}</div>` : ''}</div>${avisoRubros(RAD.anio, RAD.m)}<div id="anB"></div>`;
   adMesBind('an'); if ($('#anS')) $('#anS').onchange = x => { AD.nsem = +x.target.value; reArea(); }; $$('[data-ns]', B).forEach(b => b.onclick = () => { AD.nsub = b.dataset.ns; reArea(); }); bindAvisoRubros(B, reArea);
-  ({ mes: rubMes, fijos: rubFijos, movi: rubMovi })[AD.nsub]($('#anB'));
+  ({ mes: rubMes, fijos: rubFijos, movi: rubMovi, fondos: rubFondos })[AD.nsub]($('#anB'));
 }
 const btnCarga = (id, t) => `<label class="btn" style="cursor:pointer">⬆ ${t}<input type="file" id="${id}" accept=".xlsx,.xlsm" hidden></label>`;
 const bindCarga = id => { $('#' + id).onchange = e => { const f = e.target.files[0]; e.target.value = ''; cargarRubros(f, RAD.anio, RAD.m, AREA_T, reArea); }; };

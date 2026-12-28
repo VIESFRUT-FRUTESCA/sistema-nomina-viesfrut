@@ -280,7 +280,7 @@ function esAfiliado(p, est) {
   return norm(est) === 'AFILIADO';
 }
 /* Décimos pagados en el rol: afiliado = según ficha (SI). Administrativo no afiliado: contrato eventual siempre se paga en el rol; facturación, según ficha */
-const decEnRol = (p, k) => esAfiliado(p) ? p?.[k] === 'SI' : norm(p?.nomina) === 'ADMINISTRATIVA' && ((/EVENTUAL/.test(norm(p.contrato)) && !p.decExc) || p[k] === 'SI');
+const decEnRol = (p, k) => esAfiliado(p) ? p?.[k] === 'SI' : norm(p?.nomina) === 'ADMINISTRATIVA' && ((/EVENTUAL|FACTURACI/.test(norm(p.contrato)) && !p.decExc) || p[k] === 'SI');
 const TIPO_SUBS = 'SUBSIDIOS VIVIENDA CS'; // ingreso no aportable, solo nómina administrativa
 const TIPOS_ADM_EG = ['PRESTAMOS EMPRESARIALES', 'EPPs Y UNIFORMES', 'DIAS NO LABORADOS', 'SUBSIDIO IESS']; // descuentos que se registran como rubro solo en la nómina administrativa
 let _ultId = 0;

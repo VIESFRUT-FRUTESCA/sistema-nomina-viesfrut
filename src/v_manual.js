@@ -20,6 +20,8 @@ Cortes 2026: ene 1–4, feb 5–8, mar 9–12, abr 13–17, may 18–21, jun 22�
 **Crear colaborador** (botón de nuevo colaborador): el asistente va por pasos.
 - Paso 1: tipo y número de identificación, apellidos y nombres completos, género, cargo y centro de costo (contratistas: elegir el contratista).
 - Paso 2: fecha de nacimiento, fecha de ingreso real, tipo de contrato, sueldo y jornada (horas), décimos/fondos en rol (SI/NO), forma de pago y cuenta.
+- **La nómina no se elige**: al seleccionar el sub cargo, la matriz de cargos llena el cargo y la nómina (OPERATIVA o ADMINISTRATIVA) y pone las condiciones de esa nómina para el 13ro y 14to. Una modalidad distinta pide el motivo.
+- **⚖ Revisar nómina según matriz**: compara todas las fichas activas con la matriz, muestra las diferencias y aplica solo lo que se marque.
 - Al elegir el sub cargo se habilitan los pasos siguientes en cascada. Si faltan datos el sistema avisa y permite guardar.
 **Editar**: abra la ficha, cambie y guarde; se recalculan beneficios, nómina y vacaciones de la vista abierta. Los cambios de contrato (eventual → indefinido, sueldo, jornada) quedan en el historial de contratos.
 **Salida**: registre la **fecha de salida y el motivo** en la ficha. El acceso al sistema del colaborador se bloquea automáticamente.
@@ -49,7 +51,7 @@ El supervisor del sector revisa y aprueba cada día por hacienda/empaque; lo obs
 **Reabrir semana**: solo administrador, indicando el motivo; recuerde volver a cerrarla.
 **Cerrar el mes**: en «Resumen/Nómina operativa del mes» pulse **Cerrar mes y guardar respaldo** (avisa si quedan semanas abiertas). La conciliación compara lo calculado con la nómina entregada.` },
   { id: 'roladm', t: 'Rol administrativo', v: 'administrativo', x: `Menú **Administrativo › Rol administrativo** (solo perfiles con acceso a la nómina administrativa). Pestañas: Roles del mes (en proceso), Quincena, Rubros del mes, Décimos y beneficios, Personal administrativo.
-1. En **Rubros del mes** registre los ingresos y descuentos: uno por uno, con la **plantilla de Excel** o cargando el libro de la nómina administrativa. En **Fijos y cuotas** se guardan los que se repiten (subsidios, pensión, préstamos en cuotas) y en **Movilización** la condición de cada cargo o persona. Pulse **Incorporar ahora** para llevarlos al mes: puede repetirlo, no duplica.
+1. En **Rubros del mes** registre los ingresos y descuentos: uno por uno, con la **plantilla de Excel** o cargando el libro de la nómina administrativa. En **Fijos y cuotas** se guardan los que se repiten (subsidios, pensión, préstamos en cuotas) y en **Movilización** la condición de cada cargo o persona. Pulse **Incorporar ahora** para llevarlos al mes: puede repetirlo, no duplica. En **Fondos de reserva** cargue cada mes el archivo del IESS «Nómina de Solicitud de Acumulación»: con derecho y sin fecha de solicitud se paga en el rol; con fecha, en la planilla del IESS.
 2. Genere la **quincena** (anticipo) en la fecha del calendario.
 3. Revise los roles y **cierre el mes**: la nómina pasa a Nóminas y se guarda el respaldo.
 **Buscar y filtrar** (en todas las pestañas): escriba en 🔍 para buscar en toda la tabla, o pulse el embudo junto al título de una columna para buscar y marcar valores (en columnas de valores: desde / hasta). Los totales, la impresión y el Excel toman solo lo filtrado; el **cierre del mes siempre incluye a todo el personal**. «Quitar filtros» vuelve a mostrar todo.` },
