@@ -3,7 +3,7 @@
    (mes calendario, quincena como anticipo, novedades del mes, rol individual)
    Solo para perfiles con acceso a la nómina administrativa.
    ===================================================================== */
-const RAD = { anio: 0, m: 0, cia: '', q: '', sel: '' };
+const RAD = { anio: 0, m: 0, sel: '' };
 const EMPRESAS_ADM = ['VIESFRUT', 'FRUTESCA', 'XIMENA VITERI', 'RODRIGO VITERI', 'PRODUBAVI'];
 function mesKeyRA(anio, m) { return `${anio}-${String(m).padStart(2, '0')}`; }
 function calcRolesAdmin(anio, m, opt = {}) {
@@ -54,28 +54,31 @@ function renderRolesAdmin(cont) {
   if (!verAdmin()) { cont.innerHTML = '<div class="note">Solo el personal autorizado puede ver la nómina administrativa.</div>'; return; }
   if (!RAD.anio) { const t = todayIso(); RAD.anio = +t.slice(0, 4); RAD.m = +t.slice(5, 7); }
   const anios = uniq([...DB.calendario.map(c => c.anio), RAD.anio]).sort();
-  const all = calcRolesAdmin(RAD.anio, RAD.m), rows = all.filter(r => (!RAD.cia || r.cia === RAD.cia) && (!RAD.q || norm(r.nom + ' ' + r.ced + ' ' + r.cargo).includes(norm(RAD.q))));
+  const all = calcRolesAdmin(RAD.anio, RAD.m); let rows = all, porCia = []; /* rows = lo filtrado en la tabla; el cierre siempre usa all */
   const T = f => sum(rows, f), R = respVig('ADMINISTRATIVA', RAD.anio, String(RAD.m));
-  const egK = uniq(rows.flatMap(r => Object.keys(r.eg).filter(k => r.eg[k]))), ingK = uniq(rows.flatMap(r => Object.keys(r.ing).filter(k => r.ing[k])));
-  const porCia = [...groupBy(rows, r => r.cia)].map(([c, ls]) => ({ c, n: ls.length, ing: sum(ls, r => r.totIng), eg: sum(ls, r => r.totEg), liq: sum(ls, r => r.liq) }));
-  cont.innerHTML = `<div class="card noprint"><div class="row"><label class="f">Año<select id="raA">${opts(anios, RAD.anio)}</select></label><label class="f">Mes<select id="raM">${opts(MESES.map((x, i) => ({ v: i + 1, l: x })), RAD.m)}</select></label>
-   <label class="f">Empresa<select id="raC">${opts(EMPRESAS_ADM, RAD.cia, 'TODAS')}</select></label><label class="f w2">Buscar<input type="search" id="raQ" value="${esc(RAD.q)}" placeholder="Nombre, cédula o cargo"></label></div></div>
-  <div class="kpis"><div class="kpi"><div class="l">${MESES[RAD.m - 1]} ${RAD.anio}</div><div class="v">${fmt0(rows.length)}</div><div class="d">colaboradores administrativos</div></div>
-   <div class="kpi"><div class="l">Total ingresos</div><div class="v">${money(T(r => r.totIng))}</div><div class="d">aportable ${money(T(r => r.aport))}</div></div>
-   <div class="kpi"><div class="l">Descuentos</div><div class="v">${money(T(r => r.totEg))}</div><div class="d">IESS ${money(T(r => r.eg['APORTE PERSONAL IESS']))} · quincena ${money(T(r => r.eg['ANTICIPO QUINCENA']))}</div></div>
-   <div class="kpi ${R ? '' : 'hi'}"><div class="l">Líquido fin de mes</div><div class="v">${money(T(r => r.liq))}</div><div class="d">${R ? 'Cerrado · ' + esc(R.cod) : 'Abierto'}</div></div></div>
-  <div class="card"><h3>Resumen por empresa</h3>${tableHTML([{ h: 'Empresa', k: 'c' }, { h: 'Personas', k: 'n', n: 1, d: 0 }, { h: 'Ingresos', k: 'ing', n: 1 }, { h: 'Descuentos', k: 'eg', n: 1 }, { h: 'Líquido', k: 'liq', n: 1 }], porCia, { foot: ['TOTAL', fmt0(rows.length), fmt(T(r => r.totIng)), fmt(T(r => r.totEg)), fmt(T(r => r.liq))] })}
+  const egK = uniq(all.flatMap(r => Object.keys(r.eg).filter(k => r.eg[k]))), ingK = uniq(all.flatMap(r => Object.keys(r.ing).filter(k => r.ing[k])));
+  const calcCia = () => [...groupBy(rows, r => r.cia)].map(([c, ls]) => ({ c, n: ls.length, ing: sum(ls, r => r.totIng), eg: sum(ls, r => r.totEg), liq: sum(ls, r => r.liq) }));
+  cont.innerHTML = `<div class="card noprint"><div class="row"><label class="f">Año<select id="raA">${opts(anios, RAD.anio)}</select></label><label class="f">Mes<select id="raM">${opts(MESES.map((x, i) => ({ v: i + 1, l: x })), RAD.m)}</select></label></div></div>
+  <div class="kpis" id="raK"></div>
+  <div class="card"><h3>Resumen por empresa</h3><div id="raRes"></div>
    <p class="small muted">Ximena Viteri y Rodrigo Viteri se registran contablemente en VIESFRUT como servicios prestados de personal eventual.</p></div>
   ${all.some(r => r.oficial) ? '<div class="note">Mes ya pagado: se muestran los valores de la nómina administrativa entregada (Compensación y Remuneraciones). Las novedades nuevas se registran en el mes abierto.</div>' : ''}
-  <div class="card"><div class="row noprint" style="margin-bottom:10px"><button class="btn pri" id="raPrint">Imprimir roles (${rows.length})</button><button class="btn" id="raXls">Exportar nómina administrativa (Excel)</button>
+  <div class="card"><div class="row noprint" style="margin-bottom:10px"><button class="btn pri" id="raPrint">Imprimir roles</button><button class="btn" id="raXls">Exportar nómina administrativa (Excel)</button>
    <button class="btn ${R ? '' : 'pri'}" id="raClose">${R ? 'Volver a cerrar el mes' : 'Cerrar mes y guardar respaldo'}</button></div>
    <div class="note">Mes calendario: sueldo ÷ 30 × días × jornada. La quincena se descuenta como anticipo (la cerrada en Cierres; si no está cerrada se usa la calculada al ${fmt0((DB.config.quincenaPct ?? 0.5) * 100)}%). Las novedades del mes (horas extras, bonos, multas, etc.) se registran con «＋» en cada colaborador y quedan también en Descuentos.</div>
-   ${tableHTML([{ h: 'Empresa', k: 'cia' }, { h: 'Cédula', k: 'ced' }, { h: 'Nombres', html: r => `<a href="#" data-rv="${esc(r.ced)}">${esc(nomP(r.nom))}</a>` }, { h: 'Cargo', k: 'cargo' }, { h: 'C. costo', k: 'cc' }, { h: 'Estatus', k: 'estatus' }, { h: 'Sueldo', k: 'sueldo', n: 1 }, { h: 'Días', k: 'dias', n: 1, d: 0 },
+   <div id="raT"></div></div>`;
+  const COLS = [{ h: 'Empresa', k: 'cia' }, { h: 'Cédula', k: 'ced' }, { h: 'Nombres', fv: r => nomP(r.nom), html: r => `<a href="#" data-rv="${esc(r.ced)}">${esc(nomP(r.nom))}</a>` }, { h: 'Cargo', k: 'cargo' }, { h: 'C. costo', k: 'cc' }, { h: 'Estatus', k: 'estatus' }, { h: 'Sueldo', k: 'sueldo', n: 1 }, { h: 'Días', k: 'dias', n: 1, d: 0 },
      ...ingK.map(k => ({ h: k === 'SUELDO' ? 'Sueldo del mes' : nomP(k), f: r => r.ing[k] || null, n: 1 })), { h: 'Total ingresos', k: 'totIng', n: 1 }, ...egK.map(k => ({ h: nomP(k), f: r => r.eg[k] || null, n: 1 })), { h: 'Total desc.', k: 'totEg', n: 1 },
-     { h: 'Líquido', html: r => `<b class="${r.liq < -0.01 ? 'c-cr' : ''}">${fmt(r.liq)}</b>`, n: 1 }, { h: 'Pago', k: 'banco' }, { h: '', html: r => `<button class="btn sm noprint" data-rn="${esc(r.ced)}" title="Registrar novedad del mes">＋</button> <button class="btn sm noprint" data-rp="${esc(r.ced)}" title="Imprimir rol">🖨</button>` }], rows, { h: 560 })}</div>`;
+     { h: 'Líquido', fv: r => r.liq, html: r => `<b class="${r.liq < -0.01 ? 'c-cr' : ''}">${fmt(r.liq)}</b>`, n: 1 }, { h: 'Pago', k: 'banco' }, { h: '', html: r => `<button class="btn sm noprint" data-rn="${esc(r.ced)}" title="Registrar novedad del mes">＋</button> <button class="btn sm noprint" data-rp="${esc(r.ced)}" title="Imprimir rol">🖨</button>` }];
+  const pintar = () => { porCia = calcCia();
+    $('#raK').innerHTML = `<div class="kpi"><div class="l">${MESES[RAD.m - 1]} ${RAD.anio}</div><div class="v">${fmt0(rows.length)}</div><div class="d">colaboradores administrativos</div></div>
+   <div class="kpi"><div class="l">Total ingresos</div><div class="v">${money(T(r => r.totIng))}</div><div class="d">aportable ${money(T(r => r.aport))}</div></div>
+   <div class="kpi"><div class="l">Descuentos</div><div class="v">${money(T(r => r.totEg))}</div><div class="d">IESS ${money(T(r => r.eg['APORTE PERSONAL IESS']))} · quincena ${money(T(r => r.eg['ANTICIPO QUINCENA']))}</div></div>
+   <div class="kpi ${R ? '' : 'hi'}"><div class="l">Líquido fin de mes</div><div class="v">${money(T(r => r.liq))}</div><div class="d">${R ? 'Cerrado · ' + esc(R.cod) : 'Abierto'}</div></div>`;
+    $('#raRes').innerHTML = tableHTML([{ h: 'Empresa', k: 'c' }, { h: 'Personas', k: 'n', n: 1, d: 0 }, { h: 'Ingresos', k: 'ing', n: 1 }, { h: 'Descuentos', k: 'eg', n: 1 }, { h: 'Líquido', k: 'liq', n: 1 }], porCia, { foot: ['TOTAL', fmt0(rows.length), fmt(T(r => r.totIng)), fmt(T(r => r.totEg)), fmt(T(r => r.liq))] }); };
+  tablaFiltros($('#raT'), 'roles', COLS, all, { h: 560, ph: 'Nombre, cédula, cargo, centro de costo…', alCambiar: (v, hay) => { rows = v; pintar(); $('#raPrint').textContent = `Imprimir roles (${v.length})`; $('#raPrint').disabled = $('#raXls').disabled = !v.length; $('#raXls').textContent = hay ? `Exportar lo filtrado (${v.length}) a Excel` : 'Exportar nómina administrativa (Excel)'; } });
   const rr = () => renderRolesAdmin(cont), byCed = c => all.find(r => r.ced === c);
   $('#raA').onchange = e => { RAD.anio = +e.target.value; rr(); }; $('#raM').onchange = e => { RAD.m = +e.target.value; rr(); };
-  $('#raC').onchange = e => { RAD.cia = e.target.value; rr(); }; $('#raQ').onchange = e => { RAD.q = e.target.value; rr(); };
   $('#raPrint').onclick = () => imprimirRoles(rows.map(r => rolAdminHTML(r, RAD.anio, RAD.m)), `ROLES ADMINISTRATIVOS ${MESES[RAD.m - 1]} ${RAD.anio}`);
   $$('[data-rp]', cont).forEach(b => b.onclick = () => { const r = byCed(b.dataset.rp); imprimirRoles([rolAdminHTML(r, RAD.anio, RAD.m)], `ROL ${r.nom} ${MESES[RAD.m - 1]} ${RAD.anio}`); });
   $$('[data-rv]', cont).forEach(a => a.onclick = e => { e.preventDefault(); verRolAdmin(byCed(a.dataset.rv), rr); });

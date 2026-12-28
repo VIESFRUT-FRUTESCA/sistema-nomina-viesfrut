@@ -720,3 +720,26 @@ button.btn:disabled{opacity:.45;cursor:not-allowed}
 .p5two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;margin:10px 0}
 .p5top{display:grid;grid-template-columns:1fr 90px auto;gap:8px;align-items:center;padding:5px 0;border-bottom:1px dashed var(--grid);font-size:13px}.p5top span:first-child{display:flex;flex-direction:column}.p5top small{color:var(--ink2);font-size:11px}
 tr.p5go{cursor:pointer}tr.p5go:hover{background:var(--wash)}
+/* ---- tabla con filtros (v_filtros.js) ---- */
+.ftBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 8px}
+.ftBar .ftQ{flex:0 1 320px;min-width:200px}
+.ftN{font-size:12px;color:var(--ink2);white-space:nowrap}
+.ftChips{display:contents}
+.ftChip{border:1px solid var(--accent);background:var(--sel);color:var(--accent);border-radius:14px;padding:3px 10px;font-size:12px;cursor:pointer;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ftB{border:0;background:transparent;color:var(--muted);cursor:pointer;padding:3px 4px;margin-left:3px;border-radius:5px;line-height:1;vertical-align:middle}
+.ftB:hover,.ftB.abierto{background:var(--sel);color:var(--accent)}
+.ftB.on{background:var(--accent);color:var(--card)}
+.ftNada{padding:18px;text-align:center;color:var(--ink2)}
+.ftX[hidden],.ftNada[hidden]{display:none}
+.ftPop{position:fixed;z-index:60;width:270px;max-width:calc(100vw - 16px);background:var(--card);border:1px solid var(--axis);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.22);padding:10px}
+.ftPop .ftT{display:block;margin-bottom:6px}
+.ftPop input[type=search],.ftPop input[type=number]{width:100%}
+.ftR{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ftL{max-height:230px;overflow:auto}
+.ftO{display:flex;gap:8px;align-items:center;padding:4px 2px;font-size:12.5px;cursor:pointer;border-radius:5px}
+.ftO:hover{background:var(--sel)}
+.ftO span{flex:1;min-width:0;overflow-wrap:anywhere}
+.ftO i{font-style:normal;color:var(--muted);font-size:11.5px}
+.ftTodo{border-bottom:1px solid var(--grid);margin-top:6px;color:var(--ink2)}
+.ftPie{display:flex;justify-content:space-between;margin-top:8px}
+@media (pointer:coarse){.ftB{padding:7px 8px}.ftO{padding:8px 2px}}

@@ -51,7 +51,8 @@ El supervisor del sector revisa y aprueba cada día por hacienda/empaque; lo obs
   { id: 'roladm', t: 'Rol administrativo', v: 'administrativo', x: `Menú **Administrativo › Rol administrativo** (solo perfiles con acceso a la nómina administrativa). Pestañas: Roles del mes (en proceso), Quincena, Novedades, Décimos y beneficios, Personal administrativo.
 1. Registre las novedades del mes (horas extras, bonificaciones, descuentos).
 2. Genere la **quincena** (anticipo) en la fecha del calendario.
-3. Revise los roles y **cierre el mes**: la nómina pasa a Nóminas y se guarda el respaldo.` },
+3. Revise los roles y **cierre el mes**: la nómina pasa a Nóminas y se guarda el respaldo.
+**Buscar y filtrar** (en todas las pestañas): escriba en 🔍 para buscar en toda la tabla, o pulse el embudo junto al título de una columna para buscar y marcar valores (en columnas de valores: desde / hasta). Los totales, la impresión y el Excel toman solo lo filtrado; el **cierre del mes siempre incluye a todo el personal**. «Quitar filtros» vuelve a mostrar todo.` },
   { id: 'descuentos', t: 'Descuentos e ingresos adicionales', v: 'descuentos', x: `Menú **Nómina › Descuentos**. Préstamos de empresa (valor, cuotas, semana de inicio), EPPs y uniformes, y movimientos (multas, comedor, anticipos, horas extras, bonificaciones, otros ingresos).
 - Las cuotas se aplican al **cerrar la semana**.
 - Los anticipos de décimos y utilidades se registran aquí y se descuentan al pagar el beneficio.` },
