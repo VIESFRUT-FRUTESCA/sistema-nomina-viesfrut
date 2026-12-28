@@ -1,5 +1,5 @@
 /* =====================================================================
-   FONDOS DE RESERVA: calificación de derecho del IESS (Novedades › Fondos de reserva; ambas nóminas)
+   FONDOS DE RESERVA: calificación de derecho del IESS (Otros ingresos y descuentos › Ingresos › Fondos de reserva; ambas nóminas)
    Tiene derecho y no solicitó acumulación → se paga en el rol (p.fr = 'SI').
    Tiene derecho y hay fecha de solicitud → se paga en la planilla del IESS (p.fr = 'NO').
    Sin derecho → la ficha no se modifica (si hoy cobra en el rol, se avisa).
@@ -83,24 +83,23 @@ async function cargarFondos(file, done) {
       reindex(); closeModal(); await saveNow(); toast(M.length ? `Fondos de reserva: ${M.length} ficha(s) actualizada(s)` : 'Calificación guardada'); done(); };
   });
 }
-/* Novedades de personal › Fondos de reserva: nómina administrativa y operativa juntas */
+/* Otros ingresos y descuentos › Ingresos › Fondos de reserva (de la nómina elegida) */
 const verFondos = () => verAdmin() || can('personal', 'editar'); // muestra valores del sueldo: no la ven jefes de área ni supervisores
 function fondoMes(a, m) { // fondo del mes = aportable / 12, se pague en el rol o en la planilla
   const o = new Map(); try { const c = cortesDe(a).find(x => x.m === m); if (c) for (const r of calcNominaMensualSis(a, c.sIni, c.sFin)) if (r.nomina === 'OPERATIVA') o.set(r.ced, r.aport / 12); } catch (e) { console.warn('fondos', e); }
   if (verAdmin()) for (const r of calcRolesAdminSis(a, m)) o.set(r.ced, r.aport / 12); return o;
 }
 function renderFondos(B) {
-  const g = DB.config.frIess, ed = can('personal', 'editar'), sel = adMesSel('fr'), val = fondoMes(RAD.anio, RAD.m), mes = MESES[RAD.m - 1];
-  const L = DB.personal.filter(p => !esPasivo(p) && !esContrP(p) && verPersona(p) && (conContrato(p.contrato) || p.frIess)).sort((a, b) => a.nombre.localeCompare(b.nombre)).map(p => { const c = frCond(p); return { p, ced: p.cedula, nom: p.nombre, c, v: c === 'SD' || c === 'PC' || !esAfiliado(p) ? 0 : r2(N(val.get(p.cedula))) }; });
+  const g = DB.config.frIess, ed = can('personal', 'editar'), val = fondoMes(RAD.anio, RAD.m), mes = MESES[RAD.m - 1];
+  const L = DB.personal.filter(p => p.nomina === AREA_T && !esPasivo(p) && !esContrP(p) && verPersona(p) && (conContrato(p.contrato) || p.frIess)).sort((a, b) => a.nombre.localeCompare(b.nombre)).map(p => { const c = frCond(p); return { p, ced: p.cedula, nom: p.nombre, c, v: c === 'SD' || c === 'PC' || !esAfiliado(p) ? 0 : r2(N(val.get(p.cedula))) }; });
   const der = x => x.p.frIess ? (x.p.frIess.der ? 'Sí' : 'No') : 'Sin calificar', obs = x => x.c === 'SI' && x.p.frIess && !x.p.frIess.der ? 'Cobra en el rol y el IESS indica sin derecho' : x.p.frIess?.der && !esAfiliado(x.p) ? 'Contrato sin afiliación: no se paga en el rol' : g && !x.p.frIess ? 'No consta en el archivo del IESS' : '';
   L.sort((a, b) => !obs(a) - !obs(b)); const T = c => v => v.filter(x => x.c === c), kpi = (l, v, d, c = '') => `<div class="kpi ${c}"><div class="l">${l}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
-  B.innerHTML = `<div class="card noprint"><div class="row">${sel}${ed ? '<label class="btn pri" style="cursor:pointer">⬆ Cargar archivo del IESS<input type="file" id="frU" accept=".xls,.xlt,.xlsx,.xlsm,.csv" hidden></label>' : ''}<button class="btn" id="frX">Excel</button></div>
-   <p class="small muted" style="margin:8px 0 0">${g ? `Última calificación: aportes de ${g.per ? MESES[+g.per.slice(5) - 1] + ' ' + g.per.slice(0, 4) : 'periodo no indicado'} · cargada el ${fmtDate(g.ts.slice(0, 10))} por ${esc(g.u)}.` : 'Aún no se ha cargado la calificación del IESS.'} Con derecho y sin solicitud de acumulación: se paga en el rol. Con fecha de solicitud: se paga en la planilla del IESS. Rige para la nómina administrativa y la operativa.</p></div>
+  B.innerHTML = `<div class="card noprint"><div class="row">${ed ? '<label class="btn pri" style="cursor:pointer">⬆ Cargar archivo del IESS<input type="file" id="frU" accept=".xls,.xlt,.xlsx,.xlsm,.csv" hidden></label>' : ''}<button class="btn" id="frX">Excel</button></div>
+   <p class="small muted" style="margin:8px 0 0">${g ? `Última calificación: aportes de ${g.per ? MESES[+g.per.slice(5) - 1] + ' ' + g.per.slice(0, 4) : 'periodo no indicado'} · cargada el ${fmtDate(g.ts.slice(0, 10))} por ${esc(g.u)}.` : 'Aún no se ha cargado la calificación del IESS.'} Con derecho y sin solicitud de acumulación: se paga en el rol. Con fecha de solicitud: se paga en la planilla del IESS. El archivo actualiza las dos nóminas a la vez; la tabla muestra la elegida arriba.</p></div>
    <div id="frK"></div><div class="card"><h3>Validación de fondos de reserva · ${mes} ${RAD.anio}</h3><div id="frT"></div></div>`;
   let vis = L;
   tablaFiltros($('#frT'), 'fondos', [{ h: 'Nombre', f: x => nomP(x.nom) }, { h: 'Cédula', k: 'ced' }, { h: 'Nómina', f: x => nomP(x.p.nomina || '') }, { h: 'Empresa', f: x => x.p.empresa || '' }, { h: 'Derecho', f: der }, { h: 'Solicitud', f: x => x.p.frIess?.sol ? fmtDate(x.p.frIess.sol) : x.p.frIess?.acu ? 'Sí' : '' }, { h: 'Condición', fv: x => FR_L[x.c], wrap: 1, html: x => `<b>${FR_L[x.c]}</b>${obs(x) ? `<div class="small c-wa">${esc(obs(x))}</div>` : ''}` }, { h: 'Fondo del mes', k: 'v', n: 1 }], L, { h: 520, ph: 'Nombre, cédula, empresa…', busca: x => x.ced, foot: v => ['TOTAL', '', '', '', '', '', '', fmt(sum(v, x => x.v))],
     alCambiar: v => { vis = v; const k = c => T(c)(v), $s = c => money(sum(k(c), x => x.v)), ob = v.filter(x => obs(x)).length; $('#frK').innerHTML = `<div class="kpis">${kpi('Cobran en el rol', k('SI').length, $s('SI'), 'ok')}${kpi('Planilla IESS', k('NO').length, $s('NO'))}${kpi('Sin derecho todavía', k('SD').length, 'no se paga')}${k('PC').length ? kpi('Sin calificar', k('PC').length, 'no cobran en el rol') : ''}${kpi('Con observación', ob, ob ? 'primeros en la tabla' : 'ninguna', ob ? 'wa' : 'ok')}</div>`; } });
-  $('#frA').onchange = e => { RAD.anio = +e.target.value; renderNovedades(); }; $('#frM').onchange = e => { RAD.m = +e.target.value; renderNovedades(); };
-  if (ed) $('#frU').onchange = e => { const f = e.target.files[0]; e.target.value = ''; cargarFondos(f, renderNovedades); };
+  if (ed) $('#frU').onchange = e => { const f = e.target.files[0]; e.target.value = ''; cargarFondos(f, reArea); };
   $('#frX').onclick = () => XL.write(`FONDOS DE RESERVA ${mesK(RAD.anio, RAD.m)}.xlsx`, [{ name: 'FONDOS DE RESERVA', rows: [['CEDULA', 'NOMBRES', 'NOMINA', 'EMPRESA', 'CONTRATO', 'FECHA CONTRATO', 'DERECHO IESS', 'FECHA SOLICITUD', 'CONDICION', 'FONDO DEL MES', 'OBSERVACION'], ...vis.map(x => [x.ced, x.nom, x.p.nomina, x.p.empresa, x.p.contrato, fmtDate(fechaContrato(x.p)), der(x), x.p.frIess?.sol ? fmtDate(x.p.frIess.sol) : '', FR_L[x.c], x.v, obs(x)])], widths: [12, 36, 16, 14, 22, 13, 13, 14, 18, 12, 44] }]);
 }

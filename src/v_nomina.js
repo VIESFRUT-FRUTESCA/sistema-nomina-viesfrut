@@ -77,15 +77,23 @@ function calcNominaMensual(anio, sIni, sFin, opt = {}) {
   for (const h of H) { const r = usados.has(h.ced) ? null : sm.get(h.ced); usados.add(h.ced); out.push(filaOficial(h, r)); }
   return out.sort((a, b) => a.nomina.localeCompare(b.nomina) || String(a.cia).localeCompare(String(b.cia)) || String(a.nom).localeCompare(String(b.nom)));
 }
+/* Horas extras de la operativa: desde el corte de diciembre 2026 suman en el mes igual que en la semana; los cortes anteriores no cambian */
+const heOperDesde = () => weekRange(2026, cortesDe(2026).find(c => c.m === 12)?.sIni || 48)?.ini || '2026-11-23';
 function calcNominaMensualSis(anio, sIni, sFin, opt = {}) {
-  const C = DB.config, weeks = []; for (let s = sIni; s <= sFin; s++) weeks.push(s);
+  const C = DB.config, weeks = [], heDesde = heOperDesde(); for (let s = sIni; s <= sFin; s++) weeks.push(s);
   const W = weeks.map(s => calcRolSemanal(anio, s));
   const acc = new Map();
   W.forEach((rows, wi) => rows.forEach(r => {
     let a = acc.get(r.key); if (!a) { a = { key: r.key, ced: r.ced, nom: r.nom, p: r.p, cia: r.cia, hac: r.hac, estatus: r.estatus, nd: 0, gan: 0, rep: 0, prest: 0, epp: 0, liqSem: 0, mv: {}, semanas: 0 }; acc.set(r.key, a); }
     a.nd += r.nd; a.gan += r.gan; a.rep += r.ingreso; a.prest += r.prest; a.epp += r.epp; a.liqSem += r.liquido; if (wi === W.length - 1) a.liqUlt = (a.liqUlt || 0) + r.liquido; a.semanas++;
     for (const [t, v] of Object.entries(r.mv)) a.mv[t] = (a.mv[t] || 0) + v;
+    if (weekRange(anio, weeks[wi]).ini >= heDesde) a.heSuma = (a.heSuma || 0) + N(r.mv['HORAS EXTRAS']);
   }));
+  // desde el corte de diciembre 2026: lo registrado a operativos sin labores en la semana (que el rol semanal paga aparte) también entra al mes
+  weeks.forEach((s, wi) => { const w = weekRange(anio, s); if (w.ini < heDesde) return; const en = new Set(W[wi].map(r => r.ced || r.key));
+    for (const m of DB.movimientos) { if (!m.ced || m.fecha < w.ini || m.fecha > w.fin || en.has(m.ced) || esAntBenef(m)) continue; const p = IX.pByCed.get(m.ced); if (!p || p.nomina === 'ADMINISTRATIVA' || esContrP(p)) continue;
+      let a = acc.get(m.ced); if (!a) { a = { key: m.ced, ced: m.ced, nom: p.nombre, p, cia: p.empresa, hac: p.cc, estatus: esAfiliado(p) ? 'AFILIADO' : 'EVENTUAL', nd: 0, gan: 0, rep: 0, prest: 0, epp: 0, liqSem: 0, mv: {}, semanas: 0 }; acc.set(m.ced, a); }
+      const v = N(m.valor), liq = m.clase === 'ingreso' ? v : -v; a.mv[m.tipo] = (a.mv[m.tipo] || 0) + v; if (m.tipo === 'HORAS EXTRAS') a.heSuma = (a.heSuma || 0) + v; a.liqSem += liq; if (wi === W.length - 1) a.liqUlt = (a.liqUlt || 0) + liq; } });
   const R1 = weekRange(anio, sIni), R2 = weekRange(anio, sFin), ini = R1.ini, fin = R2.fin;
   // administrativos sin labores
   for (const p of DB.personal) {
@@ -105,7 +113,7 @@ function calcNominaMensualSis(anio, sIni, sFin, opt = {}) {
     const rep = admin ? basico : a.rep, he = N(a.mv['HORAS EXTRAS']), bon = N(a.mv['BONIFICACION']);
     const aport = basico + he + bon;
     const d13 = (a.admin ? decEnRol(p, 'd13') : afil && p?.d13 === 'SI') ? aport / 12 : 0, d14 = (a.admin ? decEnRol(p, 'd14') : afil && p?.d14 === 'SI') ? C.sbu / 12 * horas / 30 * dias : 0, fr = afil && p?.fr === 'SI' ? aport / 12 : 0;
-    const subsidio = admin ? N(a.mv[TIPO_SUBS]) : rep - basico - he - d13 - d14;
+    const subsidio = admin ? N(a.mv[TIPO_SUBS]) : rep - basico - (he - N(a.heSuma)) - d13 - d14; // heSuma: horas extras que se suman a lo reportado (antes salían del subsidio y no aumentaban el total)
     const mov = N(a.mv['MOVILIZACION']), ali = N(a.mv['ALIMENTACION']), reem = N(a.mv['REEMBOLSOS']), aj = N(a.mv['AJUSTES DE SUELDOS PENDIENTES']), otrosI = N(a.mv['OTROS INGRESOS']);
     const totIng = aport + subsidio + mov + ali + reem + d13 + d14 + fr + aj + otrosI;
     const directivo = esDirectivo(p);
@@ -189,7 +197,7 @@ function renderRolSemanal() {
     ...rows.map(r => [r.ced, r.cia, r.pago, r.cuenta, 'SEMANA ' + NM.sem, r.hac, r.nom, r.estatus, ...r.dias.map(v => v ? r2(v) : ''), r2(r.total), r.nd, r.gan, r2(r.valGan), r2(r.ingreso), r2(r.basico), r2(r.subsidio), r2(r.d13), r2(r.d14), r2(r.fr), r2(r.iess), r2(r.totalPagar), r2(N(r.mv['PREST. QUIROGRAFARIO'])), r2(N(r.mv['EXT. CONYUGE'])), r2(r.prest), r2(N(r.mv['MULTAS'])), r2(r.epp), r2(N(r.mv['COMEDOR (DESAYUNOS/MERIENDAS)'])), r2(N(r.mv['PAGO DE MAS / DUPLICADO'])), r2(r.movEg - N(r.mv['PREST. QUIROGRAFARIO']) - N(r.mv['EXT. CONYUGE']) - N(r.mv['MULTAS']) - N(r.mv['COMEDOR (DESAYUNOS/MERIENDAS)']) - N(r.mv['PAGO DE MAS / DUPLICADO'])), r2(r.movIn), r2(r.liquido), r.redondeado])], widths: [12, 10, 13, 13, 11, 16, 36] }]);
   $('#rsPrint').onclick = () => imprimirRoles(rows.map(r => rolSemanalHTML(r, R)), 'Roles semana ' + NM.sem);
   $$('#nmBody [data-rol]').forEach(b => b.onclick = () => { const r = rows.find(x => x.key === b.dataset.rol); imprimirRoles([rolSemanalHTML(r, R)], 'Rol ' + r.nom); });
-  $$('#nmBody [data-pr]').forEach(a => a.onclick = e => { e.preventDefault(); DC.tab = 'prest'; DC.q = a.dataset.pr; go('descuentos'); });
+  $$('#nmBody [data-pr]').forEach(a => a.onclick = e => { e.preventDefault(); irPrestamos(a.dataset.pr); });
   if ($('#rsClose')) $('#rsClose').onclick = async () => {
     if (negs.length && !await confirmar('Hay trabajadores con líquido negativo. ¿Cerrar de todos modos?')) return;
     { const ab = diasCampoAbiertos(R.ini, R.fin); if (ab.length && !await confirmar(`${ab.length} día(s) de campo tienen programa sin «Cierre de labores» (${ab.slice(0, 6).map(([f, h]) => fmtDate(f) + ' ' + h).join(', ')}${ab.length > 6 ? '…' : ''}). Esas labores NO se pagan hasta cerrarlos. ¿Cerrar la semana de todos modos?`)) return; }
@@ -250,49 +258,34 @@ function renderContratistas() {
 }
 
 /* ---------------- DESCUENTOS ---------------- */
-const DC = { tab: 'prest', q: '', est: 'PENDIENTE' };
-function renderDescuentos() {
-  const key = keyOfDate(todayIso());
-  let h = `<h1 class="vt">Descuentos e ingresos adicionales</h1><p class="vs">Préstamos de empresa, EPPs y uniformes, y otros movimientos (multas, comedor, anticipos, horas extras, bonificaciones…). Las cuotas se aplican al cerrar la semana en Nómina.</p>${dlPersonal()}
-  <div class="tabs2">${[['prest', 'Préstamos'], ['epp', 'EPPs y uniformes'], ['mov', 'Otros movimientos']].map(([k, l]) => `<button data-t="${k}" class="${DC.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div><div id="dcBody"></div>`;
-  $('#v-descuentos').innerHTML = h;
-  $$('#v-descuentos [data-t]').forEach(b => b.onclick = () => { DC.tab = b.dataset.t; renderDescuentos(); });
-  const q = x => !DC.q || norm(x.nombre + ' ' + x.cedula).includes(norm(DC.q));
-  const searchBox = `<label class="f w2">Buscar<input type="search" id="dcQ" value="${esc(DC.q)}"></label>`;
-  const bindQ = () => $('#dcQ').oninput = e => { DC.q = e.target.value; clearTimeout(DC._t); DC._t = setTimeout(() => { renderDescuentos(); const i = $('#dcQ'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 300); };
-  if (DC.tab === 'prest') {
-    const L = DB.prestamos.filter(p => verPersonaCed(p.cedula) && q(p) && (!DC.est || p.estado === DC.est));
-    $('#dcBody').innerHTML = `<div class="card"><h3>Nuevo préstamo</h3><div class="row"><label class="f w2">Colaborador<input type="text" id="prW" list="dlPers"></label><label class="f">Razón<select id="prR">${opts(uniq(['CAMPO', 'EMPAQUE', 'CAMPO-CNE', 'ADMINISTRATIVO', ...DB.prestamos.map(p => p.razon.trim())]))}</select></label>
-     <label class="f">Valor<input type="number" id="prV" step="0.01"></label><label class="f">Cuota semanal<input type="number" id="prC" step="0.01"></label><label class="f">Primera semana de descuento<input type="number" id="prS" value="${+key.slice(5) + 1}" style="width:80px"></label><button class="btn pri" id="prAdd">Registrar préstamo</button></div></div>
-    <div class="card"><div class="row" style="margin-bottom:10px">${searchBox}<label class="f">Estado<select id="dcE">${opts(['PENDIENTE', 'LIQUIDADO'], DC.est, 'TODOS')}</select></label><button class="btn" id="prXls">Exportar</button>
-     <span class="small muted">Saldo pendiente total: <b>${money(sum(DB.prestamos.filter(p => p.estado === 'PENDIENTE'), p => Math.max(0, prestSaldo(p))))}</b></span></div>
-    ${tableHTML([{h: 'Razón', k: 'razon'}, {h: 'Semana', k: 'semana'}, {h: 'Finca', k: 'finca'}, {h: 'Cédula', k: 'cedula'}, {h: 'Nombres', k: 'nombre'}, {h: 'Valor', k: 'valor', n: 1}, {h: 'Saldo inicial', f: p => prestBase(p), n: 1}, {h: 'Pagado', f: p => prestPagado(p), n: 1}, {h: 'Saldo', f: p => prestSaldo(p), n: 1}, {h: 'Cuota', k: 'cuota', n: 1}, {h: 'Desde', k: 'inicio'}, {h: 'Pagos', f: p => Object.keys(p.pagos || {}).length, n: 1, d: 0}, {h: 'Estado', html: p => `<span class="pill ${p.estado === 'PENDIENTE' ? 'wa' : 'ok'}">${p.estado}</span>`}, {h: '', html: p => `<button class="btn sm" data-ep="${p.id}">Detalle</button>`}], L, {h: 560})}</div>`;
-    bindQ(); $('#dcE').onchange = e => { DC.est = e.target.value; renderDescuentos(); };
-    $('#prAdd').onclick = () => { const w = pickPersona($('#prW').value), v = N($('#prV').value); if (!w || !(v > 0)) return toast('Indique colaborador y valor'); const s = N($('#prS').value) || 1;
-      DB.prestamos.unshift({ id: 'P' + Date.now(), wk: key, razon: $('#prR').value, semana: 'SEM ' + String(+key.slice(5)).padStart(2, '0'), finca: w.p?.cc || '', cedula: w.ced, nombre: w.nom, valor: v, saldoAnt: 0, cuota: N($('#prC').value), inicio: wkKey(+key.slice(0, 4), s), pagos: {}, estado: 'PENDIENTE' }); save(); toast('Préstamo registrado'); renderDescuentos(); };
-    $('#prXls').onclick = () => XL.write('CONTROL DE PRESTAMOS.xlsx', [{ name: 'PRESTAMOS', rows: [['RAZON', 'SEMANA', 'FINCA', 'CEDULA', 'NOMBRES', 'VALOR', 'SALDO INICIAL', 'PAGADO', 'SALDO', 'CUOTA', 'ESTADO', ...Array.from({length: 53}, (_, i) => 'SEM ' + String(i + 1).padStart(2, '0'))], ...L.map(p => [p.razon, p.semana, p.finca, p.cedula, p.nombre, p.valor, prestBase(p), r2(prestPagado(p)), prestSaldo(p), p.cuota, p.estado, ...Array.from({length: 53}, (_, i) => p.pagos[wkKey(2026, i + 1)] || '')])], widths: [12, 9, 16, 12, 34] }]);
-    $$('#dcBody [data-ep]').forEach(b => b.onclick = () => editPrestamo(DB.prestamos.find(p => p.id === b.dataset.ep)));
-  } else if (DC.tab === 'epp') {
-    const L = DB.epps.filter(e => verPersonaCed(e.cedula)).filter(q);
-    $('#dcBody').innerHTML = `<div class="card"><h3>Nuevo descuento de EPP / uniforme</h3><div class="row"><label class="f w2">Colaborador<input type="text" id="eW" list="dlPers"></label><label class="f w2">Detalle<input type="text" id="eD" placeholder="Botas, guantes, camiseta…"></label><label class="f">Valor<input type="number" id="eV" step="0.01"></label><label class="f">Cuotas<input type="number" id="eC" value="1" min="1" style="width:70px"></label><label class="f">Semana inicio<input type="number" id="eS" value="${+key.slice(5) + 1}" style="width:80px"></label><button class="btn pri" id="eAdd">Registrar</button></div></div>
-    <div class="card"><div class="row" style="margin-bottom:10px">${searchBox}<span class="small muted">Saldo pendiente: <b>${money(sum(DB.epps, e => Math.max(0, eppSaldo(e))))}</b></span></div>
-    ${tableHTML([{h: 'Semana', k: 'semana'}, {h: 'Cédula', k: 'cedula'}, {h: 'Nombres', k: 'nombre'}, {h: 'Detalle', k: 'detalle'}, {h: 'Valor', k: 'valor', n: 1}, {h: 'Cuotas', k: 'cuotas', n: 1, d: 0}, {h: 'Pagado', f: e => sum(Object.values(e.pagos || {})), n: 1}, {h: 'Saldo', f: e => eppSaldo(e), n: 1}, {h: '', html: e => `<button class="btn sm dan" data-de="${e.id}">✕</button>`}], L, {h: 560})}</div>`;
-    bindQ();
-    $('#eAdd').onclick = () => { const w = pickPersona($('#eW').value), v = N($('#eV').value); if (!w || !(v > 0)) return toast('Indique colaborador y valor'); const s = N($('#eS').value) || 1;
-      DB.epps.unshift({ id: 'E' + Date.now(), semana: 'SEM ' + String(s).padStart(2, '0'), inicio: wkKey(+key.slice(0, 4), s), cedula: w.ced, nombre: w.nom, valor: v, cuotas: Math.max(1, N($('#eC').value)), detalle: $('#eD').value || 'EPP/UNIFORME', pagos: {} }); save(); toast('Descuento registrado'); renderDescuentos(); };
-    $$('#dcBody [data-de]').forEach(b => b.onclick = async () => { if (!await confirmar('¿Eliminar este descuento?')) return; DB.epps = DB.epps.filter(e => e.id !== b.dataset.de); save(); renderDescuentos(); });
-  } else {
-    const L = DB.movimientos.filter(m => !m.ced || verPersonaCed(m.ced)).filter(m => !DC.q || norm(m.nom + ' ' + m.ced).includes(norm(DC.q))).sort((a, b) => b.fecha.localeCompare(a.fecha));
-    $('#dcBody').innerHTML = `<div class="card"><h3>Nuevo movimiento</h3><div class="row"><label class="f w2">Colaborador<input type="text" id="mW" list="dlPers"></label><label class="f">Fecha<input type="date" id="mF" value="${todayIso()}"></label>
-     <label class="f w2">Tipo<select id="mT"><optgroup label="Descuentos (egresos)">${TIPOS_MOV.egreso.map(t => opt('egreso|' + t, t)).join('')}</optgroup><optgroup label="Ingresos adicionales">${TIPOS_MOV.ingreso.map(t => opt('ingreso|' + t, t)).join('')}</optgroup></select></label>
-     <label class="f">Valor<input type="number" id="mV" step="0.01"></label><label class="f w2">Observación<input type="text" id="mO"></label><button class="btn pri" id="mAdd">Registrar</button></div>
-     <p class="small muted">El movimiento se aplica en el rol de la semana operativa que contiene la fecha y en la nómina mensual del periodo.</p></div>
-    <div class="card"><div class="row" style="margin-bottom:10px">${searchBox}</div>${tableHTML([{h: 'Fecha', f: m => fmtDate(m.fecha)}, {h: 'Semana', f: m => opInfo(m.fecha).semana, n: 1, d: 0}, {h: 'Cédula', k: 'ced'}, {h: 'Nombre', k: 'nom'}, {h: 'Clase', k: 'clase'}, {h: 'Tipo', k: 'tipo'}, {h: 'Valor', k: 'valor', n: 1}, {h: 'Observación', k: 'obs', wrap: 1}, {h: '', html: m => `<button class="btn sm dan" data-dm="${m.id}">✕</button>`}], L, {h: 560})}</div>`;
-    bindQ();
-    $('#mAdd').onclick = () => { const w = pickPersona($('#mW').value), v = N($('#mV').value); if (!w || !(v > 0)) return toast('Indique colaborador y valor'); const [clase, tipo] = $('#mT').value.split('|');
-      DB.movimientos.push({ id: 'M' + Date.now(), fecha: $('#mF').value, ced: w.ced, nom: w.nom, clase, tipo, valor: v, obs: $('#mO').value }); save(); toast('Movimiento registrado'); renderDescuentos(); };
-    $$('#dcBody [data-dm]').forEach(b => b.onclick = async () => { if (!await confirmar('¿Eliminar este movimiento?')) return; DB.movimientos = DB.movimientos.filter(m => m.id !== b.dataset.dm); save(); renderDescuentos(); });
-  }
+const DC = { q: '', est: 'PENDIENTE' };
+const dcBuscar = () => `<label class="f w2">Buscar<input type="search" id="dcQ" value="${esc(DC.q)}"></label>`;
+const dcBind = () => { $('#dcQ').oninput = e => { DC.q = e.target.value; clearTimeout(DC._t); DC._t = setTimeout(() => { reArea(); const i = $('#dcQ'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 300); }; };
+/* Préstamos y EPPs: las cuotas se aplican al cerrar la semana */
+function descPrestamos(B) {
+  const key = keyOfDate(todayIso()), q = x => areaDeCed(x.cedula) === AREA_T && (!DC.q || norm(x.nombre + ' ' + x.cedula).includes(norm(DC.q)));
+  const L = DB.prestamos.filter(p => verPersonaCed(p.cedula) && q(p) && (!DC.est || p.estado === DC.est));
+  B.innerHTML = `${dlPersonal()}<div class="card"><h3>Nuevo préstamo</h3><div class="row"><label class="f w2">Colaborador<input type="text" id="prW" list="dlPers"></label><label class="f">Razón<select id="prR">${opts(uniq(['CAMPO', 'EMPAQUE', 'CAMPO-CNE', 'ADMINISTRATIVO', ...DB.prestamos.map(p => p.razon.trim())]))}</select></label>
+   <label class="f">Valor<input type="number" id="prV" step="0.01"></label><label class="f">Cuota semanal<input type="number" id="prC" step="0.01"></label><label class="f">Primera semana de descuento<input type="number" id="prS" value="${+key.slice(5) + 1}" style="width:80px"></label><button class="btn pri" id="prAdd">Registrar préstamo</button></div></div>
+  <div class="card"><div class="row" style="margin-bottom:10px">${dcBuscar()}<label class="f">Estado<select id="dcE">${opts(['PENDIENTE', 'LIQUIDADO'], DC.est, 'TODOS')}</select></label><button class="btn" id="prXls">Exportar</button>
+   <span class="small muted">Saldo pendiente total: <b>${money(sum(DB.prestamos.filter(p => p.estado === 'PENDIENTE' && verPersonaCed(p.cedula) && areaDeCed(p.cedula) === AREA_T), p => Math.max(0, prestSaldo(p))))}</b></span></div>
+  ${tableHTML([{h: 'Razón', k: 'razon'}, {h: 'Semana', k: 'semana'}, {h: 'Finca', k: 'finca'}, {h: 'Cédula', k: 'cedula'}, {h: 'Nombres', k: 'nombre'}, {h: 'Valor', k: 'valor', n: 1}, {h: 'Saldo inicial', f: p => prestBase(p), n: 1}, {h: 'Pagado', f: p => prestPagado(p), n: 1}, {h: 'Saldo', f: p => prestSaldo(p), n: 1}, {h: 'Cuota', k: 'cuota', n: 1}, {h: 'Desde', k: 'inicio'}, {h: 'Pagos', f: p => Object.keys(p.pagos || {}).length, n: 1, d: 0}, {h: 'Estado', html: p => `<span class="pill ${p.estado === 'PENDIENTE' ? 'wa' : 'ok'}">${p.estado}</span>`}, {h: '', html: p => `<button class="btn sm" data-ep="${p.id}">Detalle</button>`}], L, {h: 560})}</div>`;
+  dcBind(); $('#dcE').onchange = e => { DC.est = e.target.value; reArea(); };
+  $('#prAdd').onclick = () => { const w = pickPersona($('#prW').value), v = N($('#prV').value); if (!w || !(v > 0)) return toast('Indique colaborador y valor'); if (areaDeCed(w.ced) !== AREA_T) return toast('Es de la otra nómina: elíjala arriba'); const s = N($('#prS').value) || 1;
+    DB.prestamos.unshift({ id: 'P' + Date.now(), wk: key, razon: $('#prR').value, semana: 'SEM ' + String(+key.slice(5)).padStart(2, '0'), finca: w.p?.cc || '', cedula: w.ced, nombre: w.nom, valor: v, saldoAnt: 0, cuota: N($('#prC').value), inicio: wkKey(+key.slice(0, 4), s), pagos: {}, estado: 'PENDIENTE' }); save(); toast('Préstamo registrado'); reArea(); };
+  $('#prXls').onclick = () => XL.write('CONTROL DE PRESTAMOS.xlsx', [{ name: 'PRESTAMOS', rows: [['RAZON', 'SEMANA', 'FINCA', 'CEDULA', 'NOMBRES', 'VALOR', 'SALDO INICIAL', 'PAGADO', 'SALDO', 'CUOTA', 'ESTADO', ...Array.from({length: 53}, (_, i) => 'SEM ' + String(i + 1).padStart(2, '0'))], ...L.map(p => [p.razon, p.semana, p.finca, p.cedula, p.nombre, p.valor, prestBase(p), r2(prestPagado(p)), prestSaldo(p), p.cuota, p.estado, ...Array.from({length: 53}, (_, i) => p.pagos[wkKey(2026, i + 1)] || '')])], widths: [12, 9, 16, 12, 34] }]);
+  $$('#anB [data-ep]').forEach(b => b.onclick = () => editPrestamo(DB.prestamos.find(p => p.id === b.dataset.ep)));
+}
+function descEpps(B) {
+  const key = keyOfDate(todayIso()), q = x => areaDeCed(x.cedula) === AREA_T && (!DC.q || norm(x.nombre + ' ' + x.cedula).includes(norm(DC.q)));
+  const L = DB.epps.filter(e => verPersonaCed(e.cedula)).filter(q);
+  B.innerHTML = `${dlPersonal()}<div class="card"><h3>Nuevo descuento de EPP / uniforme</h3><div class="row"><label class="f w2">Colaborador<input type="text" id="eW" list="dlPers"></label><label class="f w2">Detalle<input type="text" id="eD" placeholder="Botas, guantes, camiseta…"></label><label class="f">Valor<input type="number" id="eV" step="0.01"></label><label class="f">Cuotas<input type="number" id="eC" value="1" min="1" style="width:70px"></label><label class="f">Semana inicio<input type="number" id="eS" value="${+key.slice(5) + 1}" style="width:80px"></label><button class="btn pri" id="eAdd">Registrar</button></div></div>
+  <div class="card"><div class="row" style="margin-bottom:10px">${dcBuscar()}<span class="small muted">Saldo pendiente: <b>${money(sum(DB.epps.filter(e => verPersonaCed(e.cedula) && areaDeCed(e.cedula) === AREA_T), e => Math.max(0, eppSaldo(e))))}</b></span></div>
+  ${tableHTML([{h: 'Semana', k: 'semana'}, {h: 'Cédula', k: 'cedula'}, {h: 'Nombres', k: 'nombre'}, {h: 'Detalle', k: 'detalle'}, {h: 'Valor', k: 'valor', n: 1}, {h: 'Cuotas', k: 'cuotas', n: 1, d: 0}, {h: 'Pagado', f: e => sum(Object.values(e.pagos || {})), n: 1}, {h: 'Saldo', f: e => eppSaldo(e), n: 1}, {h: '', html: e => `<button class="btn sm dan" data-de="${e.id}">✕</button>`}], L, {h: 560})}</div>`;
+  dcBind();
+  $('#eAdd').onclick = () => { const w = pickPersona($('#eW').value), v = N($('#eV').value); if (!w || !(v > 0)) return toast('Indique colaborador y valor'); if (areaDeCed(w.ced) !== AREA_T) return toast('Es de la otra nómina: elíjala arriba'); const s = N($('#eS').value) || 1;
+    DB.epps.unshift({ id: 'E' + Date.now(), semana: 'SEM ' + String(s).padStart(2, '0'), inicio: wkKey(+key.slice(0, 4), s), cedula: w.ced, nombre: w.nom, valor: v, cuotas: Math.max(1, N($('#eC').value)), detalle: $('#eD').value || 'EPP/UNIFORME', pagos: {} }); save(); toast('Descuento registrado'); reArea(); };
+  $$('#anB [data-de]').forEach(b => b.onclick = async () => { if (!await confirmar('¿Eliminar este descuento?')) return; DB.epps = DB.epps.filter(e => e.id !== b.dataset.de); save(); reArea(); });
 }
 function editPrestamo(p) {
   const ks = Object.keys(p.pagos || {}).sort();
@@ -302,7 +295,7 @@ function editPrestamo(p) {
    <div class="row" style="margin-top:14px"><button class="btn pri" id="epOk">Guardar</button><button class="btn" onclick="closeModal()">Cerrar</button><button class="btn dan right" id="epDel">Eliminar préstamo</button></div>`, () => {
     $$('[data-rk]').forEach(b => b.onclick = () => { delete p.pagos[b.dataset.rk]; save(); editPrestamo(p); });
     $('#epNA').onclick = () => { const k = $('#epNK').value.trim(); if (!/^\d{4}-\d{2}$/.test(k)) return toast('Formato AAAA-SS'); p.pagos[k] = N($('#epNV').value); save(); editPrestamo(p); };
-    $('#epOk').onclick = () => { p.razon = $('#epR').value; p.valor = N($('#epV').value); p.saldoAnt = N($('#epSA').value); p.cuota = N($('#epC').value); p.inicio = $('#epI').value.trim(); p.estado = $('#epE').value; $$('.epP').forEach(i => p.pagos[i.dataset.k] = N(i.value)); if (prestSaldo(p) <= 0.009) p.estado = 'LIQUIDADO'; save(); closeModal(); renderDescuentos(); };
-    $('#epDel').onclick = async () => { if (!await confirmar('¿Eliminar el préstamo y su historial de pagos?')) return; DB.prestamos = DB.prestamos.filter(x => x !== p); save(); closeModal(); renderDescuentos(); };
+    $('#epOk').onclick = () => { p.razon = $('#epR').value; p.valor = N($('#epV').value); p.saldoAnt = N($('#epSA').value); p.cuota = N($('#epC').value); p.inicio = $('#epI').value.trim(); p.estado = $('#epE').value; $$('.epP').forEach(i => p.pagos[i.dataset.k] = N(i.value)); if (prestSaldo(p) <= 0.009) p.estado = 'LIQUIDADO'; save(); closeModal(); reArea(); };
+    $('#epDel').onclick = async () => { if (!await confirmar('¿Eliminar el préstamo y su historial de pagos?')) return; DB.prestamos = DB.prestamos.filter(x => x !== p); save(); closeModal(); reArea(); };
   });
 }

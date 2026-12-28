@@ -23,7 +23,7 @@ const randStr = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), x => 
 const MODS = [
   ['dash', 'Cumplimiento (dashboard)', ['ver']], ['pagos', 'Análisis de pagos', ['ver']], ['aprob', 'Bandeja de aprobaciones', ['ver', 'aprobar']],
   ['registro', 'Registro diario FLA', ['ver', 'crear', 'editar']], ['campo', 'Ingreso campo', ['ver', 'crear', 'editar', 'aprobar']], ['cosecha', 'Ingreso cosecha', ['ver', 'crear', 'editar', 'aprobar']], ['empaque', 'Ingreso empaque', ['ver', 'crear', 'editar', 'aprobar']], ['novedades', 'Novedades', ['ver', 'crear', 'editar']],
-  ['personal', 'Personal', ['ver', 'crear', 'editar']], ['cargas', 'Cargas y utilidades', ['ver', 'crear', 'editar']], ['descuentos', 'Descuentos', ['ver', 'crear', 'editar']], ['nomina', 'Nóminas', ['ver', 'calcular', 'cerrar', 'aprobar']], ['reportes', 'Reportes de nómina', ['ver', 'exportar']], ['cierres', 'Cierres y respaldos de pago', ['ver', 'cerrar']],
+  ['personal', 'Personal', ['ver', 'crear', 'editar']], ['cargas', 'Cargas y utilidades', ['ver', 'crear', 'editar']], ['descuentos', 'Otros ingresos y descuentos', ['ver', 'crear', 'editar']], ['nomina', 'Nóminas', ['ver', 'calcular', 'cerrar', 'aprobar']], ['reportes', 'Reportes de nómina', ['ver', 'exportar']], ['cierres', 'Cierres y respaldos de pago', ['ver', 'cerrar']],
   ['param', 'Parámetros', ['ver', 'editar']], ['datos', 'Datos y reportes', ['ver', 'exportar', 'importar']], ['accesos', 'Accesos y seguridad', ['ver', 'editar']]
 ];
 const ACT_LBL = { ver: 'Ver', crear: 'Ingresar', editar: 'Modificar / eliminar', aprobar: 'Aprobar', calcular: 'Calcular y exportar', cerrar: 'Cerrar semana', exportar: 'Exportar', importar: 'Importar / eliminar / restaurar' };
@@ -494,7 +494,7 @@ function applyPerms(v) {
   if (v === 'novedades') { if (!can('novedades', 'crear')) { const c = $('#nvAdd')?.closest('.card'); c && c.classList.add('hide'); } if (!can('novedades', 'editar')) hideSel(root, ['[data-del]']); }
   if (v === 'registro') { }
   if (v === 'personal') { if (!can('personal', 'crear')) hideSel(root, ['#pfNew']); if (!can('personal', 'editar')) { const l = $('#pfImp')?.closest('label'); l && l.classList.add('hide'); } }
-  if (v === 'descuentos') { if (!can('descuentos', 'crear')) ['#prAdd', '#eAdd', '#mAdd'].forEach(s => { const c = $(s)?.closest('.card'); c && c.classList.add('hide'); }); if (!can('descuentos', 'editar')) hideSel(root, ['[data-de]', '[data-dm]', '[data-ep]']); }
+  if (v === 'descuentos') { if (!puedeOt('crear')) hideSel(root, ['#anAdd', '#rfN']); if (!can('descuentos', 'crear')) ['#prAdd', '#eAdd'].forEach(s => { const c = $(s)?.closest('.card'); c && c.classList.add('hide'); }); if (!can('descuentos', 'editar')) hideSel(root, ['[data-de]', '[data-ep]']); }
   if (v === 'cargas') { if (!can('cargas', 'crear')) { const c = $('#cfAdd')?.closest('.card'); c && c.classList.add('hide'); const l = $('#cfImp')?.closest('label'); l && l.classList.add('hide'); } if (!can('cargas', 'editar')) { hideSel(root, ['[data-dc]', '#utClr']); $$('.utD,#utM').forEach(i => i.disabled = true); } }
   if (v === 'nomina') { if (!can('nomina', 'cerrar')) hideSel(root, ['#rsClose', '#rsOpen']); if (!can('nomina', 'calcular')) hideSel(root, ['#rsXls', '#rsPrint', '#nmXls', '#nmIess', '#ctXls', '[data-rol]']); }
   if (v === 'param') { if (!can('param', 'editar')) { $$('#prBody input,#prBody select,#prBody textarea').forEach(i => i.disabled = true); hideSel(root, ['#tAdd', '#flaAdd', '#lcAdd', '#loAdd', '[data-di]', '#pfRes']); } }

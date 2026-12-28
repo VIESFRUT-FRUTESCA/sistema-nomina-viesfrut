@@ -9,19 +9,19 @@ const histCols = () => DB.nomHistCols || [];
 function histRows(key) { const H = DB.nomHist?.[key]; if (!H) return []; const C = histCols(); return H.rows.map(r => Object.fromEntries(C.map((k, i) => [k, r[i]]))); }
 const mesLbl = k => { const [y, m] = k.split('-'); return MESES[+m - 1] + ' ' + y; };
 const esAdmP = p => p?.nomina === AREA_T;
-const reArea = () => AD.host === 'nomina' ? renderNomina() : AREA_T === 'OPERATIVA' ? renderOperativa() : renderAdministrativo();
+const reArea = () => AD.host === 'otros' ? renderOtros() : AD.host === 'nomina' ? renderNomina() : AREA_T === 'OPERATIVA' ? renderOperativa() : renderAdministrativo();
 function renderOperativa() { renderArea('OPERATIVA'); }
 function renderAdministrativo() { renderArea('ADMINISTRATIVA'); }
 function renderArea(tipo) {
   AREA_T = tipo; if (AD._area !== tipo) { AD._area = tipo; AD.hnom = tipo; } const op = tipo === 'OPERATIVA', id = op ? 'v-operativa' : 'v-administrativo', v = $('#' + id);
   if (!op && !verAdmin()) { v.innerHTML = '<h1 class="vt">Rol administrativo</h1><div class="note">Solo el personal autorizado puede trabajar los roles administrativos.</div>'; return; }
   AD.host = 'area';
-  const T = op ? [['rsem', 'Pagos semanales'], ['semanas', 'Roles semanales'], ['resumen', 'Resumen'], ['bancos', 'Bancos'], ['concil', 'Conciliación'], ['novedades', 'Rubros del mes'], ['beneficios', 'Décimos y beneficios'], ['personal', 'Personal operativo']]
-    : [['roles', 'Roles del mes (en proceso)'], ['quincena', 'Quincena'], ['novedades', 'Rubros del mes'], ['beneficios', 'Décimos y beneficios'], ['personal', 'Personal administrativo']];
+  const T = op ? [['rsem', 'Pagos semanales'], ['semanas', 'Roles semanales'], ['resumen', 'Resumen'], ['bancos', 'Bancos'], ['concil', 'Conciliación'], ['novedades', 'Otros ingresos y descuentos'], ['beneficios', 'Décimos y beneficios'], ['personal', 'Personal operativo']]
+    : [['roles', 'Roles del mes (en proceso)'], ['quincena', 'Quincena'], ['novedades', 'Otros ingresos y descuentos'], ['beneficios', 'Décimos y beneficios'], ['personal', 'Personal administrativo']];
   if (!T.some(t => t[0] === AD.tabs[tipo])) AD.tabs[tipo] = T[0][0];
   v.innerHTML = `<h1 class="vt">${op ? 'Rol operativo' : 'Rol administrativo'}</h1><p class="vs">${op ? 'Resultado de lo registrado en Campo, Empaque y Cosecha del mes de pago (semanas del corte), con el mismo formato de la nómina operativa de Compensación y Remuneraciones.' : 'Nómina administrativa del grupo: VIESFRUT, Frutesca, Ximena Viteri y Rodrigo Viteri. Roles del mes en proceso, quincena y novedades; al cerrar el mes la nómina pasa a Nóminas.'}</p>
    <div class="tabs2">${T.map(([k, l]) => `<button data-at="${k}" class="${AD.tabs[tipo] === k ? 'on' : ''}">${l}</button>`).join('')}</div><div id="adBody"></div>`;
-  $$('#' + id + ' [data-at]').forEach(b => b.onclick = () => { AD.tabs[tipo] = b.dataset.at; reArea(); });
+  $$('#' + id + ' [data-at]').forEach(b => b.onclick = () => { if (b.dataset.at === 'novedades' && irOtros(tipo)) return; AD.tabs[tipo] = b.dataset.at; reArea(); });
   const B = $('#' + id + ' #adBody');
   ({ resumen: () => opResumen(B), bancos: () => opBancos(B), rsem: () => renderRolesSemanales(B), roles: () => renderRolesAdmin(B), mes: () => opMes(B), semanas: () => opSemanas(B), concil: () => opConcil(B), quincena: () => adQuincena(B), novedades: () => adNovedades(B), beneficios: () => adBeneficios(B), historial: () => adHistorial(B), personal: () => adPersonal(B) })[AD.tabs[tipo]]();
 }
