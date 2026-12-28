@@ -322,6 +322,11 @@ const empRazon = c => empDe(c)?.razon || c;
    no perciben décimos y aportan al IESS con la tasa de directivos (iessDirectivo). */
 const repLegalesDe = c => (empDe(c)?.repLegales || []).map(String);
 const esRepLegalCed = (ced, cia) => !!ced && (cia ? repLegalesDe(cia).includes(String(ced)) : empresasGrupo().some(e => (e.repLegales || []).map(String).includes(String(ced))));
+/* La condición de representante legal vale solo en la empresa que representa: afiliado en otra empresa del grupo, ahí es un trabajador más.
+   noRepLegal[empresa] = cédulas cuyo cargo parece de representante pero no lo son en esa empresa. Por defecto: Rodrigo Viteri (persona natural con RUC propio) en VIESFRUT. */
+const noRepDe = cia => (DB?.config?.noRepLegal?.[cia] || (cia === 'VIESFRUT' ? [empRuc('RODRIGO VITERI').slice(0, 10)] : [])).map(String).filter(Boolean);
+const esTitularDe = (ced, cia) => !!ced && ['PERSONA NATURAL', 'EMPLEADOR DOMÉSTICO'].includes(empDe(cia)?.tipo) && empRuc(cia).slice(0, 10) === String(ced);
+function marcarNoRep(cia, ced, no) { const L = noRepDe(cia).filter(c => c !== String(ced)); if (no) { L.push(String(ced)); if (Array.isArray(DB.config.empresasGrupo)) DB.config.empresasGrupo.forEach(e => { if (e.cod === cia && e.repLegales) e.repLegales = e.repLegales.filter(c => String(c) !== String(ced)); }); } DB.config.noRepLegal = { ...(DB.config.noRepLegal || {}), [cia]: L }; audit('Representante legal', `${ced} ${IX.pByCed.get(ced)?.nombre || ''} · ${cia}: ${no ? 'NO es representante legal en esta empresa (percibe beneficios de ley)' : 'se evalúa por su cargo'}`); }
 const esDirectivo = p => !!p && (/GERENTE GENERAL|PRESIDENTE|REPRESENTANTE LEGAL/.test(norm(p.cargo)) || esRepLegalCed(p.cedula));
 const empEnUso = (incluirHist = true) => empresasGrupo().filter(e => e.estado === 'ACTIVA' || (incluirHist && e.estado === 'HISTÓRICA')).map(e => e.cod);
 function empValidaRuc(e) { const r = String(e.ruc || '').replace(/\D/g, ''); if (!r) return 'Falta el RUC'; if (e.tipo === 'EMPLEADOR DOMÉSTICO') return /^\d{10}$/.test(r) || /^\d{13}$/.test(r) ? '' : 'Empleador doméstico: cédula de 10 dígitos'; return /^\d{10}001$/.test(r) ? '' : 'El RUC debe tener 13 dígitos y terminar en 001'; }

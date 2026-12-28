@@ -18,10 +18,13 @@ function periodoBen(tipo, anio) {
     : { a: `${anio - 1}-03`, b: `${anio}-02`, ini: `${anio - 1}-03-01`, fin: `${anio}-02-${diasMes(anio, 2)}`, pago: `${anio}-03-15`, lbl: `marzo ${anio - 1} a febrero ${anio}` };
 }
 function mesesPeriodo(a, b) { const out = []; let [y, m] = a.split('-').map(Number); const [y2, m2] = b.split('-').map(Number); while (y < y2 || (y === y2 && m <= m2)) { out.push(`${y}-${String(m).padStart(2, '0')}`); m++; if (m > 12) { m = 1; y++; } } return out; }
-/* Por ley, representantes legales y presidentes de la empresa no perciben décimos: se excluyen por código sectorial o cargo */
+/* Por ley, el representante legal no percibe décimos en la empresa que representa (registro de la empresa, código sectorial o cargo) */
 const COD_SIN_DECIMOS = ['1918200000101'];
 const estBen = f => f.repL ? 'RL' : (f.salida || (f.p && esPasivo(f.p))) ? 'P' : 'A'; // estado en archivos: A activo · P pasivo · RL representante legal
-const esRepLegal = (p, cargo) => { const cs = [...COD_SIN_DECIMOS, ...(DB.config.codSinDecimos || [])]; return esRepLegalCed(p?.cedula) || (p?.codSectorial && cs.includes(String(p.codSectorial))) || /REPRESENTANTE LEGAL|^PRESIDENT|GERENTE GENERAL/.test(norm(cargo || p?.cargo || '')); };
+const esRepLegal = (p, cargo, cia = p?.empresa || 'VIESFRUT') => { // solo en la empresa que representa
+  if (!p) return /REPRESENTANTE LEGAL|^PRESIDENT|GERENTE GENERAL/.test(norm(cargo || ''));
+  if (esRepLegalCed(p.cedula, cia) || esTitularDe(p.cedula, cia)) return true; if (noRepDe(cia).includes(String(p.cedula))) return false;
+  const cs = [...COD_SIN_DECIMOS, ...(DB.config.codSinDecimos || [])]; return (p.codSectorial && cs.includes(String(p.codSectorial))) || /REPRESENTANTE LEGAL|^PRESIDENT|GERENTE GENERAL/.test(norm(cargo || p.cargo || '')); };
 const contratoBen = c => /INDEFINIDO|PARCIAL/.test(norm(c || ''));
 /* Estado de cada mes del periodo: CERRADA = nómina entregada/cerrada (cuenta para el beneficio); ABIERTA = aún en curso (solo proyección) */
 function estadoMesNom(k) {
@@ -47,14 +50,17 @@ function calcDecimo(tipo, anio, opt = {}) {
     if (!contratoBen(r.contrato)) { excl.add(r.ced); return; }
     const fi = fiDe(r.ced); if (fi && k < fi.slice(0, 7)) { const x = reing.get(r.ced) || { ced: r.ced, nom: r.nombre, cia: r.emp, fi, meses: [], aport: 0 }; x.meses.push(k); x.aport += N(r.aport); reing.set(r.ced, x); return; }
     if (tipo === 'd13' && !(N(r.aport) > 0)) return; // base del 13ro = SUBTOTAL APORTABLE (valor aportable al IESS) de cada nómina
-    let a = acc.get(r.ced); if (!a) { a = { ced: r.ced, nom: r.nombre, cia: r.emp, nomina: r.nomina, base: 0, dias: 0, pagRol: 0, meses: 0, m: {}, proy: {}, pension: 0 }; acc.set(r.ced, a); }
+    const rl = !!esRepLegal(IX.pByCed.get(r.ced) || { cedula: r.ced, cargo: r.cargo }, r.cargo, r.emp);
+    let a = acc.get(r.ced); if (a && !!a.repL !== rl) { if (rl) return; acc.delete(r.ced); a = null; } // en el periodo estuvo en dos empresas: cuentan solo los meses donde no es representante legal
+    if (!a) { a = { ced: r.ced, nom: r.nombre, cia: r.emp, nomina: r.nomina, base: 0, dias: 0, pagRol: 0, meses: 0, m: {}, proy: {}, pension: 0 }; acc.set(r.ced, a); }
     const v = tipo === 'd13' ? N(r.aport) : Math.min(30, N(r.dias)); a.m[k] = r2((a.m[k] || 0) + v); if (proy) a.proy[k] = true;
-    if (esRepLegal(IX.pByCed.get(r.ced), r.cargo)) { a.repL = true; repL.set(r.ced, r.nombre); }
+    if (rl) a.repL = true;
     a.fi = fiDe(r.ced); a.base += N(r.aport); a.dias += Math.min(30, N(r.dias)); a.pagRol += N(tipo === 'd13' ? r.v13 : r.v14); a.meses++; a.pension += N(r.pension);
     a.nom = r.nombre; a.cia = r.emp; a.nomina = r.nomina; a.contrato = r.contrato; a.genero = r.genero || a.genero; a.cc = r.cc; a.cargo = r.cargo; a.horas = N(r.horas) || 1;
   };
   for (const k of conH) { const H = DB.nomHist?.[k] ? histRows(k) : []; H.forEach(r => add(k, r, false)); }
   if (opt.proy) for (const k of abiertos) filasMesSistema(k).forEach(r => add(k, r, true));
+  acc.forEach(a => { if (a.repL) repL.set(a.ced, a.nom); });
   const antT = tipo === 'd13' ? 'ANTICIPO DECIMO TERCERO' : 'ANTICIPO DECIMO CUARTO', pagados = DB.pagosBenef?.[`${tipo}-${anio}`]?.filas || {};
   return { P, meses, est, sinH, abiertos, reing: [...reing.values()], repL: [...repL].map(([ced, nom]) => ({ ced, nom })), excl: [...excl].filter(c => !acc.has(c)).length, rows: [...acc.values()].map(a => {
     const p = IX.pByCed.get(a.ced), dev = tipo === 'd13' ? a.base / 12 : sbu * Math.min(360, a.dias * (a.horas || 1)) / 360;
@@ -108,13 +114,13 @@ function retSugerida(tipo, anio, f, p) {
   return { v: 0, o: '' };
 }
 /* Firma de los datos base: si cambian las nóminas (correcciones, nuevos meses) o el personal, el proceso ABIERTO se recalcula solo */
-function sigBen() { return [DB.config.nomHistCargado || '', Object.keys(DB.config.nomHistCorr || {}).sort().join(','), DB.config.matrizAplicada || '', Object.keys(DB.nomHist || {}).length, (DB.respaldos || []).filter(r => ['OPERATIVA', 'ADMINISTRATIVA'].includes(r.tipo) && r.estado !== 'ANULADO').length, DB.config.decSoloCerradas ? 1 : 0, Object.entries(DB.anticiposBen || {}).map(([k, l]) => k + ':' + l.length + ':' + sum(l, x => N(x.valor))).join(','), firmaPersonalBen()].join('|'); }
+function sigBen() { return [DB.config.nomHistCargado || '', Object.keys(DB.config.nomHistCorr || {}).sort().join(','), DB.config.matrizAplicada || '', Object.keys(DB.nomHist || {}).length, (DB.respaldos || []).filter(r => ['OPERATIVA', 'ADMINISTRATIVA'].includes(r.tipo) && r.estado !== 'ANULADO').length, DB.config.decSoloCerradas ? 1 : 0, 'rl2:' + empresasGrupo().map(e => e.cod + '=' + [...repLegalesDe(e.cod), '/', ...noRepDe(e.cod)].join('+')).join(','), Object.entries(DB.anticiposBen || {}).map(([k, l]) => k + ':' + l.length + ':' + sum(l, x => N(x.valor))).join(','), firmaPersonalBen()].join('|'); }
 /* Firma de las fichas: cualquier cambio en datos que afectan el décimo (salida, ingreso, contrato, mensualiza, pago, retención…) recalcula el proceso abierto */
 const BEN_CAMPOS = ['fSalida', 'motivoSalida', 'estado', 'fIess', 'fIngreso', 'fIngresoReal', 'contrato', 'd13', 'd14', 'horas', 'empresa', 'nomina', 'cargo', 'cc', 'genero', 'tipoPago', 'banco', 'cuenta', 'tipoCuenta', 'codSectorial', 'tipoDiscap', 'apellidos', 'nombres', 'nombre', 'retJud', 'retModo', 'retValor', 'retPorc', 'retPension'];
 function firmaPersonalBen() { let h = 5381; for (const p of DB.personal || []) { const t = p.cedula + '|' + BEN_CAMPOS.map(k => p[k] ?? '').join('|'); for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; } return (DB.personal || []).length + ':' + (h >>> 0).toString(36); }
 function abrirProceso(tipo, anio) {
   const k = procKey(tipo, anio), prev = DB.procBen?.[k];
-  const filas = filasProceso(tipo, anio), man = new Map((prev?.filas || []).filter(f => f.manual).map(f => [f.ced, f]));
+  const filas = filasProceso(tipo, anio), man = new Map((prev?.filas || []).filter(f => f.manual && !f.repL).map(f => [f.ced, f]));
   filas.forEach(f => { const m = man.get(f.ced); if (m && !f.repL && !f.salida) Object.assign(f, { ret: N(m.ret), retConf: !!m.retConf, retMan: !!m.retMan, valor: m.valorManual ? m.valor : r2(Math.max(0, f.neto - N(m.ret))), valorManual: !!m.valorManual, med: m.med, incluir: m.incluir, manual: true }); });
   (DB.procBen = DB.procBen || {})[k] = { tipo, anio, proy: proyBen(), sig: sigBen(), estado: 'ABIERTO', abierto: new Date().toISOString(), usr: USR?.usuario || '', filas, cierres: prev?.cierres || [] };
   audit('Proceso de beneficio abierto', `${BEN_T[tipo]} ${anio} · ${filas.length} personas`); return DB.procBen[k];
@@ -180,7 +186,7 @@ function validarDecimo(tipo, anio, filas) {
     const H = histRows(k), vistos = new Map(); let ap = 0, apI = 0, ie = 0, v13 = 0, n = 0;
     for (const r of H) {
       if (!contratoBen(r.contrato)) { if (N(r.iess) > 0) O('REVISAR', 'Aporta al IESS con contrato excluido', k, r, `Contrato ${r.contrato || 'sin tipo'} con aporte IESS ${fmt(N(r.iess))}: no entra en los décimos; verifique el tipo de contrato.`, N(r.aport)); continue; }
-      if (repK.has(r.ced)) continue;
+      if (repK.has(r.ced) || esRepLegal(IX.pByCed.get(r.ced) || { cedula: r.ced, cargo: r.cargo }, r.cargo, r.emp)) continue;
       if (reingK.has(r.ced + '|' + k)) continue; // periodo anterior al reingreso: liquidado, no cuenta
       const aport = N(r.aport), iess = N(r.iess), dias = N(r.dias), horas = N(r.horas) || 1, p = IX.pByCed.get(r.ced);
       ap += aport; ie += iess; v13 += N(r.v13); if (aport > 0) { apI += aport; n++; }
@@ -289,13 +295,14 @@ function bsDecimo(B, tipo) {
   <div class="card"><h3>Resumen general y por empresa</h3>${tableHTML([{ h: 'Empresa', k: 'k' }, { h: 'Contabiliza en', k: 'cont' }, { h: 'Personas', k: 'n', n: 1, d: 0 }, { h: 'Mensualizan', k: 'mens', n: 1, d: 0 }, { h: 'Devengado', k: 'dev', n: 1 }, { h: 'Retención', k: 'ret', n: 1 }, { h: 'Pichincha', k: 'pic', n: 1 }, { h: 'Machala', k: 'mac', n: 1 }, { h: 'Cooperco', k: 'coop', n: 1 }, { h: 'Cheques', k: 'chq', n: 1 }, { h: 'Otros', k: 'otros', n: 1 }, { h: 'Total a pagar', k: 'tot', n: 1 }], porEmp,
     { foot: ['TOTAL GENERAL', '', fmt0(sum(porEmp, x => x.n)), fmt0(sum(porEmp, x => x.mens)), fmt(sum(porEmp, x => x.dev)), fmt(sum(porEmp, x => x.ret)), fmt(sum(porEmp, x => x.pic)), fmt(sum(porEmp, x => x.mac)), fmt(sum(porEmp, x => x.coop)), fmt(sum(porEmp, x => x.chq)), fmt(sum(porEmp, x => x.otros)), fmt(sum(porEmp, x => x.tot))] })}</div>
   <div class="card"><h3>Detalle por colaborador</h3><p class="small muted">${tipo === 'd13' ? 'SUBTOTAL APORTABLE de cada mes' : 'Días trabajados de cada mes'}; <i>en cursiva</i> los meses abiertos (proyección). ${abierto ? 'Puede desmarcar «Pagar», registrar retención judicial, cambiar el valor o la forma de pago; se conserva al recalcular.' : ''}</p>
-   ${tableHTML([{ h: 'Pagar', html: f => abierto ? `<input type="checkbox" data-pi="${esc(f.ced)}" ${f.incluir ? 'checked' : ''}>` : (f.incluir ? '✓' : '<span class="muted">—</span>') }, { h: 'Empresa', k: 'cia' }, { h: 'Cédula', k: 'ced' }, { h: 'Nombres', html: f => esc(nomP(f.nom)) + (f.pension > 0 ? ' <span title="Pensión alimenticia en el periodo">⚖</span>' : '') + (f.repL ? ' <span class="pill" title="Representante legal / presidente: por ley no percibe décimos; valor a pagar 0">rep. legal</span>' : '') }, { h: 'F. ingreso', f: f => f.fi ? fmtDate(f.fi) : '' }, { h: 'F. salida', html: f => f.salida ? `<span title="${esc(f.motivoSalida || 'Salida')} · se paga en la liquidación (transferencia 0)">${fmtDate(f.salida)}</span>` : '' },
+   ${tableHTML([{ h: 'Pagar', html: f => abierto ? `<input type="checkbox" data-pi="${esc(f.ced)}" ${f.incluir ? 'checked' : ''}>` : (f.incluir ? '✓' : '<span class="muted">—</span>') }, { h: 'Empresa', k: 'cia' }, { h: 'Cédula', k: 'ced' }, { h: 'Nombres', html: f => esc(nomP(f.nom)) + (f.pension > 0 ? ' <span title="Pensión alimenticia en el periodo">⚖</span>' : '') + (f.repL ? ' <span class="pill" title="Representante legal de esta empresa: por ley no percibe décimos en ella; valor a pagar 0">rep. legal</span>' + (abierto && can('param', 'editar') && !esTitularDe(f.ced, f.cia) ? ` <button class="btn sm" data-norl="${esc(f.ced)}|${esc(f.cia)}" title="La persona está afiliada en ${esc(f.cia)} pero no la representa: se calcula su décimo">No representa a ${esc(f.cia)}</button>` : '') : '') }, { h: 'F. ingreso', f: f => f.fi ? fmtDate(f.fi) : '' }, { h: 'F. salida', html: f => f.salida ? `<span title="${esc(f.motivoSalida || 'Salida')} · se paga en la liquidación (transferencia 0)">${fmtDate(f.salida)}</span>` : '' },
      ...D.meses.map(k => ({ h: MES_C[+k.slice(5) - 1], html: f => { const v = f.m?.[k]; return v ? (f.proy?.[k] ? `<i class="muted">${fmt(v, tipo === 'd13' ? 2 : 0)}</i>` : fmt(v, tipo === 'd13' ? 2 : 0)) : ''; }, n: 1 })),
      tipo === 'd13' ? { h: 'Total ganado', k: 'base', n: 1 } : { h: 'Días', k: 'dias', n: 1, d: 0 }, { h: 'Décimo', k: 'dev', n: 1 }, { h: 'Mensualiza', f: f => f.mens ? 'SI' : '' }, { h: 'Pagado rol', k: 'pagRol', n: 1 }, { h: 'Anticipos', k: 'ant', n: 1 },
      { h: 'Retención judicial', html: f => (abierto ? `<input type="number" step="0.01" data-pr="${esc(f.ced)}" value="${N(f.ret) || ''}" style="width:74px;text-align:right">` : (N(f.ret) ? fmt(f.ret) : '')) + (f.retOrig ? `<div class="small muted" style="white-space:normal;max-width:150px">${esc(f.retOrig)}${N(f.retSug) && N(f.retSug) !== N(f.ret) ? ' · sugerido ' + fmt(f.retSug) : ''}</div>` : ''), n: 1 },
      { h: 'Ret. confirmada', html: f => (N(f.retSug) > 0 || N(f.ret) > 0 || f.retJud || f.pension > 0) ? (abierto ? `<label class="small"><input type="checkbox" data-prc="${esc(f.ced)}" ${f.retConf ? 'checked' : ''}> ${f.retConf ? 'Sí' : 'Confirmar'}</label>` : (f.retConf ? '✓' : '')) : '' },
      { h: 'A pagar', html: f => abierto ? `<input type="number" step="0.01" data-pv="${esc(f.ced)}" value="${r2(f.valor)}" style="width:82px;text-align:right">` : `<b>${fmt(f.valor)}</b>`, n: 1 }, { h: 'Forma de pago', html: f => abierto ? `<select data-pm="${esc(f.ced)}">${MED_OP.map(([v, l]) => `<option value="${v}" ${f.med === v ? 'selected' : ''}>${l}</option>`).join('')}</select>` : esc(bancoArchivo(f)) }, { h: 'Cuenta', k: 'cta' }], rows,
      { h: 540, foot: ['', 'TOTAL', '', rows.length + ' personas', '', '', ...D.meses.map(k => fmt(sum(inc, f => N(f.m?.[k])), tipo === 'd13' ? 2 : 0)), tipo === 'd13' ? fmt(S(inc, 'base')) : fmt0(S(inc, 'dias')), fmt(S(inc, 'dev')), '', fmt(S(inc, 'pagRol')), fmt(S(inc, 'ant')), fmt(S(inc, 'ret')), '', fmt(S(pagar, 'valor')), '', ''] })}</div>`}`;
+  $$('[data-norl]', B).forEach(b => b.onclick = async () => { const [ced, cia] = b.dataset.norl.split('|'), nom = nomP(IX.pByCed.get(ced)?.nombre || ced); if (!await confirmar(`¿Confirma que ${nom} NO es representante legal de ${cia}?\n\nSe calcularán a su favor los beneficios de ley en ${cia}. En las empresas que sí representa sigue sin percibirlos. Se puede revertir en Parámetros › Configuración › Empresas del grupo.`)) return; marcarNoRep(cia, ced, true); await saveNow(); renderBeneficios(); });
   $('#bsA').onchange = e => { BS.anio = +e.target.value; renderBeneficios(); }; $('#bsC').onchange = e => { BS.cia = e.target.value; renderBeneficios(); }; $('#bsN').onchange = e => { BS.nom = e.target.value; renderBeneficios(); }; $('#bsQ').onchange = e => { BS.q = e.target.value; renderBeneficios(); }; $('#bsS').onchange = e => { BS.solo = e.target.checked; renderBeneficios(); };
   if ($('#bsSC')) $('#bsSC').onchange = async e => { DB.config.decSoloCerradas = e.target.checked; audit('Beneficios: ' + (e.target.checked ? 'solo nóminas cerradas' : 'modo validación (incluye abiertas)')); await saveNow(); renderBeneficios(); };
   if ($('#bsDbx')) $('#bsDbx').onclick = () => cargarBaseDropbox();

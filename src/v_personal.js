@@ -585,7 +585,7 @@ function calcUtilidades(anio, emp) {
     if (U.dias[r.key] != null) { dias = N(U.dias[r.key]); fuente = 'MANUAL'; }
     const cargas = r.ced ? cargasDe(r.ced).filter(c => esCargaUtil(c, corte)).length : 0;
     if (emp && (p?.empresa || 'VIESFRUT') !== emp) continue;
-    const rl = typeof esRepLegal === 'function' && esRepLegal(p, p?.cargo);
+    const rl = typeof esRepLegal === 'function' && esRepLegal(p, p?.cargo, p?.empresa || 'VIESFRUT');
     if (dias > 0) out.push({ repL: rl, ...r, cc: p?.cc || '', cargo: p?.cargo || '', genero: p?.genero || '', empresa: p?.empresa || '', dLab, dCon, dias: Math.min(360, dias), fuente, cargas, dc: Math.min(360, dias) * cargas });
   }
   const T = N(emp ? U.montos[emp] : U.monto), p10 = T * 10 / 15, p5 = T * 5 / 15, part = out.filter(r => !r.repL), sd = sum(part, r => r.dias), sdc = sum(part, r => r.dc);
