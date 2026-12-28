@@ -756,6 +756,24 @@ tr.p5go{cursor:pointer}tr.p5go:hover{background:var(--wash)}
 .cpFe{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px;align-items:start}.cpFe .cpG{grid-template-columns:repeat(3,minmax(0,1fr))}.cpHb{padding-top:0;font-weight:600}
 .feCard{margin:8px 0 4px}.feL{max-height:430px;overflow:auto}.feI{display:grid;grid-template-columns:26px 104px 1fr;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line,#e5e7eb);font-size:12.5px}.feI.off span,.feI.off b{opacity:.55}.feI.pas b{font-weight:500}.feI i{font-size:11px;opacity:.7}.feN{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.feN .w2,.feN .btn{grid-column:1/-1;min-width:0}
 @media(max-width:1250px){.cpFe .cpG{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:900px){.cpFe{grid-template-columns:1fr}}
+
+/* Otros ingresos y descuentos */
+.otSeg{display:flex;border:1px solid var(--grid);border-radius:8px;overflow:hidden;margin-top:4px}
+.otSeg button{border:0;background:transparent;color:var(--ink2);font:inherit;font-weight:600;padding:8px 14px;cursor:pointer;white-space:nowrap}
+.otSeg button+button{border-left:1px solid var(--grid)}
+.otSeg button.on{background:var(--sel);color:var(--accent)}
+.otC{border:0;background:transparent;font:inherit;color:inherit;cursor:pointer;padding:2px 6px;border-radius:4px;min-width:44px;text-align:right}
+.otC:hover,.otC:focus-visible{background:var(--sel);color:var(--accent)}
+.otC.cero{color:var(--ink2);opacity:.45}
+div.f:has(>.otSeg){font-size:12px;font-weight:600;color:var(--ink2)}
+/* Calendario de pagos: festivos y días hábiles del corte */
+.cpHb b{color:#17324d}.cpF{font-size:11px;color:#8a2b1d;padding:0 10px 4px}.cpM{display:flex;flex-direction:column}.cpM .cpP.q{margin-top:auto}
+.cpV{border:0;border-top:1px solid #eef0f3;background:#fff;color:#1d5bab;font:inherit;font-size:12px;font-weight:600;padding:7px 10px;cursor:pointer;width:100%}.cpV:hover,.cpV:focus-visible{background:#eaf2fd}
+.fcS{font-size:15px;margin:4px 0 10px}.fcS b{font-size:18px}.fcS span{display:block;font-size:12px;color:var(--ink2);margin-top:2px}
+.fcT{border-collapse:separate;border-spacing:3px;width:100%;table-layout:fixed;min-width:560px}.fcT th{font-size:11.5px;color:var(--ink2);font-weight:600}.fcT td{padding:0;border-radius:6px;height:46px;vertical-align:top}
+.fcT button{border:0;background:transparent;font:inherit;color:inherit;width:100%;height:100%;min-height:46px;text-align:left;padding:4px 6px;cursor:pointer;border-radius:6px}.fcT button:disabled{cursor:default}.fcT button b{display:block;font-size:12px}.fcT button i{display:block;font-style:normal;font-size:10px;line-height:1.2}
+.fcT .ha,.fcL .ha{background:#e4f4e8;color:#17502c}.fcT .fe,.fcL .fe{background:#fbd9d2;color:#7d2214}.fcT .fs,.fcL .fs{background:#eceff3;color:#5a6478}.fcT .sel{box-shadow:0 0 0 2px #1d5bab}.fcT .tot{text-align:center;vertical-align:middle;font-weight:700}
+.fcL{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--ink2);margin:6px 0 10px}.fcL i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}.fcD{min-height:62px}
 </style>
 </head>
 <body>
@@ -781,7 +799,7 @@ tr.p5go{cursor:pointer}tr.p5go:hover{background:var(--wash)}
       <div class="grp">Nómina</div>
       <button data-v="personal"><i>👥</i>Personal</button>
       <button data-v="cargas"><i>👪</i>Cargas y utilidades</button>
-      <button data-v="descuentos"><i>💳</i>Descuentos</button>
+      <button data-v="descuentos"><i>💳</i>Otros ingresos y descuentos</button>
       <button data-v="nomina"><i>💰</i>Nóminas</button>
       <button data-v="beneficios"><i>🎁</i>Beneficios sociales</button>
       <button data-v="reportes"><i>📑</i>Reportes de nómina</button>
@@ -2549,11 +2567,10 @@ function renderCosechaManual() {
 /* ---------------- NOVEDADES ---------------- */
 const NV = {};
 function renderNovedades() {
-  const tabs = [['nov', 'Novedades de personal'], ['vac', 'Vacaciones'], ...(verFondos() ? [['fr', 'Fondos de reserva']] : [])]; if (!tabs.some(x => x[0] === VC.tab)) VC.tab = 'nov';
+  const tabs = [['nov', 'Novedades de personal'], ['vac', 'Vacaciones']]; if (!tabs.some(x => x[0] === VC.tab)) VC.tab = 'nov';
   $('#v-novedades').innerHTML = `<h1 class="vt">Novedades de personal</h1><div class="tabs2">${tabs.map(([k, l]) => `<button data-vt="${k}" class="${VC.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div><div id="nvBody"></div>`;
   $$('#v-novedades [data-vt]').forEach(b => b.onclick = () => { VC.tab = b.dataset.vt; renderNovedades(); applyPerms('novedades'); });
   if (VC.tab === 'vac') return renderVacaciones();
-  if (VC.tab === 'fr') return renderFondos($('#nvBody'));
   renderNovedadesLista();
 }
 async function comprobanteNov(cod) {
@@ -5078,15 +5095,23 @@ function calcNominaMensual(anio, sIni, sFin, opt = {}) {
   for (const h of H) { const r = usados.has(h.ced) ? null : sm.get(h.ced); usados.add(h.ced); out.push(filaOficial(h, r)); }
   return out.sort((a, b) => a.nomina.localeCompare(b.nomina) || String(a.cia).localeCompare(String(b.cia)) || String(a.nom).localeCompare(String(b.nom)));
 }
+/* Horas extras de la operativa: desde el corte de diciembre 2026 suman en el mes igual que en la semana; los cortes anteriores no cambian */
+const heOperDesde = () => weekRange(2026, cortesDe(2026).find(c => c.m === 12)?.sIni || 48)?.ini || '2026-11-23';
 function calcNominaMensualSis(anio, sIni, sFin, opt = {}) {
-  const C = DB.config, weeks = []; for (let s = sIni; s <= sFin; s++) weeks.push(s);
+  const C = DB.config, weeks = [], heDesde = heOperDesde(); for (let s = sIni; s <= sFin; s++) weeks.push(s);
   const W = weeks.map(s => calcRolSemanal(anio, s));
   const acc = new Map();
   W.forEach((rows, wi) => rows.forEach(r => {
     let a = acc.get(r.key); if (!a) { a = { key: r.key, ced: r.ced, nom: r.nom, p: r.p, cia: r.cia, hac: r.hac, estatus: r.estatus, nd: 0, gan: 0, rep: 0, prest: 0, epp: 0, liqSem: 0, mv: {}, semanas: 0 }; acc.set(r.key, a); }
     a.nd += r.nd; a.gan += r.gan; a.rep += r.ingreso; a.prest += r.prest; a.epp += r.epp; a.liqSem += r.liquido; if (wi === W.length - 1) a.liqUlt = (a.liqUlt || 0) + r.liquido; a.semanas++;
     for (const [t, v] of Object.entries(r.mv)) a.mv[t] = (a.mv[t] || 0) + v;
+    if (weekRange(anio, weeks[wi]).ini >= heDesde) a.heSuma = (a.heSuma || 0) + N(r.mv['HORAS EXTRAS']);
   }));
+  // desde el corte de diciembre 2026: lo registrado a operativos sin labores en la semana (que el rol semanal paga aparte) también entra al mes
+  weeks.forEach((s, wi) => { const w = weekRange(anio, s); if (w.ini < heDesde) return; const en = new Set(W[wi].map(r => r.ced || r.key));
+    for (const m of DB.movimientos) { if (!m.ced || m.fecha < w.ini || m.fecha > w.fin || en.has(m.ced) || esAntBenef(m)) continue; const p = IX.pByCed.get(m.ced); if (!p || p.nomina === 'ADMINISTRATIVA' || esContrP(p)) continue;
+      let a = acc.get(m.ced); if (!a) { a = { key: m.ced, ced: m.ced, nom: p.nombre, p, cia: p.empresa, hac: p.cc, estatus: esAfiliado(p) ? 'AFILIADO' : 'EVENTUAL', nd: 0, gan: 0, rep: 0, prest: 0, epp: 0, liqSem: 0, mv: {}, semanas: 0 }; acc.set(m.ced, a); }
+      const v = N(m.valor), liq = m.clase === 'ingreso' ? v : -v; a.mv[m.tipo] = (a.mv[m.tipo] || 0) + v; if (m.tipo === 'HORAS EXTRAS') a.heSuma = (a.heSuma || 0) + v; a.liqSem += liq; if (wi === W.length - 1) a.liqUlt = (a.liqUlt || 0) + liq; } });
   const R1 = weekRange(anio, sIni), R2 = weekRange(anio, sFin), ini = R1.ini, fin = R2.fin;
   // administrativos sin labores
   for (const p of DB.personal) {
@@ -5106,7 +5131,7 @@ function calcNominaMensualSis(anio, sIni, sFin, opt = {}) {
     const rep = admin ? basico : a.rep, he = N(a.mv['HORAS EXTRAS']), bon = N(a.mv['BONIFICACION']);
     const aport = basico + he + bon;
     const d13 = (a.admin ? decEnRol(p, 'd13') : afil && p?.d13 === 'SI') ? aport / 12 : 0, d14 = (a.admin ? decEnRol(p, 'd14') : afil && p?.d14 === 'SI') ? C.sbu / 12 * horas / 30 * dias : 0, fr = afil && p?.fr === 'SI' ? aport / 12 : 0;
-    const subsidio = admin ? N(a.mv[TIPO_SUBS]) : rep - basico - he - d13 - d14;
+    const subsidio = admin ? N(a.mv[TIPO_SUBS]) : rep - basico - (he - N(a.heSuma)) - d13 - d14; // heSuma: horas extras que se suman a lo reportado (antes salían del subsidio y no aumentaban el total)
     const mov = N(a.mv['MOVILIZACION']), ali = N(a.mv['ALIMENTACION']), reem = N(a.mv['REEMBOLSOS']), aj = N(a.mv['AJUSTES DE SUELDOS PENDIENTES']), otrosI = N(a.mv['OTROS INGRESOS']);
     const totIng = aport + subsidio + mov + ali + reem + d13 + d14 + fr + aj + otrosI;
     const directivo = esDirectivo(p);
@@ -5190,7 +5215,7 @@ function renderRolSemanal() {
     ...rows.map(r => [r.ced, r.cia, r.pago, r.cuenta, 'SEMANA ' + NM.sem, r.hac, r.nom, r.estatus, ...r.dias.map(v => v ? r2(v) : ''), r2(r.total), r.nd, r.gan, r2(r.valGan), r2(r.ingreso), r2(r.basico), r2(r.subsidio), r2(r.d13), r2(r.d14), r2(r.fr), r2(r.iess), r2(r.totalPagar), r2(N(r.mv['PREST. QUIROGRAFARIO'])), r2(N(r.mv['EXT. CONYUGE'])), r2(r.prest), r2(N(r.mv['MULTAS'])), r2(r.epp), r2(N(r.mv['COMEDOR (DESAYUNOS/MERIENDAS)'])), r2(N(r.mv['PAGO DE MAS / DUPLICADO'])), r2(r.movEg - N(r.mv['PREST. QUIROGRAFARIO']) - N(r.mv['EXT. CONYUGE']) - N(r.mv['MULTAS']) - N(r.mv['COMEDOR (DESAYUNOS/MERIENDAS)']) - N(r.mv['PAGO DE MAS / DUPLICADO'])), r2(r.movIn), r2(r.liquido), r.redondeado])], widths: [12, 10, 13, 13, 11, 16, 36] }]);
   $('#rsPrint').onclick = () => imprimirRoles(rows.map(r => rolSemanalHTML(r, R)), 'Roles semana ' + NM.sem);
   $$('#nmBody [data-rol]').forEach(b => b.onclick = () => { const r = rows.find(x => x.key === b.dataset.rol); imprimirRoles([rolSemanalHTML(r, R)], 'Rol ' + r.nom); });
-  $$('#nmBody [data-pr]').forEach(a => a.onclick = e => { e.preventDefault(); DC.tab = 'prest'; DC.q = a.dataset.pr; go('descuentos'); });
+  $$('#nmBody [data-pr]').forEach(a => a.onclick = e => { e.preventDefault(); irPrestamos(a.dataset.pr); });
   if ($('#rsClose')) $('#rsClose').onclick = async () => {
     if (negs.length && !await confirmar('Hay trabajadores con líquido negativo. ¿Cerrar de todos modos?')) return;
     { const ab = diasCampoAbiertos(R.ini, R.fin); if (ab.length && !await confirmar(`${ab.length} día(s) de campo tienen programa sin «Cierre de labores» (${ab.slice(0, 6).map(([f, h]) => fmtDate(f) + ' ' + h).join(', ')}${ab.length > 6 ? '…' : ''}). Esas labores NO se pagan hasta cerrarlos. ¿Cerrar la semana de todos modos?`)) return; }
@@ -5251,49 +5276,34 @@ function renderContratistas() {
 }
 
 /* ---------------- DESCUENTOS ---------------- */
-const DC = { tab: 'prest', q: '', est: 'PENDIENTE' };
-function renderDescuentos() {
-  const key = keyOfDate(todayIso());
-  let h = `<h1 class="vt">Descuentos e ingresos adicionales</h1><p class="vs">Préstamos de empresa, EPPs y uniformes, y otros movimientos (multas, comedor, anticipos, horas extras, bonificaciones…). Las cuotas se aplican al cerrar la semana en Nómina.</p>${dlPersonal()}
-  <div class="tabs2">${[['prest', 'Préstamos'], ['epp', 'EPPs y uniformes'], ['mov', 'Otros movimientos']].map(([k, l]) => `<button data-t="${k}" class="${DC.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div><div id="dcBody"></div>`;
-  $('#v-descuentos').innerHTML = h;
-  $$('#v-descuentos [data-t]').forEach(b => b.onclick = () => { DC.tab = b.dataset.t; renderDescuentos(); });
-  const q = x => !DC.q || norm(x.nombre + ' ' + x.cedula).includes(norm(DC.q));
-  const searchBox = `<label class="f w2">Buscar<input type="search" id="dcQ" value="${esc(DC.q)}"></label>`;
-  const bindQ = () => $('#dcQ').oninput = e => { DC.q = e.target.value; clearTimeout(DC._t); DC._t = setTimeout(() => { renderDescuentos(); const i = $('#dcQ'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 300); };
-  if (DC.tab === 'prest') {
-    const L = DB.prestamos.filter(p => verPersonaCed(p.cedula) && q(p) && (!DC.est || p.estado === DC.est));
-    $('#dcBody').innerHTML = `<div class="card"><h3>Nuevo préstamo</h3><div class="row"><label class="f w2">Colaborador<input type="text" id="prW" list="dlPers"></label><label class="f">Razón<select id="prR">${opts(uniq(['CAMPO', 'EMPAQUE', 'CAMPO-CNE', 'ADMINISTRATIVO', ...DB.prestamos.map(p => p.razon.trim())]))}</select></label>
-     <label class="f">Valor<input type="number" id="prV" step="0.01"></label><label class="f">Cuota semanal<input type="number" id="prC" step="0.01"></label><label class="f">Primera semana de descuento<input type="number" id="prS" value="${+key.slice(5) + 1}" style="width:80px"></label><button class="btn pri" id="prAdd">Registrar préstamo</button></div></div>
-    <div class="card"><div class="row" style="margin-bottom:10px">${searchBox}<label class="f">Estado<select id="dcE">${opts(['PENDIENTE', 'LIQUIDADO'], DC.est, 'TODOS')}</select></label><button class="btn" id="prXls">Exportar</button>
-     <span class="small muted">Saldo pendiente total: <b>${money(sum(DB.prestamos.filter(p => p.estado === 'PENDIENTE'), p => Math.max(0, prestSaldo(p))))}</b></span></div>
-    ${tableHTML([{h: 'Razón', k: 'razon'}, {h: 'Semana', k: 'semana'}, {h: 'Finca', k: 'finca'}, {h: 'Cédula', k: 'cedula'}, {h: 'Nombres', k: 'nombre'}, {h: 'Valor', k: 'valor', n: 1}, {h: 'Saldo inicial', f: p => prestBase(p), n: 1}, {h: 'Pagado', f: p => prestPagado(p), n: 1}, {h: 'Saldo', f: p => prestSaldo(p), n: 1}, {h: 'Cuota', k: 'cuota', n: 1}, {h: 'Desde', k: 'inicio'}, {h: 'Pagos', f: p => Object.keys(p.pagos || {}).length, n: 1, d: 0}, {h: 'Estado', html: p => `<span class="pill ${p.estado === 'PENDIENTE' ? 'wa' : 'ok'}">${p.estado}</span>`}, {h: '', html: p => `<button class="btn sm" data-ep="${p.id}">Detalle</button>`}], L, {h: 560})}</div>`;
-    bindQ(); $('#dcE').onchange = e => { DC.est = e.target.value; renderDescuentos(); };
-    $('#prAdd').onclick = () => { const w = pickPersona($('#prW').value), v = N($('#prV').value); if (!w || !(v > 0)) return toast('Indique colaborador y valor'); const s = N($('#prS').value) || 1;
-      DB.prestamos.unshift({ id: 'P' + Date.now(), wk: key, razon: $('#prR').value, semana: 'SEM ' + String(+key.slice(5)).padStart(2, '0'), finca: w.p?.cc || '', cedula: w.ced, nombre: w.nom, valor: v, saldoAnt: 0, cuota: N($('#prC').value), inicio: wkKey(+key.slice(0, 4), s), pagos: {}, estado: 'PENDIENTE' }); save(); toast('Préstamo registrado'); renderDescuentos(); };
-    $('#prXls').onclick = () => XL.write('CONTROL DE PRESTAMOS.xlsx', [{ name: 'PRESTAMOS', rows: [['RAZON', 'SEMANA', 'FINCA', 'CEDULA', 'NOMBRES', 'VALOR', 'SALDO INICIAL', 'PAGADO', 'SALDO', 'CUOTA', 'ESTADO', ...Array.from({length: 53}, (_, i) => 'SEM ' + String(i + 1).padStart(2, '0'))], ...L.map(p => [p.razon, p.semana, p.finca, p.cedula, p.nombre, p.valor, prestBase(p), r2(prestPagado(p)), prestSaldo(p), p.cuota, p.estado, ...Array.from({length: 53}, (_, i) => p.pagos[wkKey(2026, i + 1)] || '')])], widths: [12, 9, 16, 12, 34] }]);
-    $$('#dcBody [data-ep]').forEach(b => b.onclick = () => editPrestamo(DB.prestamos.find(p => p.id === b.dataset.ep)));
-  } else if (DC.tab === 'epp') {
-    const L = DB.epps.filter(e => verPersonaCed(e.cedula)).filter(q);
-    $('#dcBody').innerHTML = `<div class="card"><h3>Nuevo descuento de EPP / uniforme</h3><div class="row"><label class="f w2">Colaborador<input type="text" id="eW" list="dlPers"></label><label class="f w2">Detalle<input type="text" id="eD" placeholder="Botas, guantes, camiseta…"></label><label class="f">Valor<input type="number" id="eV" step="0.01"></label><label class="f">Cuotas<input type="number" id="eC" value="1" min="1" style="width:70px"></label><label class="f">Semana inicio<input type="number" id="eS" value="${+key.slice(5) + 1}" style="width:80px"></label><button class="btn pri" id="eAdd">Registrar</button></div></div>
-    <div class="card"><div class="row" style="margin-bottom:10px">${searchBox}<span class="small muted">Saldo pendiente: <b>${money(sum(DB.epps, e => Math.max(0, eppSaldo(e))))}</b></span></div>
-    ${tableHTML([{h: 'Semana', k: 'semana'}, {h: 'Cédula', k: 'cedula'}, {h: 'Nombres', k: 'nombre'}, {h: 'Detalle', k: 'detalle'}, {h: 'Valor', k: 'valor', n: 1}, {h: 'Cuotas', k: 'cuotas', n: 1, d: 0}, {h: 'Pagado', f: e => sum(Object.values(e.pagos || {})), n: 1}, {h: 'Saldo', f: e => eppSaldo(e), n: 1}, {h: '', html: e => `<button class="btn sm dan" data-de="${e.id}">✕</button>`}], L, {h: 560})}</div>`;
-    bindQ();
-    $('#eAdd').onclick = () => { const w = pickPersona($('#eW').value), v = N($('#eV').value); if (!w || !(v > 0)) return toast('Indique colaborador y valor'); const s = N($('#eS').value) || 1;
-      DB.epps.unshift({ id: 'E' + Date.now(), semana: 'SEM ' + String(s).padStart(2, '0'), inicio: wkKey(+key.slice(0, 4), s), cedula: w.ced, nombre: w.nom, valor: v, cuotas: Math.max(1, N($('#eC').value)), detalle: $('#eD').value || 'EPP/UNIFORME', pagos: {} }); save(); toast('Descuento registrado'); renderDescuentos(); };
-    $$('#dcBody [data-de]').forEach(b => b.onclick = async () => { if (!await confirmar('¿Eliminar este descuento?')) return; DB.epps = DB.epps.filter(e => e.id !== b.dataset.de); save(); renderDescuentos(); });
-  } else {
-    const L = DB.movimientos.filter(m => !m.ced || verPersonaCed(m.ced)).filter(m => !DC.q || norm(m.nom + ' ' + m.ced).includes(norm(DC.q))).sort((a, b) => b.fecha.localeCompare(a.fecha));
-    $('#dcBody').innerHTML = `<div class="card"><h3>Nuevo movimiento</h3><div class="row"><label class="f w2">Colaborador<input type="text" id="mW" list="dlPers"></label><label class="f">Fecha<input type="date" id="mF" value="${todayIso()}"></label>
-     <label class="f w2">Tipo<select id="mT"><optgroup label="Descuentos (egresos)">${TIPOS_MOV.egreso.map(t => opt('egreso|' + t, t)).join('')}</optgroup><optgroup label="Ingresos adicionales">${TIPOS_MOV.ingreso.map(t => opt('ingreso|' + t, t)).join('')}</optgroup></select></label>
-     <label class="f">Valor<input type="number" id="mV" step="0.01"></label><label class="f w2">Observación<input type="text" id="mO"></label><button class="btn pri" id="mAdd">Registrar</button></div>
-     <p class="small muted">El movimiento se aplica en el rol de la semana operativa que contiene la fecha y en la nómina mensual del periodo.</p></div>
-    <div class="card"><div class="row" style="margin-bottom:10px">${searchBox}</div>${tableHTML([{h: 'Fecha', f: m => fmtDate(m.fecha)}, {h: 'Semana', f: m => opInfo(m.fecha).semana, n: 1, d: 0}, {h: 'Cédula', k: 'ced'}, {h: 'Nombre', k: 'nom'}, {h: 'Clase', k: 'clase'}, {h: 'Tipo', k: 'tipo'}, {h: 'Valor', k: 'valor', n: 1}, {h: 'Observación', k: 'obs', wrap: 1}, {h: '', html: m => `<button class="btn sm dan" data-dm="${m.id}">✕</button>`}], L, {h: 560})}</div>`;
-    bindQ();
-    $('#mAdd').onclick = () => { const w = pickPersona($('#mW').value), v = N($('#mV').value); if (!w || !(v > 0)) return toast('Indique colaborador y valor'); const [clase, tipo] = $('#mT').value.split('|');
-      DB.movimientos.push({ id: 'M' + Date.now(), fecha: $('#mF').value, ced: w.ced, nom: w.nom, clase, tipo, valor: v, obs: $('#mO').value }); save(); toast('Movimiento registrado'); renderDescuentos(); };
-    $$('#dcBody [data-dm]').forEach(b => b.onclick = async () => { if (!await confirmar('¿Eliminar este movimiento?')) return; DB.movimientos = DB.movimientos.filter(m => m.id !== b.dataset.dm); save(); renderDescuentos(); });
-  }
+const DC = { q: '', est: 'PENDIENTE' };
+const dcBuscar = () => `<label class="f w2">Buscar<input type="search" id="dcQ" value="${esc(DC.q)}"></label>`;
+const dcBind = () => { $('#dcQ').oninput = e => { DC.q = e.target.value; clearTimeout(DC._t); DC._t = setTimeout(() => { reArea(); const i = $('#dcQ'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 300); }; };
+/* Préstamos y EPPs: las cuotas se aplican al cerrar la semana */
+function descPrestamos(B) {
+  const key = keyOfDate(todayIso()), q = x => areaDeCed(x.cedula) === AREA_T && (!DC.q || norm(x.nombre + ' ' + x.cedula).includes(norm(DC.q)));
+  const L = DB.prestamos.filter(p => verPersonaCed(p.cedula) && q(p) && (!DC.est || p.estado === DC.est));
+  B.innerHTML = `${dlPersonal()}<div class="card"><h3>Nuevo préstamo</h3><div class="row"><label class="f w2">Colaborador<input type="text" id="prW" list="dlPers"></label><label class="f">Razón<select id="prR">${opts(uniq(['CAMPO', 'EMPAQUE', 'CAMPO-CNE', 'ADMINISTRATIVO', ...DB.prestamos.map(p => p.razon.trim())]))}</select></label>
+   <label class="f">Valor<input type="number" id="prV" step="0.01"></label><label class="f">Cuota semanal<input type="number" id="prC" step="0.01"></label><label class="f">Primera semana de descuento<input type="number" id="prS" value="${+key.slice(5) + 1}" style="width:80px"></label><button class="btn pri" id="prAdd">Registrar préstamo</button></div></div>
+  <div class="card"><div class="row" style="margin-bottom:10px">${dcBuscar()}<label class="f">Estado<select id="dcE">${opts(['PENDIENTE', 'LIQUIDADO'], DC.est, 'TODOS')}</select></label><button class="btn" id="prXls">Exportar</button>
+   <span class="small muted">Saldo pendiente total: <b>${money(sum(DB.prestamos.filter(p => p.estado === 'PENDIENTE' && verPersonaCed(p.cedula) && areaDeCed(p.cedula) === AREA_T), p => Math.max(0, prestSaldo(p))))}</b></span></div>
+  ${tableHTML([{h: 'Razón', k: 'razon'}, {h: 'Semana', k: 'semana'}, {h: 'Finca', k: 'finca'}, {h: 'Cédula', k: 'cedula'}, {h: 'Nombres', k: 'nombre'}, {h: 'Valor', k: 'valor', n: 1}, {h: 'Saldo inicial', f: p => prestBase(p), n: 1}, {h: 'Pagado', f: p => prestPagado(p), n: 1}, {h: 'Saldo', f: p => prestSaldo(p), n: 1}, {h: 'Cuota', k: 'cuota', n: 1}, {h: 'Desde', k: 'inicio'}, {h: 'Pagos', f: p => Object.keys(p.pagos || {}).length, n: 1, d: 0}, {h: 'Estado', html: p => `<span class="pill ${p.estado === 'PENDIENTE' ? 'wa' : 'ok'}">${p.estado}</span>`}, {h: '', html: p => `<button class="btn sm" data-ep="${p.id}">Detalle</button>`}], L, {h: 560})}</div>`;
+  dcBind(); $('#dcE').onchange = e => { DC.est = e.target.value; reArea(); };
+  $('#prAdd').onclick = () => { const w = pickPersona($('#prW').value), v = N($('#prV').value); if (!w || !(v > 0)) return toast('Indique colaborador y valor'); if (areaDeCed(w.ced) !== AREA_T) return toast('Es de la otra nómina: elíjala arriba'); const s = N($('#prS').value) || 1;
+    DB.prestamos.unshift({ id: 'P' + Date.now(), wk: key, razon: $('#prR').value, semana: 'SEM ' + String(+key.slice(5)).padStart(2, '0'), finca: w.p?.cc || '', cedula: w.ced, nombre: w.nom, valor: v, saldoAnt: 0, cuota: N($('#prC').value), inicio: wkKey(+key.slice(0, 4), s), pagos: {}, estado: 'PENDIENTE' }); save(); toast('Préstamo registrado'); reArea(); };
+  $('#prXls').onclick = () => XL.write('CONTROL DE PRESTAMOS.xlsx', [{ name: 'PRESTAMOS', rows: [['RAZON', 'SEMANA', 'FINCA', 'CEDULA', 'NOMBRES', 'VALOR', 'SALDO INICIAL', 'PAGADO', 'SALDO', 'CUOTA', 'ESTADO', ...Array.from({length: 53}, (_, i) => 'SEM ' + String(i + 1).padStart(2, '0'))], ...L.map(p => [p.razon, p.semana, p.finca, p.cedula, p.nombre, p.valor, prestBase(p), r2(prestPagado(p)), prestSaldo(p), p.cuota, p.estado, ...Array.from({length: 53}, (_, i) => p.pagos[wkKey(2026, i + 1)] || '')])], widths: [12, 9, 16, 12, 34] }]);
+  $$('#anB [data-ep]').forEach(b => b.onclick = () => editPrestamo(DB.prestamos.find(p => p.id === b.dataset.ep)));
+}
+function descEpps(B) {
+  const key = keyOfDate(todayIso()), q = x => areaDeCed(x.cedula) === AREA_T && (!DC.q || norm(x.nombre + ' ' + x.cedula).includes(norm(DC.q)));
+  const L = DB.epps.filter(e => verPersonaCed(e.cedula)).filter(q);
+  B.innerHTML = `${dlPersonal()}<div class="card"><h3>Nuevo descuento de EPP / uniforme</h3><div class="row"><label class="f w2">Colaborador<input type="text" id="eW" list="dlPers"></label><label class="f w2">Detalle<input type="text" id="eD" placeholder="Botas, guantes, camiseta…"></label><label class="f">Valor<input type="number" id="eV" step="0.01"></label><label class="f">Cuotas<input type="number" id="eC" value="1" min="1" style="width:70px"></label><label class="f">Semana inicio<input type="number" id="eS" value="${+key.slice(5) + 1}" style="width:80px"></label><button class="btn pri" id="eAdd">Registrar</button></div></div>
+  <div class="card"><div class="row" style="margin-bottom:10px">${dcBuscar()}<span class="small muted">Saldo pendiente: <b>${money(sum(DB.epps.filter(e => verPersonaCed(e.cedula) && areaDeCed(e.cedula) === AREA_T), e => Math.max(0, eppSaldo(e))))}</b></span></div>
+  ${tableHTML([{h: 'Semana', k: 'semana'}, {h: 'Cédula', k: 'cedula'}, {h: 'Nombres', k: 'nombre'}, {h: 'Detalle', k: 'detalle'}, {h: 'Valor', k: 'valor', n: 1}, {h: 'Cuotas', k: 'cuotas', n: 1, d: 0}, {h: 'Pagado', f: e => sum(Object.values(e.pagos || {})), n: 1}, {h: 'Saldo', f: e => eppSaldo(e), n: 1}, {h: '', html: e => `<button class="btn sm dan" data-de="${e.id}">✕</button>`}], L, {h: 560})}</div>`;
+  dcBind();
+  $('#eAdd').onclick = () => { const w = pickPersona($('#eW').value), v = N($('#eV').value); if (!w || !(v > 0)) return toast('Indique colaborador y valor'); if (areaDeCed(w.ced) !== AREA_T) return toast('Es de la otra nómina: elíjala arriba'); const s = N($('#eS').value) || 1;
+    DB.epps.unshift({ id: 'E' + Date.now(), semana: 'SEM ' + String(s).padStart(2, '0'), inicio: wkKey(+key.slice(0, 4), s), cedula: w.ced, nombre: w.nom, valor: v, cuotas: Math.max(1, N($('#eC').value)), detalle: $('#eD').value || 'EPP/UNIFORME', pagos: {} }); save(); toast('Descuento registrado'); reArea(); };
+  $$('#anB [data-de]').forEach(b => b.onclick = async () => { if (!await confirmar('¿Eliminar este descuento?')) return; DB.epps = DB.epps.filter(e => e.id !== b.dataset.de); save(); reArea(); });
 }
 function editPrestamo(p) {
   const ks = Object.keys(p.pagos || {}).sort();
@@ -5303,8 +5313,8 @@ function editPrestamo(p) {
    <div class="row" style="margin-top:14px"><button class="btn pri" id="epOk">Guardar</button><button class="btn" onclick="closeModal()">Cerrar</button><button class="btn dan right" id="epDel">Eliminar préstamo</button></div>`, () => {
     $$('[data-rk]').forEach(b => b.onclick = () => { delete p.pagos[b.dataset.rk]; save(); editPrestamo(p); });
     $('#epNA').onclick = () => { const k = $('#epNK').value.trim(); if (!/^\d{4}-\d{2}$/.test(k)) return toast('Formato AAAA-SS'); p.pagos[k] = N($('#epNV').value); save(); editPrestamo(p); };
-    $('#epOk').onclick = () => { p.razon = $('#epR').value; p.valor = N($('#epV').value); p.saldoAnt = N($('#epSA').value); p.cuota = N($('#epC').value); p.inicio = $('#epI').value.trim(); p.estado = $('#epE').value; $$('.epP').forEach(i => p.pagos[i.dataset.k] = N(i.value)); if (prestSaldo(p) <= 0.009) p.estado = 'LIQUIDADO'; save(); closeModal(); renderDescuentos(); };
-    $('#epDel').onclick = async () => { if (!await confirmar('¿Eliminar el préstamo y su historial de pagos?')) return; DB.prestamos = DB.prestamos.filter(x => x !== p); save(); closeModal(); renderDescuentos(); };
+    $('#epOk').onclick = () => { p.razon = $('#epR').value; p.valor = N($('#epV').value); p.saldoAnt = N($('#epSA').value); p.cuota = N($('#epC').value); p.inicio = $('#epI').value.trim(); p.estado = $('#epE').value; $$('.epP').forEach(i => p.pagos[i.dataset.k] = N(i.value)); if (prestSaldo(p) <= 0.009) p.estado = 'LIQUIDADO'; save(); closeModal(); reArea(); };
+    $('#epDel').onclick = async () => { if (!await confirmar('¿Eliminar el préstamo y su historial de pagos?')) return; DB.prestamos = DB.prestamos.filter(x => x !== p); save(); closeModal(); reArea(); };
   });
 }
 
@@ -5868,7 +5878,7 @@ function renderCortesParam(B) {
       <td data-l="Nómina mensual" class="small">01/${String(r.m).padStart(2, '0')} al ${diasMes(CTX.anio, r.m)}/${String(r.m).padStart(2, '0')}</td><td data-l="Validación">${w.length ? `<span class="pill wa" title="${esc(w.join(' · '))}">⚠ ${esc(w[0])}</span>` : '<span class="pill ok">OK</span>'}</td></tr>`; }).join('')}</tbody></table></div>
    <p class="small muted" style="margin-top:6px">Sugerencia: quincena = último viernes entre el 10 y el 17 del mes; fin de mes = último viernes del mes si cae desde el día 26, si no el primer viernes del mes siguiente. El corte cierra el domingo anterior al pago.</p>`;
   { const h = B.querySelector('.wk.hoy'), st = B.querySelector('.wkStrip'); if (h && st) st.scrollLeft = Math.max(0, h.offsetLeft - st.offsetLeft - st.clientWidth / 2); }
-  feriadosBind(B, () => renderCortesParam(B)); $('#ctA').onchange = e => { CTX.anio = +e.target.value; renderCortesParam(B); };
+  feriadosBind(B, () => renderCortesParam(B)); $$('[data-cpv]', B).forEach(b => b.onclick = () => abrirCorte(CTX.anio, +b.dataset.cpv, puede, () => renderCortesParam(B))); $('#ctA').onchange = e => { CTX.anio = +e.target.value; renderCortesParam(B); };
   if ($('#ctSug')) $('#ctSug').onclick = async () => { if (DB.cortesPago?.[CTX.anio] && !await confirmar(`Se reemplazará el calendario de pagos ${CTX.anio} por el sugerido. ¿Continuar?`)) return; marcarCortesMod(CTX.anio); DB.cortesPago[CTX.anio] = sugerirCortes(CTX.anio); audit('Cortes de pago sugeridos', String(CTX.anio)); save(); renderCortesParam(B); toast('Calendario sugerido aplicado'); };
   $$('#prBody .ctD').forEach(x => x.onchange = () => { if (!x.value) return; const r = L[+x.dataset.i], s = semanaDeFecha(CTX.anio, x.value); if (s < 1 || s > nW + 1) { toast('La fecha está fuera del calendario ' + CTX.anio); return renderCortesParam(B); }
     if (x.dataset.k === 'sIni') { r.sIni = s; const pv = L[+x.dataset.i - 1]; if (pv) { pv.sFin = s - 1; pv.fSem = pv.sFin; pv.fPago = addDays(weekRange(CTX.anio, pv.fSem).fin, 5); } }
@@ -6119,19 +6129,19 @@ const histCols = () => DB.nomHistCols || [];
 function histRows(key) { const H = DB.nomHist?.[key]; if (!H) return []; const C = histCols(); return H.rows.map(r => Object.fromEntries(C.map((k, i) => [k, r[i]]))); }
 const mesLbl = k => { const [y, m] = k.split('-'); return MESES[+m - 1] + ' ' + y; };
 const esAdmP = p => p?.nomina === AREA_T;
-const reArea = () => AD.host === 'nomina' ? renderNomina() : AREA_T === 'OPERATIVA' ? renderOperativa() : renderAdministrativo();
+const reArea = () => AD.host === 'otros' ? renderOtros() : AD.host === 'nomina' ? renderNomina() : AREA_T === 'OPERATIVA' ? renderOperativa() : renderAdministrativo();
 function renderOperativa() { renderArea('OPERATIVA'); }
 function renderAdministrativo() { renderArea('ADMINISTRATIVA'); }
 function renderArea(tipo) {
   AREA_T = tipo; if (AD._area !== tipo) { AD._area = tipo; AD.hnom = tipo; } const op = tipo === 'OPERATIVA', id = op ? 'v-operativa' : 'v-administrativo', v = $('#' + id);
   if (!op && !verAdmin()) { v.innerHTML = '<h1 class="vt">Rol administrativo</h1><div class="note">Solo el personal autorizado puede trabajar los roles administrativos.</div>'; return; }
   AD.host = 'area';
-  const T = op ? [['rsem', 'Pagos semanales'], ['semanas', 'Roles semanales'], ['resumen', 'Resumen'], ['bancos', 'Bancos'], ['concil', 'Conciliación'], ['novedades', 'Rubros del mes'], ['beneficios', 'Décimos y beneficios'], ['personal', 'Personal operativo']]
-    : [['roles', 'Roles del mes (en proceso)'], ['quincena', 'Quincena'], ['novedades', 'Rubros del mes'], ['beneficios', 'Décimos y beneficios'], ['personal', 'Personal administrativo']];
+  const T = op ? [['rsem', 'Pagos semanales'], ['semanas', 'Roles semanales'], ['resumen', 'Resumen'], ['bancos', 'Bancos'], ['concil', 'Conciliación'], ['novedades', 'Otros ingresos y descuentos'], ['beneficios', 'Décimos y beneficios'], ['personal', 'Personal operativo']]
+    : [['roles', 'Roles del mes (en proceso)'], ['quincena', 'Quincena'], ['novedades', 'Otros ingresos y descuentos'], ['beneficios', 'Décimos y beneficios'], ['personal', 'Personal administrativo']];
   if (!T.some(t => t[0] === AD.tabs[tipo])) AD.tabs[tipo] = T[0][0];
   v.innerHTML = `<h1 class="vt">${op ? 'Rol operativo' : 'Rol administrativo'}</h1><p class="vs">${op ? 'Resultado de lo registrado en Campo, Empaque y Cosecha del mes de pago (semanas del corte), con el mismo formato de la nómina operativa de Compensación y Remuneraciones.' : 'Nómina administrativa del grupo: VIESFRUT, Frutesca, Ximena Viteri y Rodrigo Viteri. Roles del mes en proceso, quincena y novedades; al cerrar el mes la nómina pasa a Nóminas.'}</p>
    <div class="tabs2">${T.map(([k, l]) => `<button data-at="${k}" class="${AD.tabs[tipo] === k ? 'on' : ''}">${l}</button>`).join('')}</div><div id="adBody"></div>`;
-  $$('#' + id + ' [data-at]').forEach(b => b.onclick = () => { AD.tabs[tipo] = b.dataset.at; reArea(); });
+  $$('#' + id + ' [data-at]').forEach(b => b.onclick = () => { if (b.dataset.at === 'novedades' && irOtros(tipo)) return; AD.tabs[tipo] = b.dataset.at; reArea(); });
   const B = $('#' + id + ' #adBody');
   ({ resumen: () => opResumen(B), bancos: () => opBancos(B), rsem: () => renderRolesSemanales(B), roles: () => renderRolesAdmin(B), mes: () => opMes(B), semanas: () => opSemanas(B), concil: () => opConcil(B), quincena: () => adQuincena(B), novedades: () => adNovedades(B), beneficios: () => adBeneficios(B), historial: () => adHistorial(B), personal: () => adPersonal(B) })[AD.tabs[tipo]]();
 }
@@ -6337,7 +6347,7 @@ function semRub(anio, m) { const c = cortesDe(anio).find(x => x.m === m); return
 /* administrativa: día 15 (cae siempre en el mes calendario y en el corte) · operativa: la semana elegida del corte */
 const fechaRub = (anio, m, area = AREA_T) => area === 'OPERATIVA' ? weekRange(anio, semRub(anio, m)).fin : ymd(anio, m, 15);
 function estadoRub(anio, m, area = AREA_T) {
-  if (area === 'OPERATIVA') { const s = semRub(anio, m); return DB.cierres?.[wkKey(anio, s)] || respVig('SEMANAL', anio, String(s)) ? { bloq: `La semana ${s} está cerrada: reábrala o elija otra semana del corte.` } : {}; }
+  if (area === 'OPERATIVA') { const s = semRub(anio, m); return semCerrada(weekRange(anio, s).fin) ? { bloq: `La semana ${s} está cerrada: reábrala o elija otra semana del corte.` } : {}; }
   if (DB.nomHist?.[mesK(anio, m)]) return { bloq: 'Este mes ya tiene la nómina entregada: los valores no se modifican.' };
   return respVig('ADMINISTRATIVA', anio, String(m)) ? { aviso: 'El mes está cerrado. Para que el cambio conste en el pago debe volver a cerrarlo.' } : {};
 }
@@ -6389,17 +6399,18 @@ function avisoRubros(anio, m, area = AREA_T) { if (estadoRub(anio, m, area).bloq
 function bindAvisoRubros(root, done) { $$('[data-rubinc]', root).forEach(b => b.onclick = async () => { if (!await puedeRub(RAD.anio, RAD.m)) return; const R = aplicarPlan(RAD.anio, RAD.m); toast(`Incorporados ${R.poner.length} rubros${R.quitar.length ? ` · ${R.quitar.length} retirados` : ''}`); done(); }); }
 
 /* ---------- Registro individual (nuevo o edición) ---------- */
-const optsRub = (area, sel, conSolo1 = true) => ['ingreso', 'egreso'].map(c => `<optgroup label="${c === 'ingreso' ? 'Ingresos' : 'Descuentos'}">${rubrosDe(area).filter(r => r.clase === c && (conSolo1 || !r.solo1)).map(r => opt(r.n, nomP(r.n) + (r.propio ? ` (en ${nomP(r.tipo)})` : ''), r.n === sel)).join('')}</optgroup>`).join('');
+const optsRub = (area, sel, conSolo1 = true) => ['ingreso', 'egreso'].filter(c => !clRub() || c === clRub()).map(c => `<optgroup label="${c === 'ingreso' ? 'Ingresos' : 'Descuentos'}">${rubrosDe(area).filter(r => r.clase === c && (!clRub() || c === clRub()) && (conSolo1 || !r.solo1)).map(r => opt(r.n, nomP(r.n) + (r.propio ? ` (en ${nomP(r.tipo)})` : ''), r.n === sel)).join('')}</optgroup>`).join('');
 const rubSel = (area, n) => { const r = rubrosDe(area).find(x => x.n === n); return r ? { clase: r.clase, tipo: r.tipo, det: r.propio ? r.n : undefined } : null; };
-function novedadRolAdmin(r, done, mov) {
+function novedadRolAdmin(r, done, mov, rub) {
   const area = AREA_T, auto = mov && (mov.src === 'FIJO' || mov.src === 'MOVI'), f0 = mov?.fecha || fechaRub(RAD.anio, RAD.m, area);
-  modal(`<h3>${mov ? 'Editar valor del mes' : 'Novedad del mes'} · ${esc(nomP(r.nom))}</h3>${auto ? `<div class="note small">Viene de «${SRC_LBL[mov.src]}». El cambio vale solo para este mes; escriba 0 para no aplicarlo este mes.</div>` : ''}<div class="row"><label class="f w2">Rubro<select id="nvT" ${auto ? 'disabled' : ''}>${optsRub(area, mov && rubDe(mov))}</select></label>
-   <label class="f">Valor $<input type="number" id="nvV" step="0.01" min="0" value="${mov ? N(mov.valor) : ''}"></label><label class="f">Fecha<input type="date" id="nvF" value="${f0}" ${auto ? 'disabled' : ''}></label></div>
-   <label class="f" style="margin-top:8px">Observación<input type="text" id="nvO" value="${esc(mov?.obs || '')}"></label>
-   <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn" id="nvX">Cancelar</button><button class="btn pri" id="nvOk">${mov ? 'Guardar' : 'Registrar'}</button></div>`, () => {
-    $('#nvX').onclick = closeModal;
-    $('#nvOk').onclick = async () => { const v = r2(N($('#nvV').value)), f = $('#nvF').value; if (!(v > 0) && !(auto && v === 0)) return toast('Indique el valor'); if (area !== 'OPERATIVA' && !f.startsWith(mesKeyRA(RAD.anio, RAD.m))) return toast('La fecha debe estar dentro del mes del rol');
-      const s = auto ? { clase: mov.clase, tipo: mov.tipo, det: mov.det } : rubSel(area, $('#nvT').value); if (!s) return toast('Elija el rubro'); const obs = $('#nvO').value.trim(); if (!await puedeRub(RAD.anio, RAD.m)) return;
+  modal(`<h3>${mov ? 'Editar valor del mes' : 'Novedad del mes'} · ${esc(nomP(r.nom))}</h3>${auto ? `<div class="note small">Viene de «${SRC_LBL[mov.src]}». El cambio vale solo para este mes; escriba 0 para no aplicarlo este mes.</div>` : ''}<div class="row"><label class="f w2">Rubro<select id="nvrT" ${auto ? 'disabled' : ''}>${optsRub(area, mov ? rubDe(mov) : rub)}</select></label>
+   <label class="f">Valor $<input type="number" id="nvrV" step="0.01" min="0" value="${mov ? N(mov.valor) : ''}"></label><label class="f">Fecha<input type="date" id="nvrF" value="${f0}" ${auto ? 'disabled' : ''}></label></div>
+   <label class="f" style="margin-top:8px">Observación<input type="text" id="nvrO" value="${esc(mov?.obs || '')}"></label>
+   <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn" id="nvrX">Cancelar</button><button class="btn pri" id="nvrOk">${mov ? 'Guardar' : 'Registrar'}</button></div>`, () => {
+    $('#nvrX').onclick = closeModal;
+    $('#nvrOk').onclick = async () => { const v = r2(N($('#nvrV').value)), f = $('#nvrF').value; if (!(v > 0) && !(auto && v === 0)) return toast('Indique el valor'); if (area !== 'OPERATIVA' && !f.startsWith(mesKeyRA(RAD.anio, RAD.m))) return toast('La fecha debe estar dentro del mes del rol');
+      if (area === 'OPERATIVA') { const R = rangoRub(RAD.anio, RAD.m, area); if (!(f >= R.ini && f <= R.fin)) return toast(`La fecha debe estar entre ${fmtDate(R.ini)} y ${fmtDate(R.fin)} (corte de ${MESES[RAD.m - 1]})`); if (semCerrada(f) || (mov && semCerrada(mov.fecha))) return avisar('La semana de esa fecha está cerrada: reábrala o elija otra semana del corte.'); }
+      const s = auto ? { clase: mov.clase, tipo: mov.tipo, det: mov.det } : rubSel(area, $('#nvrT').value); if (!s) return toast('Elija el rubro'); const obs = $('#nvrO').value.trim(); if (area !== 'OPERATIVA' && !await puedeRub(RAD.anio, RAD.m)) return;
       if (mov) { const x = DB.movimientos.find(y => y.id === mov.id); if (!x) return closeModal(); Object.assign(x, { clase: s.clase, tipo: s.tipo, valor: v, fecha: f, obs, usr: USR?.usuario || '' }); if (s.det) x.det = s.det; else delete x.det; if (auto) x.man = true; }
       else DB.movimientos.push({ id: 'M' + Date.now(), fecha: f, ced: r.ced, nom: r.nom, clase: s.clase, tipo: s.tipo, ...(s.det ? { det: s.det } : {}), valor: v, obs, usr: USR?.usuario || '' });
       audit(mov ? 'Rubro del mes modificado' : 'Novedad rol administrativo', `${r.nom} · ${s.det || s.tipo} · ${money(v)}`); save(); closeModal(); toast(mov ? 'Valor actualizado' : 'Novedad registrada'); done(); };
@@ -6409,14 +6420,14 @@ function novedadRolAdmin(r, done, mov) {
 /* ---------- Excel: plantillas ---------- */
 const personasArea = area => DB.personal.filter(p => p.nomina === area && !esPasivo(p) && !esContrP(p) && verPersona(p)).sort((a, b) => a.nombre.localeCompare(b.nombre));
 function plantillaMes(anio, m, area) {
-  const L = rubrosDe(area).filter(r => !r.solo1), per = perRub(anio, m, area), V = new Map(DB.movimientos.filter(x => x.per === per && x.src === 'EXCEL').map(x => [x.ced + '|' + rubDe(x), N(x.valor)]));
+  const cl = clRub(), L = rubrosDe(area).filter(r => !r.solo1 && (!cl || r.clase === cl)), per = perRub(anio, m, area), V = new Map(DB.movimientos.filter(x => x.per === per && x.src === 'EXCEL').map(x => [x.ced + '|' + rubDe(x), N(x.valor)]));
   const enc = r => r.n === 'ANTICIPOS' ? 'ANTICIPOS ADICIONALES' : r.n;
-  XL.write(`RUBROS ${area} ${MESES[m - 1].toUpperCase()} ${anio}.xlsx`, [{ name: 'RUBROS DEL MES', rows: [['CEDULA', 'NOMBRES', 'CENTRO DE COSTO', 'SUB CARGO', ...L.map(enc)], ...personasArea(area).map(p => [p.cedula, p.nombre, p.cc || '', p.subcargo || '', ...L.map(r => V.get(p.cedula + '|' + r.n) ?? '')])], widths: [12, 36, 20, 26, ...L.map(() => 14)] },
+  XL.write(`${cl === 'ingreso' ? 'INGRESOS' : cl ? 'DESCUENTOS' : 'RUBROS'} ${area} ${MESES[m - 1].toUpperCase()} ${anio}.xlsx`, [{ name: 'RUBROS DEL MES', rows: [['CEDULA', 'NOMBRES', 'CENTRO DE COSTO', 'SUB CARGO', ...L.map(enc)], ...personasRub(area, rangoRub(anio, m, area)).map(p => [p.cedula, p.nombre, p.cc || '', p.subcargo || '', ...L.map(r => V.get(p.cedula + '|' + r.n) ?? '')])], widths: [12, 36, 20, 26, ...L.map(() => 14)] },
     { name: 'INSTRUCCIONES', rows: [['COMO LLENAR'], ['Escriba el valor de cada rubro en la fila de la persona. Las celdas vacías no cambian nada; un 0 borra lo que se cargó antes por Excel en ese rubro.'], ['Puede volver a cargar el archivo las veces que necesite: el valor nuevo reemplaza al anterior, no se suma.'], ['Si una persona tiene ese rubro como fijo, cuota o movilización, el valor del Excel lo reemplaza solo en este mes.'], ['La quincena, el aporte al IESS, los décimos y el fondo de reserva los calcula el sistema: no se cargan.'], ['También se acepta una lista con las columnas CEDULA, RUBRO, VALOR y OBSERVACION.']], widths: [120] }]);
 }
 const CAB_FIJOS = ['CEDULA', 'NOMBRES', 'RUBRO', 'VALOR MENSUAL', 'FORMA (MES / DIAS)', 'DESDE (AAAA-MM)', 'HASTA (AAAA-MM)', 'TOTAL A DESCONTAR', 'OBSERVACION'];
 function plantillaFijos(anio, m, area) {
-  const F = (DB.rubrosFijos || []).filter(f => IX.pByCed.get(f.ced)?.nomina === area);
+  const F = (DB.rubrosFijos || []).filter(f => IX.pByCed.get(f.ced)?.nomina === area && (!clRub() || f.clase === clRub()));
   XL.write(`RUBROS FIJOS ${area}.xlsx`, [{ name: 'RUBROS FIJOS', rows: [CAB_FIJOS, ...F.map(f => [f.ced, f.nom, rubDe(f), N(f.valor), f.dias ? 'DIAS' : 'MES', f.desde, f.hasta || '', N(f.total) || '', f.obs || ''])], widths: [12, 36, 28, 14, 18, 16, 16, 18, 50] },
     { name: 'MOVILIZACION CARGO', rows: [['SUB CARGO', 'CONDICION', 'VALOR'], ...Object.entries(DB.config.movCargo || {}).map(([c, x]) => [c, movNorm(x).c, movNorm(x).v])], widths: [36, 14, 10] },
     { name: 'MOVILIZACION PERSONA', rows: [['CEDULA', 'NOMBRES', 'CONDICION', 'VALOR'], ...Object.entries(DB.config.movPers || {}).map(([c, x]) => [c, IX.pByCed.get(c)?.nombre || '', movNorm(x).c, movNorm(x).v])], widths: [12, 36, 14, 10] },
@@ -6495,27 +6506,29 @@ function adNovedades(B) {
 const btnCarga = (id, t) => `<label class="btn" style="cursor:pointer">⬆ ${t}<input type="file" id="${id}" accept=".xlsx,.xlsm" hidden></label>`;
 const bindCarga = id => { $('#' + id).onchange = e => { const f = e.target.files[0]; e.target.value = ''; cargarRubros(f, RAD.anio, RAD.m, AREA_T, reArea); }; };
 function rubMes(B) {
-  let ini = ymd(RAD.anio, RAD.m, 1), fin = ymd(RAD.anio, RAD.m, diasMes(RAD.anio, RAD.m)); if (AREA_T === 'OPERATIVA') { const c = cortesDe(RAD.anio).find(x => x.m === RAD.m); if (c) { ini = weekRange(RAD.anio, c.sIni).ini; fin = weekRange(RAD.anio, c.sFin).fin; } }
-  const adm = personasArea(AREA_T), set = new Set(adm.map(p => p.cedula)), L = DB.movimientos.filter(m => set.has(m.ced) && m.fecha >= ini && m.fecha <= fin).sort((a, b) => a.nom.localeCompare(b.nom) || a.fecha.localeCompare(b.fecha));
+  const R = rangoRub(RAD.anio, RAD.m), { ini, fin } = R, cl = clRub(), ed = puedeOt('editar'), op = AREA_T === 'OPERATIVA', adm = personasRub(AREA_T, R), deArea = m => { const p = IX.pByCed.get(m.ced); return p ? p.nomina === AREA_T && verPersona(p) || (op && p.nomina !== 'ADMINISTRATIVA' && verPersona(p)) : op && verPersonaCed(m.ced); };
+  const L = DB.movimientos.filter(m => (!cl || m.clase === cl) && deArea(m) && m.fecha >= ini && m.fecha <= fin).sort((a, b) => a.nom.localeCompare(b.nom) || a.fecha.localeCompare(b.fecha));
   const resumen = v => [...groupBy(v, m => m.clase + '|' + rubDe(m))].map(([t, ls]) => ({ t: rubDe(ls[0]), clase: ls[0].clase === 'ingreso' ? 'Ingreso' : 'Descuento', n: ls.length, v: sum(ls, m => N(m.valor)) })).sort((a, b) => b.clase.localeCompare(a.clase) || a.t.localeCompare(b.t));
-  B.innerHTML = `<div class="card noprint"><div class="row"><label class="f w2">Registrar a un colaborador<input type="text" id="anW" list="dlAdm" placeholder="Nombre o cédula"></label><button class="btn pri" id="anAdd">＋ Registrar rubro</button><button class="btn" id="anPl">⬇ Plantilla del mes</button>${btnCarga('anUp', 'Cargar Excel')}</div>
+  B.innerHTML = `<div class="card noprint"><div class="row"><label class="f w2">Registrar a un colaborador<input type="text" id="anW" list="dlAdm" placeholder="Nombre o cédula"></label><button class="btn pri" id="anAdd">＋ Registrar rubro</button>${ed ? `<button class="btn" id="anPl">⬇ Plantilla del mes</button>${btnCarga('anUp', 'Cargar Excel')}` : ''}</div>
    <datalist id="dlAdm">${adm.map(p => `<option value="${esc(nomP(p.nombre))}">${esc(p.cedula)}</option>`).join('')}</datalist>
-   <p class="small muted" style="margin:8px 0 0">Horas extras, subsidios, reembolsos, multas, préstamos y demás ingresos o descuentos. Todo lo registrado aquí se suma automáticamente en el rol del mes.${AREA_T === 'ADMINISTRATIVA' ? ' También puede cargar el libro de la nómina administrativa: se leen las hojas ADMINISTRATIVO y MOVILIZACION.' : ''}</p></div>
+   <p class="small muted" style="margin:8px 0 0">${cl === 'ingreso' ? 'Horas extras, bonificaciones, reembolsos y demás ingresos.' : cl ? 'Multas, comedor, anticipos, préstamos del IESS y demás descuentos.' : 'Horas extras, subsidios, reembolsos, multas, préstamos y demás ingresos o descuentos.'} Los valores van en dólares. ${op ? 'Se aplican en la semana elegida del corte y en el total del mes.' : 'Se aplican en el rol del mes.'}${AREA_T === 'ADMINISTRATIVA' ? ' También puede cargar el libro de la nómina administrativa: se leen las hojas ADMINISTRATIVO y MOVILIZACION.' : ''}</p></div>
    <div class="rubG"><div class="card"><h3>Resumen por rubro</h3><div id="anR"></div></div>
-   <div class="card"><h3>Rubros de ${MESES[RAD.m - 1]}</h3><div id="anT"></div></div></div>`;
-  tablaFiltros($('#anT'), 'novedades' + AREA_T, [{ h: '', html: m => `<button class="btn sm" data-ane="${esc(m.id)}" title="Editar valor">✎</button> <button class="btn sm dan" data-anx="${esc(m.id)}" title="Eliminar">✕</button>` }, { h: 'Nombre', f: m => nomP(m.nom) }, { h: 'Rubro', f: m => nomP(rubDe(m)) }, { h: 'Clase', f: m => m.clase === 'ingreso' ? 'Ingreso' : 'Descuento' }, { h: 'Valor', k: 'valor', n: 1 }, { h: 'Origen', f: m => (SRC_LBL[m.src] || SRC_LBL.MANUAL) + (m.man ? ' (editado)' : '') }, { h: 'Obs.', k: 'obs', wrap: 1 }, { h: 'Fecha', f: m => fmtDate(m.fecha) }], L, { h: 480, ph: 'Nombre, cédula, rubro…', busca: m => m.ced + ' ' + m.tipo, alCambiar: v => { const R = resumen(v), s = c => sum(R.filter(x => x.clase === c), x => x.v); $('#anR').innerHTML = tableHTML([{ h: 'Rubro', html: x => `${esc(nomP(x.t))} <span class="small muted">${x.clase === 'Ingreso' ? '＋' : '−'}</span>` }, { h: 'N°', k: 'n', n: 1, d: 0 }, { h: 'Valor', k: 'v', n: 1 }], R) + `<p class="small">Ingresos <b>${money(s('Ingreso'))}</b> · descuentos <b>${money(s('Descuento'))}</b></p>`; } });
+   <div class="card"><h3>${cl === 'ingreso' ? 'Ingresos' : cl ? 'Descuentos' : 'Rubros'} de ${MESES[RAD.m - 1]}</h3><div id="anT"></div></div></div>`;
+  tablaFiltros($('#anT'), 'novedades' + AREA_T + cl, [{ h: '', html: m => !ed ? '' : `<button class="btn sm" data-ane="${esc(m.id)}" title="Editar valor">✎</button> <button class="btn sm dan" data-anx="${esc(m.id)}" title="Eliminar">✕</button>` }, { h: 'Nombre', f: m => nomP(m.nom) }, { h: 'Rubro', f: m => nomP(rubDe(m)) }, ...(cl ? [] : [{ h: 'Clase', f: m => m.clase === 'ingreso' ? 'Ingreso' : 'Descuento' }]), { h: 'Valor', k: 'valor', n: 1 }, { h: 'Origen', f: m => (SRC_LBL[m.src] || SRC_LBL.MANUAL) + (m.man ? ' (editado)' : '') }, { h: 'Obs.', k: 'obs', wrap: 1 }, { h: 'Fecha', f: m => fmtDate(m.fecha) }, ...(op ? [{ h: 'Semana', f: m => 'S' + opInfo(m.fecha).semana }] : [])], L, { h: 480, ph: 'Nombre, cédula, rubro…', busca: m => m.ced + ' ' + m.tipo, alCambiar: v => { const R = resumen(v), s = c => sum(R.filter(x => x.clase === c), x => x.v); $('#anR').innerHTML = tableHTML([{ h: 'Rubro', html: x => `${esc(nomP(x.t))} <span class="small muted">${x.clase === 'Ingreso' ? '＋' : '−'}</span>` }, { h: 'N°', k: 'n', n: 1, d: 0 }, { h: 'Valor', k: 'v', n: 1 }], R) + `<p class="small">${cl === 'egreso' ? '' : `Ingresos <b>${money(s('Ingreso'))}</b>`}${cl ? '' : ' · '}${cl === 'ingreso' ? '' : `Descuentos <b>${money(s('Descuento'))}</b>`}</p>`; } });
+  if (op) { const G = groupBy(L.filter(m => m.ced && !esAntBenef(m)), m => { const o = opInfo(m.fecha); return wkKey(o.anio, o.semana); }), sin = []; for (const [k, ms] of G) { const w = weekRange(+k.slice(0, 4), +k.slice(5)), C = new Set(ms.map(m => m.ced)); for (const l of DB.labores) if (l.f >= w.ini && l.f <= w.fin && !esContratista(l.col)) C.delete(l.ced); C.forEach(c => sin.push(`${nomP(IX.pByCed.get(c)?.nombre || c)} (S${+k.slice(5)})`)); }
+    if (sin.length) $('#anT').insertAdjacentHTML('beforebegin', `<div class="note small">${sin.length} persona(s) sin labores en esa semana; su valor se paga aparte en el rol de la semana: ${esc(sin.slice(0, 8).join(', '))}${sin.length > 8 ? '…' : ''}.</div>`); }
   const uno = () => { const q = norm($('#anW').value), H = adm.filter(p => p.cedula === q || norm(nomP(p.nombre)) === q), G = H.length ? H : q.length > 3 ? adm.filter(p => norm(p.nombre).includes(q)) : []; return G.length === 1 ? G[0] : null; };
   $('#anAdd').onclick = () => { const p = uno(); if (!p) return toast('Seleccione un colaborador de la lista'); novedadRolAdmin({ ced: p.cedula, nom: p.nombre }, reArea); };
-  $('#anPl').onclick = () => plantillaMes(RAD.anio, RAD.m, AREA_T); bindCarga('anUp'); const de = id => DB.movimientos.find(x => x.id === id);
+  if (ed) { $('#anPl').onclick = () => plantillaMes(RAD.anio, RAD.m, AREA_T); bindCarga('anUp'); } const de = id => DB.movimientos.find(x => x.id === id);
   $$('[data-ane]', B).forEach(b => b.onclick = () => { const m = de(b.dataset.ane); if (m) novedadRolAdmin({ ced: m.ced, nom: m.nom }, reArea, m); });
-  $$('[data-anx]', B).forEach(b => b.onclick = async () => { const m = de(b.dataset.anx); if (!m) return; const auto = m.src === 'FIJO' || m.src === 'MOVI'; if (!await puedeRub(RAD.anio, RAD.m)) return; if (!await confirmar(auto ? 'Este valor viene de un fijo o de la movilización y volverá a proponerse. Para no aplicarlo solo este mes, edítelo y escriba 0.\n\n¿Eliminarlo de todos modos?' : `¿Eliminar ${nomP(rubDe(m))} de ${nomP(m.nom)} por ${money(m.valor)}?`)) return; DB.movimientos = DB.movimientos.filter(x => x.id !== m.id); audit('Rubro del mes eliminado', `${m.nom} · ${rubDe(m)} · ${money(m.valor)}`); save(); reArea(); });
+  $$('[data-anx]', B).forEach(b => b.onclick = async () => { const m = de(b.dataset.anx); if (!m) return; const auto = m.src === 'FIJO' || m.src === 'MOVI'; if (op ? semCerrada(m.fecha) : false) return avisar('La semana de ese registro está cerrada: reábrala para eliminarlo.'); if (!op && !await puedeRub(RAD.anio, RAD.m)) return; if (!await confirmar(auto ? 'Este valor viene de un fijo o de la movilización y volverá a proponerse. Para no aplicarlo solo este mes, edítelo y escriba 0.\n\n¿Eliminarlo de todos modos?' : `¿Eliminar ${nomP(rubDe(m))} de ${nomP(m.nom)} por ${money(m.valor)}?`)) return; DB.movimientos = DB.movimientos.filter(x => x.id !== m.id); audit('Rubro del mes eliminado', `${m.nom} · ${rubDe(m)} · ${money(m.valor)}`); save(); reArea(); });
 }
 function rubFijos(B) {
-  const k = mesK(RAD.anio, RAD.m), L = (DB.rubrosFijos || []).filter(f => { const p = IX.pByCed.get(f.ced); return p && p.nomina === AREA_T && verPersona(p); }).sort((a, b) => a.nom.localeCompare(b.nom)), dias = AREA_T === 'ADMINISTRATIVA' ? new Map(calcRolesAdminSis(RAD.anio, RAD.m).map(r => [r.ced, r.dias])) : new Map();
+  const k = mesK(RAD.anio, RAD.m), L = (DB.rubrosFijos || []).filter(f => { const p = IX.pByCed.get(f.ced); return p && p.nomina === AREA_T && verPersona(p) && (!clRub() || f.clase === clRub()); }).sort((a, b) => a.nom.localeCompare(b.nom)), dias = AREA_T === 'ADMINISTRATIVA' ? new Map(calcRolesAdminSis(RAD.anio, RAD.m).map(r => [r.ced, r.dias])) : new Map();
   const est = f => esPasivo(IX.pByCed.get(f.ced)) ? 'Pasivo' : N(f.total) > 0 && N(f.total) - pagadoFijo(f) < 0.005 ? 'Completado' : f.hasta && k > f.hasta ? 'Terminado' : f.desde > k ? 'Por iniciar' : 'Vigente';
-  B.innerHTML = `<div class="card"><div class="row noprint" style="margin-bottom:10px"><button class="btn pri" id="rfN">＋ Nuevo fijo o cuota</button><button class="btn" id="rfP">⬇ Plantilla / respaldo</button>${btnCarga('rfU', 'Cargar Excel')}</div>
-   <p class="small muted">Valores que se repiten cada mes: subsidio de vivienda, horas extras fijas, pensión alimenticia, préstamos o multas en cuotas. Con un total, el sistema lleva el saldo y se detiene al completarlo.</p><div id="rfT"></div></div>`;
-  tablaFiltros($('#rfT'), 'fijos' + AREA_T, [{ h: '', html: f => `<button class="btn sm" data-rfe="${esc(f.id)}" title="Editar">✎</button> <button class="btn sm dan" data-rfx="${esc(f.id)}" title="Eliminar o terminar">✕</button>` }, { h: 'Nombre', f: f => nomP(f.nom) }, { h: 'Rubro', f: f => nomP(rubDe(f)) }, { h: 'Clase', f: f => f.clase === 'ingreso' ? 'Ingreso' : 'Descuento' }, { h: 'Valor mensual', k: 'valor', n: 1 }, { h: 'Forma', f: f => f.dias ? 'Por días' : 'Mes completo' }, { h: 'Desde', k: 'desde' }, { h: 'Hasta', f: f => f.hasta || '' }, { h: 'Total', f: f => N(f.total) || null, n: 1 }, { h: 'Aplicado', f: f => pagadoFijo(f) || null, n: 1 }, { h: 'Saldo', f: f => N(f.total) ? r2(N(f.total) - pagadoFijo(f)) : null, n: 1 }, { h: MESES[RAD.m - 1], f: f => vigenteFijo(f, k) ? valorFijo(f, k, dias.get(f.ced)) : 0, n: 1 }, { h: 'Estado', f: est }, { h: 'Obs.', k: 'obs', wrap: 1 }], L, { h: 520, ph: 'Nombre, cédula, rubro…', busca: f => f.ced });
+  B.innerHTML = `<div class="card"><div class="row noprint" style="margin-bottom:10px"><button class="btn pri" id="rfN">＋ ${clRub() === 'ingreso' ? 'Nuevo ingreso fijo' : 'Nuevo fijo o cuota'}</button><button class="btn" id="rfP">⬇ Plantilla / respaldo</button>${btnCarga('rfU', 'Cargar Excel')}</div>
+   <p class="small muted">Valores que se repiten cada mes: ${clRub() === 'ingreso' ? 'horas extras fijas, bonificación, subsidio de vivienda' : clRub() ? 'pensión alimenticia, préstamos del IESS o multas en cuotas' : 'subsidio de vivienda, horas extras fijas, pensión alimenticia, préstamos o multas en cuotas'}. Con un total, el sistema lleva el saldo y se detiene al completarlo.</p><div id="rfT"></div></div>`;
+  tablaFiltros($('#rfT'), 'fijos' + AREA_T + clRub(), [{ h: '', html: f => `<button class="btn sm" data-rfe="${esc(f.id)}" title="Editar">✎</button> <button class="btn sm dan" data-rfx="${esc(f.id)}" title="Eliminar o terminar">✕</button>` }, { h: 'Nombre', f: f => nomP(f.nom) }, { h: 'Rubro', f: f => nomP(rubDe(f)) }, { h: 'Clase', f: f => f.clase === 'ingreso' ? 'Ingreso' : 'Descuento' }, { h: 'Valor mensual', k: 'valor', n: 1 }, { h: 'Forma', f: f => f.dias ? 'Por días' : 'Mes completo' }, { h: 'Desde', k: 'desde' }, { h: 'Hasta', f: f => f.hasta || '' }, { h: 'Total', f: f => N(f.total) || null, n: 1 }, { h: 'Aplicado', f: f => pagadoFijo(f) || null, n: 1 }, { h: 'Saldo', f: f => N(f.total) ? r2(N(f.total) - pagadoFijo(f)) : null, n: 1 }, { h: MESES[RAD.m - 1], f: f => vigenteFijo(f, k) ? valorFijo(f, k, dias.get(f.ced)) : 0, n: 1 }, { h: 'Estado', f: est }, { h: 'Obs.', k: 'obs', wrap: 1 }], L, { h: 520, ph: 'Nombre, cédula, rubro…', busca: f => f.ced });
   $('#rfN').onclick = () => editarFijo(); $('#rfP').onclick = () => plantillaFijos(RAD.anio, RAD.m, AREA_T); bindCarga('rfU');
   $$('[data-rfe]', B).forEach(b => b.onclick = () => editarFijo(DB.rubrosFijos.find(f => f.id === b.dataset.rfe)));
   $$('[data-rfx]', B).forEach(b => b.onclick = async () => { const f = DB.rubrosFijos.find(x => x.id === b.dataset.rfx), prev = DB.movimientos.some(x => x.fid === f.id && String(x.per).slice(0, 7) < k); if (!await confirmar(prev ? `${nomP(rubDe(f))} de ${nomP(f.nom)} ya se aplicó en meses anteriores: se terminará y no se aplicará desde ${MESES[RAD.m - 1]}. ¿Continuar?` : `¿Eliminar ${nomP(rubDe(f))} de ${nomP(f.nom)}?`)) return;
@@ -6539,9 +6552,9 @@ function rubMovi(B) {
   const L = calcRolesAdminSis(a, m).map(r => ({ p: r.p, ced: r.ced, nom: r.nom, sub: r.p.subcargo || r.p.cargo || '', ...calcMov(r.p, a, m, A) })).sort((x, y) => x.nom.localeCompare(y.nom)), lc = c => MOV_COND.find(x => x.v === c).l;
   const nota = x => { const f = fechaContrato(x.p), s = x.p.fSalida; return !esDiaria(x.c) ? '' : f > h.ini && f <= h.fin ? `contrato desde ${fmtDate(f)}: revise los días` : s && s >= h.ini && s < h.fin ? `salida ${fmtDate(s)}: revise los días` : ''; };
   const G = [['LOCAL', 'Local'], ['PROVINCIAL', 'Provincial'], ['DIARIO', 'Otra tarifa'], ['FIJO', 'Fija mensual']].map(([c, l]) => ({ c, l, L: L.filter(x => x.c === c) })).filter(g => g.L.length || g.c !== 'DIARIO');
-  B.innerHTML = `<div class="card"><div class="row noprint" style="margin-bottom:8px"><label class="f">Días a pagar en ${MESES[m - 1]}<input type="number" id="mvD" min="0" max="31" value="${diasMov(a, m)}" style="width:90px" ${dis}></label>${man && !bl ? '<button class="btn" id="mvDr" title="Volver a los días del calendario">↺ Del calendario</button>' : ''}${Object.keys(MOV_TAR).map(c => `<label class="f">${lc(c).replace('Diaria ', 'Tarifa ')} (USD)<input type="number" step="0.01" min="0" data-mvt="${c}" value="${T[c]}" style="width:90px" ${dis}></label>`).join('')}<button class="btn" id="mvC">Valores por cargo</button>${btnCarga('mvU', 'Cargar Excel')}</div>
+  B.innerHTML = `<div class="card"><div class="row noprint" style="margin-bottom:8px"><label class="f">Días a pagar en ${MESES[m - 1]}<input type="number" id="mvD" min="0" max="31" value="${diasMov(a, m)}" style="width:90px" ${dis}></label>${man && !bl ? '<button class="btn" id="mvDr" title="Volver a los días del calendario">↺ Del calendario</button>' : ''}${Object.keys(MOV_TAR).map(c => `<label class="f">${lc(c).replace('Diaria ', 'Tarifa ')} (USD)<input type="number" step="0.01" min="0" data-mvt="${c}" value="${T[c]}" style="width:90px" ${dis}></label>`).join('')}<button class="btn" id="mvC">Valores por cargo</button><button class="btn" id="mvF">Ver días y festivos</button>${btnCarga('mvU', 'Cargar Excel')}</div>
    <p class="small" style="margin:0 0 4px">Corte de pago del <b>${fmtDate(h.ini)}</b> al <b>${fmtDate(h.fin)}</b> (S${h.sIni}–S${h.sFin}): ${h.bruto} días de lunes a viernes${h.fer.length ? ` − ${h.fer.length} feriado(s): ${h.fer.map(x => `${fmtDate(x.f).slice(0, 5)} ${esc(x.n)}`).join(', ')}` : ''} = <b>${h.n} días hábiles</b>.${man ? ` <b class="c-wa">Se usan ${diasMov(a, m)} días ajustados a mano.</b>` : ''}</p>
-   <p class="small muted">Diaria = (días hábiles − vacaciones − permisos) × tarifa de ida y vuelta. Las vacaciones y permisos registrados en Novedades se descuentan solos; puede corregirlos aquí. La fija paga el mismo valor cada mes. Los feriados se registran en Parámetros › Calendario de pagos.</p>
+   <p class="small muted">Diaria = (días hábiles − vacaciones − permisos) × tarifa de ida y vuelta. Las vacaciones y permisos registrados en Novedades se descuentan solos; puede corregirlos aquí. La fija paga el mismo valor cada mes. Los festivos se registran en el Calendario de pagos o con «Ver días y festivos».</p>
    <div class="kpis">${G.map(g => `<div class="kpi"><div class="l">${g.l}</div><div class="v">${g.L.length}</div><div class="d">${money(sum(g.L, x => x.valor))}</div></div>`).join('')}<div class="kpi ok"><div class="l">Total movilización</div><div class="v">${money(sum(L, x => x.valor))}</div><div class="d">${L.filter(x => x.valor > 0).length} personas</div></div></div><div id="mvT"></div></div>`;
   const num = (d, v, w = 52, mx = 31) => `<input type="number" step="0.01" min="0" max="${mx}" data-mv="${d}" value="${v || ''}" style="width:${w}px;text-align:right" ${dis}>`;
   tablaFiltros($('#mvT'), 'movi', [{ h: 'Nombre', fv: x => nomP(x.nom), html: x => `${esc(nomP(x.nom))}${nota(x) ? `<div class="small c-wa">${nota(x)}</div>` : ''}` }, { h: 'Sub cargo', k: 'sub', wrap: 1 }, { h: 'Condición', fv: x => lc(x.c), html: x => `<div class="row" style="gap:4px;flex-wrap:nowrap"><select data-mv="${x.ced}|c" ${dis}>${opts(MOV_COND, x.c)}</select>${x.de === 'Propia' && !bl ? `<button class="btn sm" data-mvr="${x.ced}" title="Condición propia: volver a la del cargo">↺</button>` : ''}</div>` }, { h: 'Tarifa', fv: x => x.v, n: 1, html: x => x.c === 'NO' ? '' : x.c in MOV_TAR ? fmt(x.v) : num(x.ced + '|v', x.v, 78, 9999) }, { h: 'Vacaciones', fv: x => x.vac, n: 1, html: x => esDiaria(x.c) ? num(x.ced + '|vac', x.vac) : '' }, { h: 'Permisos', fv: x => x.per, n: 1, html: x => esDiaria(x.c) ? num(x.ced + '|per', x.per) : '' }, { h: 'Días pagados', f: x => esDiaria(x.c) ? x.dias : null, n: 1, d: 0 }, { h: 'Total', fv: x => x.valor, n: 1, html: x => `<b>${fmt(x.valor)}</b>` }], L, { h: 560, ph: 'Nombre, cédula, sub cargo…', busca: x => x.ced, foot: v => ['TOTAL', v.filter(x => x.valor > 0).length + ' con movilización', '', '', '', '', '', fmt(sum(v, x => x.valor))] });
@@ -6551,11 +6564,12 @@ function rubMovi(B) {
   $$('[data-mvt]', B).forEach(i => i.onchange = () => { const v = r2(N(i.value)); if (!(v > 0)) { toast('Indique una tarifa mayor que 0'); return re(); } DB.config.movTar = { ...movTar(), [i.dataset.mvt]: v }; audit('Tarifa de movilización', `${i.dataset.mvt}: ${fmt(v)}`); re(); });
   $$('[data-mv]', B).forEach(i => i.onchange = () => { const [ced, f] = i.dataset.mv.split('|'), x = L.find(y => y.ced === ced); if (f === 'vac' || f === 'per') { const M = mes(); M.p = { ...(M.p || {}), [ced]: { ...(M.p?.[ced] || {}), [f]: Math.max(0, N(i.value)) } }; } else { const c = f === 'c' ? i.value : x.c, v = f === 'v' ? Math.max(0, r2(N(i.value))) : f === 'c' && x.c in MOV_TAR ? 0 : N(x.v); DB.config.movPers = { ...(DB.config.movPers || {}), [ced]: { c, v: c in MOV_TAR ? movTar()[c] : c === 'NO' ? 0 : v } }; audit('Movilización de la persona', `${x.nom}: ${lc(c)} ${fmt(DB.config.movPers[ced].v)}`); } re(); });
   $$('[data-mvr]', B).forEach(b => b.onclick = () => { const c = { ...DB.config.movPers }; delete c[b.dataset.mvr]; DB.config.movPers = c; re(); }); bindCarga('mvU');
+  $('#mvF').onclick = () => abrirCorte(a, m, can('param', 'editar') && !bl, reArea);
   $('#mvC').onclick = () => { modal('<div id="mvM"></div><div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn pri" id="mvK">Listo</button></div>', () => { movCargoUI($('#mvM')); $('#mvK').onclick = () => { closeModal(); reArea(); }; }); };
 }
 function movCargoUI(B) { // condición por sub cargo (también en Parámetros › Rubros de nómina)
   const uso = groupBy(DB.personal.filter(p => p.nomina === 'ADMINISTRATIVA' && !esPasivo(p)), cargoMov), C = DB.config.movCargo || {}, S = uniq([...uso.keys(), ...Object.keys(C)]).filter(Boolean).sort();
-  B.innerHTML = `<h3>Movilización por sub cargo</h3><p class="sub">Condición general de cada sub cargo administrativo. Local y provincial usan la tarifa general. Una persona puede tener una propia en Rol administrativo › Rubros del mes › Movilización.</p><div class="tw" style="max-height:420px"><table class="t"><thead><tr><th>Sub cargo</th><th class="n">Personas</th><th>Condición</th><th class="n">Tarifa / valor</th></tr></thead><tbody>${S.map(s => { const x = movNorm(C[s]), t = x.c in MOV_TAR || x.c === 'NO'; return `<tr><td>${esc(s)}</td><td class="n">${(uso.get(s) || []).length}</td><td><select data-mc="${esc(s)}|c">${opts(MOV_COND, x.c)}</select></td><td class="n"><input type="number" step="0.01" min="0" data-mc="${esc(s)}|v" value="${x.v || ''}" style="width:90px;text-align:right" ${t ? 'disabled' : ''}></td></tr>`; }).join('')}</tbody></table></div>`;
+  B.innerHTML = `<h3>Movilización por sub cargo</h3><p class="sub">Condición general de cada sub cargo administrativo. Local y provincial usan la tarifa general. Una persona puede tener una propia en Otros ingresos y descuentos › Ingresos › Movilización.</p><div class="tw" style="max-height:420px"><table class="t"><thead><tr><th>Sub cargo</th><th class="n">Personas</th><th>Condición</th><th class="n">Tarifa / valor</th></tr></thead><tbody>${S.map(s => { const x = movNorm(C[s]), t = x.c in MOV_TAR || x.c === 'NO'; return `<tr><td>${esc(s)}</td><td class="n">${(uso.get(s) || []).length}</td><td><select data-mc="${esc(s)}|c">${opts(MOV_COND, x.c)}</select></td><td class="n"><input type="number" step="0.01" min="0" data-mc="${esc(s)}|v" value="${x.v || ''}" style="width:90px;text-align:right" ${t ? 'disabled' : ''}></td></tr>`; }).join('')}</tbody></table></div>`;
   $$('[data-mc]', B).forEach(i => i.onchange = () => { const [s, f] = i.dataset.mc.split('|'), x = movNorm(DB.config.movCargo?.[s]), c = f === 'c' ? i.value : x.c, v = f === 'v' ? Math.max(0, r2(N(i.value))) : c in MOV_TAR ? movTar()[c] : c === 'NO' || x.c in MOV_TAR ? 0 : x.v; DB.config.movCargo = { ...(DB.config.movCargo || {}), [s]: { c, v } }; audit('Movilización por cargo', `${s}: ${c} ${fmt(v)}`); save(); if (f === 'c') movCargoUI(B); });
 }
 /* ---------- Parámetros › Rubros de nómina ---------- */
@@ -6573,7 +6587,7 @@ function renderRubrosParam(B, done) {
 }
 
 /* =====================================================================
-   FONDOS DE RESERVA: calificación de derecho del IESS (Novedades › Fondos de reserva; ambas nóminas)
+   FONDOS DE RESERVA: calificación de derecho del IESS (Otros ingresos y descuentos › Ingresos › Fondos de reserva; ambas nóminas)
    Tiene derecho y no solicitó acumulación → se paga en el rol (p.fr = 'SI').
    Tiene derecho y hay fecha de solicitud → se paga en la planilla del IESS (p.fr = 'NO').
    Sin derecho → la ficha no se modifica (si hoy cobra en el rol, se avisa).
@@ -6657,26 +6671,85 @@ async function cargarFondos(file, done) {
       reindex(); closeModal(); await saveNow(); toast(M.length ? `Fondos de reserva: ${M.length} ficha(s) actualizada(s)` : 'Calificación guardada'); done(); };
   });
 }
-/* Novedades de personal › Fondos de reserva: nómina administrativa y operativa juntas */
+/* Otros ingresos y descuentos › Ingresos › Fondos de reserva (de la nómina elegida) */
 const verFondos = () => verAdmin() || can('personal', 'editar'); // muestra valores del sueldo: no la ven jefes de área ni supervisores
 function fondoMes(a, m) { // fondo del mes = aportable / 12, se pague en el rol o en la planilla
   const o = new Map(); try { const c = cortesDe(a).find(x => x.m === m); if (c) for (const r of calcNominaMensualSis(a, c.sIni, c.sFin)) if (r.nomina === 'OPERATIVA') o.set(r.ced, r.aport / 12); } catch (e) { console.warn('fondos', e); }
   if (verAdmin()) for (const r of calcRolesAdminSis(a, m)) o.set(r.ced, r.aport / 12); return o;
 }
 function renderFondos(B) {
-  const g = DB.config.frIess, ed = can('personal', 'editar'), sel = adMesSel('fr'), val = fondoMes(RAD.anio, RAD.m), mes = MESES[RAD.m - 1];
-  const L = DB.personal.filter(p => !esPasivo(p) && !esContrP(p) && verPersona(p) && (conContrato(p.contrato) || p.frIess)).sort((a, b) => a.nombre.localeCompare(b.nombre)).map(p => { const c = frCond(p); return { p, ced: p.cedula, nom: p.nombre, c, v: c === 'SD' || c === 'PC' || !esAfiliado(p) ? 0 : r2(N(val.get(p.cedula))) }; });
+  const g = DB.config.frIess, ed = can('personal', 'editar'), val = fondoMes(RAD.anio, RAD.m), mes = MESES[RAD.m - 1];
+  const L = DB.personal.filter(p => p.nomina === AREA_T && !esPasivo(p) && !esContrP(p) && verPersona(p) && (conContrato(p.contrato) || p.frIess)).sort((a, b) => a.nombre.localeCompare(b.nombre)).map(p => { const c = frCond(p); return { p, ced: p.cedula, nom: p.nombre, c, v: c === 'SD' || c === 'PC' || !esAfiliado(p) ? 0 : r2(N(val.get(p.cedula))) }; });
   const der = x => x.p.frIess ? (x.p.frIess.der ? 'Sí' : 'No') : 'Sin calificar', obs = x => x.c === 'SI' && x.p.frIess && !x.p.frIess.der ? 'Cobra en el rol y el IESS indica sin derecho' : x.p.frIess?.der && !esAfiliado(x.p) ? 'Contrato sin afiliación: no se paga en el rol' : g && !x.p.frIess ? 'No consta en el archivo del IESS' : '';
   L.sort((a, b) => !obs(a) - !obs(b)); const T = c => v => v.filter(x => x.c === c), kpi = (l, v, d, c = '') => `<div class="kpi ${c}"><div class="l">${l}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
-  B.innerHTML = `<div class="card noprint"><div class="row">${sel}${ed ? '<label class="btn pri" style="cursor:pointer">⬆ Cargar archivo del IESS<input type="file" id="frU" accept=".xls,.xlt,.xlsx,.xlsm,.csv" hidden></label>' : ''}<button class="btn" id="frX">Excel</button></div>
-   <p class="small muted" style="margin:8px 0 0">${g ? `Última calificación: aportes de ${g.per ? MESES[+g.per.slice(5) - 1] + ' ' + g.per.slice(0, 4) : 'periodo no indicado'} · cargada el ${fmtDate(g.ts.slice(0, 10))} por ${esc(g.u)}.` : 'Aún no se ha cargado la calificación del IESS.'} Con derecho y sin solicitud de acumulación: se paga en el rol. Con fecha de solicitud: se paga en la planilla del IESS. Rige para la nómina administrativa y la operativa.</p></div>
+  B.innerHTML = `<div class="card noprint"><div class="row">${ed ? '<label class="btn pri" style="cursor:pointer">⬆ Cargar archivo del IESS<input type="file" id="frU" accept=".xls,.xlt,.xlsx,.xlsm,.csv" hidden></label>' : ''}<button class="btn" id="frX">Excel</button></div>
+   <p class="small muted" style="margin:8px 0 0">${g ? `Última calificación: aportes de ${g.per ? MESES[+g.per.slice(5) - 1] + ' ' + g.per.slice(0, 4) : 'periodo no indicado'} · cargada el ${fmtDate(g.ts.slice(0, 10))} por ${esc(g.u)}.` : 'Aún no se ha cargado la calificación del IESS.'} Con derecho y sin solicitud de acumulación: se paga en el rol. Con fecha de solicitud: se paga en la planilla del IESS. El archivo actualiza las dos nóminas a la vez; la tabla muestra la elegida arriba.</p></div>
    <div id="frK"></div><div class="card"><h3>Validación de fondos de reserva · ${mes} ${RAD.anio}</h3><div id="frT"></div></div>`;
   let vis = L;
   tablaFiltros($('#frT'), 'fondos', [{ h: 'Nombre', f: x => nomP(x.nom) }, { h: 'Cédula', k: 'ced' }, { h: 'Nómina', f: x => nomP(x.p.nomina || '') }, { h: 'Empresa', f: x => x.p.empresa || '' }, { h: 'Derecho', f: der }, { h: 'Solicitud', f: x => x.p.frIess?.sol ? fmtDate(x.p.frIess.sol) : x.p.frIess?.acu ? 'Sí' : '' }, { h: 'Condición', fv: x => FR_L[x.c], wrap: 1, html: x => `<b>${FR_L[x.c]}</b>${obs(x) ? `<div class="small c-wa">${esc(obs(x))}</div>` : ''}` }, { h: 'Fondo del mes', k: 'v', n: 1 }], L, { h: 520, ph: 'Nombre, cédula, empresa…', busca: x => x.ced, foot: v => ['TOTAL', '', '', '', '', '', '', fmt(sum(v, x => x.v))],
     alCambiar: v => { vis = v; const k = c => T(c)(v), $s = c => money(sum(k(c), x => x.v)), ob = v.filter(x => obs(x)).length; $('#frK').innerHTML = `<div class="kpis">${kpi('Cobran en el rol', k('SI').length, $s('SI'), 'ok')}${kpi('Planilla IESS', k('NO').length, $s('NO'))}${kpi('Sin derecho todavía', k('SD').length, 'no se paga')}${k('PC').length ? kpi('Sin calificar', k('PC').length, 'no cobran en el rol') : ''}${kpi('Con observación', ob, ob ? 'primeros en la tabla' : 'ninguna', ob ? 'wa' : 'ok')}</div>`; } });
-  $('#frA').onchange = e => { RAD.anio = +e.target.value; renderNovedades(); }; $('#frM').onchange = e => { RAD.m = +e.target.value; renderNovedades(); };
-  if (ed) $('#frU').onchange = e => { const f = e.target.files[0]; e.target.value = ''; cargarFondos(f, renderNovedades); };
+  if (ed) $('#frU').onchange = e => { const f = e.target.files[0]; e.target.value = ''; cargarFondos(f, reArea); };
   $('#frX').onclick = () => XL.write(`FONDOS DE RESERVA ${mesK(RAD.anio, RAD.m)}.xlsx`, [{ name: 'FONDOS DE RESERVA', rows: [['CEDULA', 'NOMBRES', 'NOMINA', 'EMPRESA', 'CONTRATO', 'FECHA CONTRATO', 'DERECHO IESS', 'FECHA SOLICITUD', 'CONDICION', 'FONDO DEL MES', 'OBSERVACION'], ...vis.map(x => [x.ced, x.nom, x.p.nomina, x.p.empresa, x.p.contrato, fmtDate(fechaContrato(x.p)), der(x), x.p.frIess?.sol ? fmtDate(x.p.frIess.sol) : '', FR_L[x.c], x.v, obs(x)])], widths: [12, 36, 16, 14, 22, 13, 13, 14, 18, 12, 44] }]);
+}
+
+/* =====================================================================
+   OTROS INGRESOS Y DESCUENTOS (menú Nómina) · reemplaza a «Descuentos»
+   Se elige la nómina (administrativa u operativa), el mes y Ingresos o Descuentos.
+   Ingresos: por persona, registro, fijos, movilización (administrativa), fondos de reserva.
+   Descuentos: por persona, registro, fijos y cuotas, préstamos, EPPs.
+   Todo termina en DB.movimientos (o en préstamos y EPPs), que ya leen los roles.
+   ===================================================================== */
+const OT = { area: '', cl: 'ingreso', tab: { ingreso: 'mes', egreso: 'mes' }, todos: false };
+const enOtros = () => AD.host === 'otros';
+const clRub = () => enOtros() ? OT.cl : ''; // clase que se trabaja en pantalla; vacío = ambas (roles)
+const puedeOt = act => can('descuentos', act) || can('nomina', 'calcular'); // quien calcula la nómina conserva lo que ya hacía en «Rubros del mes»
+/* rango en el que un registro entra al rol: administrativa = mes calendario; operativa = semanas del corte */
+function rangoRub(anio, m, area = AREA_T) { const c = area === 'OPERATIVA' && corteMes(anio, m); return c ? { ini: c.ini, fin: c.fin } : { ini: ymd(anio, m, 1), fin: ymd(anio, m, diasMes(anio, m)) }; }
+/* activos + quienes salieron dentro del periodo (su último rol también puede tener ingresos o descuentos) */
+function personasRub(area, R) { return DB.personal.filter(p => p.nomina === area && !esContrP(p) && verPersona(p) && (!esPasivo(p) || (p.fSalida && p.fSalida >= R.ini))).sort((a, b) => a.nombre.localeCompare(b.nombre)); }
+const areaDeCed = ced => IX.pByCed.get(ced)?.nomina === 'ADMINISTRATIVA' ? 'ADMINISTRATIVA' : 'OPERATIVA';
+const semCerrada = f => { const o = opInfo(f); return !!(DB.cierres?.[wkKey(o.anio, o.semana)] || respVig('SEMANAL', o.anio, String(o.semana))); };
+
+/* Desde los roles: «Rubros del mes» abre este menú con la nómina ya elegida */
+function irOtros(area, cl, tab) { if (!can('descuentos') || oculto('descuentos')) return false; OT.area = area; if (cl) OT.cl = cl; if (tab) OT.tab[OT.cl] = tab; go('descuentos'); return true; }
+function irPrestamos(ced) { DC.q = ced; irOtros(areaDeCed(ced), 'egreso', 'prest'); }
+
+function renderOtros() {
+  if (!verAdmin()) OT.area = 'OPERATIVA'; if (!OT.area) OT.area = 'ADMINISTRATIVA';
+  AD.host = 'otros'; AREA_T = OT.area; adMesSel('an'); const op = AREA_T === 'OPERATIVA', ed = puedeOt('editar'), ing = OT.cl === 'ingreso';
+  const S = ing ? [['mes', 'Registro del mes'], ['col', 'Por persona'], ...(ed ? [['fijos', 'Fijos']] : []), ...(!op && ed ? [['movi', 'Movilización']] : []), ...(verFondos() ? [['fr', 'Fondos de reserva']] : [])]
+    : [['mes', 'Registro del mes'], ['col', 'Por persona'], ...(ed ? [['fijos', 'Fijos y cuotas']] : []), ['prest', 'Préstamos'], ['epp', 'EPPs y uniformes']];
+  if (!S.some(x => x[0] === OT.tab[OT.cl])) OT.tab[OT.cl] = 'mes'; const T = OT.tab[OT.cl];
+  const c = op && corteMes(RAD.anio, RAD.m), conRol = !['prest', 'epp', 'fr'].includes(T), e = conRol ? estadoRub(RAD.anio, RAD.m) : {};
+  const seg = (attr, L, v) => `<div class="otSeg" role="group">${L.map(([k, l]) => `<button type="button" ${attr}="${k}" class="${v === k ? 'on' : ''}" aria-pressed="${v === k}">${l}</button>`).join('')}</div>`;
+  $('#v-descuentos').innerHTML = `<h1 class="vt">Otros ingresos y descuentos</h1><p class="vs">Horas extras, bonificaciones, movilización, multas, préstamos y demás valores. Lo que registre aquí entra solo al rol de la nómina elegida.</p>
+   <div class="card noprint"><div class="row">${verAdmin() ? `<div class="f">Nómina${seg('data-ota', [['ADMINISTRATIVA', 'Administrativa'], ['OPERATIVA', 'Operativa']], AREA_T)}</div>` : ''}${adMesSel('an')}${op && c && conRol ? `<label class="f">Se aplica en la semana<select id="anS">${opts(Array.from({ length: c.sFin - c.sIni + 1 }, (_, i) => c.sIni + i), semRub(RAD.anio, RAD.m))}</select></label>` : ''}<div class="f">Qué va a registrar${seg('data-otc', [['ingreso', '＋ Ingresos'], ['egreso', '− Descuentos']], OT.cl)}</div></div>
+   ${e.bloq || e.aviso ? `<div class="note" style="margin:8px 0 0">${esc(e.bloq || e.aviso)}</div>` : ''}</div>
+   <div class="tabs2">${S.map(([k, l]) => `<button type="button" data-ott="${k}" class="${T === k ? 'on' : ''}">${l}</button>`).join('')}</div>${conRol && ed ? avisoRubros(RAD.anio, RAD.m) : ''}<div id="anB"></div>`;
+  const V = $('#v-descuentos'), B = $('#anB'); adMesBind('an'); if ($('#anS')) $('#anS').onchange = x => { AD.nsem = +x.target.value; reArea(); };
+  $$('[data-ota]', V).forEach(b => b.onclick = () => { OT.area = b.dataset.ota; reArea(); navPush(); }); $$('[data-otc]', V).forEach(b => b.onclick = () => { OT.cl = b.dataset.otc; reArea(); navPush(); }); $$('[data-ott]', V).forEach(b => b.onclick = () => { OT.tab[OT.cl] = b.dataset.ott; reArea(); navPush(); });
+  bindAvisoRubros(V, reArea);
+  ({ mes: rubMes, col: otPersonas, fijos: rubFijos, movi: rubMovi, fr: renderFondos, prest: descPrestamos, epp: descEpps })[T](B); applyPerms('descuentos');
+}
+
+/* ---------- Por persona: todas las columnas de la clase elegida ---------- */
+function otPersonas(B) {
+  const a = RAD.anio, m = RAD.m, cl = OT.cl, R = rangoRub(a, m), P = personasRub(AREA_T, R), cr = puedeOt('crear'), c = cortesDe(a).find(x => x.m === m), sem = c ? Array.from({ length: c.sFin - c.sIni + 1 }, (_, i) => wkKey(a, c.sIni + i)) : [];
+  const M = new Map(); for (const x of DB.movimientos) if (x.clase === cl && x.fecha >= R.ini && x.fecha <= R.fin) { const k = x.ced + '|' + rubDe(x); if (!M.has(k)) M.set(k, []); M.get(k).push(x); }
+  const usados = new Set([...M.keys()].map(k => k.slice(k.indexOf('|') + 1))), C = rubrosDe(AREA_T).filter(r => r.clase === cl).map(r => r.n); for (const n of usados) if (!C.includes(n) && [...M.keys()].some(k => k.endsWith('|' + n) && areaDeCed(k.split('|')[0]) === AREA_T)) C.push(n); // un rubro retirado sigue a la vista si tiene valores
+  const calc = []; if (cl === 'egreso') { const G = groupBy(DB.prestamos, x => x.cedula), E = groupBy(DB.epps, x => x.cedula); calc.push(['Préstamos (cuotas)', p => sum(G.get(p.cedula) || [], x => sum(sem, k => prestCuota(x, k).v))], ['EPPs (cuotas)', p => sum(E.get(p.cedula) || [], x => sum(sem, k => eppCuota(x, k).v))]); }
+  const L = P.map(p => { const v = {}; for (const n of C) v[n] = r2(sum(M.get(p.cedula + '|' + n) || [], x => N(x.valor))); for (const [n, f] of calc) v[n] = r2(f(p)); return { p, ced: p.cedula, nom: p.nombre, v, t: r2(sum(Object.values(v))) }; });
+  const con = L.filter(x => x.t > 0), K = [...C, ...calc.map(x => x[0])]; let vis = [];
+  B.innerHTML = `<div class="card"><div class="row noprint" style="margin-bottom:8px"><label class="small"><input type="checkbox" id="otT" ${OT.todos ? 'checked' : ''}> Mostrar también a quienes no tienen valores</label><button class="btn" id="otX">Excel</button></div>
+   <p class="small muted">${cr ? 'Pulse una celda para registrar o corregir ese valor. ' : ''}${cl === 'ingreso' ? 'El sueldo, los décimos y los fondos de reserva los calcula el sistema.' : 'El aporte al IESS y la quincena los calcula el sistema; las cuotas de préstamos y EPPs salen de sus pestañas.'} Los anticipos de décimos y utilidades se liquidan con el beneficio, no en el rol.</p><div id="otP"></div></div>`;
+  const cel = (x, n) => { const v = x.v[n]; return cr ? `<button type="button" class="otC${v ? '' : ' cero'}" data-otv="${esc(x.ced)}|${esc(n)}" aria-label="${esc(nomP(n))} de ${esc(nomP(x.nom))}">${v ? fmt(v) : '＋'}</button>` : v ? fmt(v) : ''; };
+  tablaFiltros($('#otP'), 'otros' + AREA_T + cl, [{ h: 'Nombre', f: x => nomP(x.nom) }, { h: 'Cédula', k: 'ced' }, { h: 'C. costo', f: x => x.p.cc || '' }, ...C.map(n => ({ h: nomP(n), fv: x => x.v[n], n: 1, html: x => cel(x, n) })), ...calc.map(([n]) => ({ h: n, fv: x => x.v[n], n: 1, html: x => x.v[n] ? fmt(x.v[n]) : '' })), { h: 'Total', fv: x => x.t, n: 1, html: x => `<b>${fmt(x.t)}</b>` }], OT.todos ? L : con, { h: 560, ph: 'Nombre, cédula, centro de costo…', busca: x => x.ced, foot: v => ['TOTAL', v.length + ' personas', '', ...K.map(n => fmt(sum(v, x => x.v[n]))), fmt(sum(v, x => x.t))], alCambiar: v => { vis = v; } });
+  if (!con.length && !OT.todos) $('#otP').insertAdjacentHTML('beforebegin', `<div class="note">Todavía no hay ${cl === 'ingreso' ? 'ingresos' : 'descuentos'} en ${MESES[m - 1]}. Marque «Mostrar también…» para registrar desde la tabla, o cargue el Excel en «Registro del mes».</div>`);
+  $('#otT').onchange = e => { OT.todos = e.target.checked; reArea(); };
+  $('#otX').onclick = () => XL.write(`${cl === 'ingreso' ? 'INGRESOS' : 'DESCUENTOS'} ${AREA_T} ${MESES[m - 1].toUpperCase()} ${a}.xlsx`, [{ name: cl === 'ingreso' ? 'INGRESOS' : 'DESCUENTOS', rows: [['CEDULA', 'NOMBRES', 'EMPRESA', 'CENTRO DE COSTO', 'SUB CARGO', ...K, 'TOTAL'], ...vis.map(x => [x.ced, x.nom, x.p.empresa || '', x.p.cc || '', x.p.subcargo || '', ...K.map(n => x.v[n] || ''), x.t])], widths: [12, 36, 14, 20, 26] }]);
+  $('#otP').addEventListener('click', e => { const b = e.target.closest('[data-otv]'); if (!b) return; const i = b.dataset.otv.indexOf('|'), ced = b.dataset.otv.slice(0, i), n = b.dataset.otv.slice(i + 1), H = M.get(ced + '|' + n) || [], p = IX.pByCed.get(ced);
+    if (H.length === 1 && !puedeOt('editar')) return toast('Su perfil no puede modificar lo ya registrado'); if (H.length > 1) { OT.tab[cl] = 'mes'; FT['novedades' + AREA_T + cl] = { q: ced, c: {} }; toast('Tiene varios registros de ese rubro: elija cuál corregir'); return reArea(); }
+    novedadRolAdmin({ ced, nom: p.nombre }, reArea, H[0], n); });
 }
 
 /* =====================================================================
@@ -8145,9 +8218,9 @@ const dXL = iso => iso ? new Date(iso + 'T00:00:00Z') : '';
 function descargarCortes(anio) {
   const L = cortesDe(anio), nW = weeksOfYear(anio), e = estCortes(anio), emp = DB.config.empresa || 'VIESFRUT';
   const est = `${e.estado === 'GUARDADO' ? 'Calendario guardado' : 'Borrador'}${e.ts ? ' por ' + nombreUsr(e.u) + ' el ' + new Date(e.ts).toLocaleDateString('es-EC') : ''} · descargado ${new Date().toLocaleString('es-EC')}`;
-  const H = ['MES', 'SEMANAS', 'N° SEM.', 'CORTE DESDE', 'CORTE HASTA', 'SEM. QUINCENA', 'PAGO QUINCENA', 'DÍA', 'SEM. FIN DE MES', 'PAGO FIN DE MES', 'DÍA', 'NÓMINA MENSUAL DESDE', 'NÓMINA MENSUAL HASTA'];
-  const rows1 = [[{ v: `${emp} · CALENDARIO DE PAGOS ${anio}`, s: 'tit' }, ...Array(12).fill({ v: '', s: 'tit' })], [{ v: 'Quincenas y cortes de fin de mes · ' + est, s: 'sub' }, ...Array(12).fill({ v: '', s: 'sub' })], [], H.map(h => ({ v: h, s: 'hdr' })),
-    ...L.map(r => { const a = weekRange(anio, r.sIni), b = weekRange(anio, r.sFin); return [{ v: MESES[r.m - 1], s: 'mes' + r.m }, { v: `S${r.sIni} – S${r.sFin}`, s: 'num' }, { v: r.sFin - r.sIni + 1, s: 'num' }, { v: dXL(a?.ini), s: 'fec' }, { v: dXL(b?.fin), s: 'fec' }, { v: r.qSem, s: 'semQ' }, { v: dXL(r.qPago), s: 'fecQ' }, { v: diaDe(r.qPago), s: 'diaQ' }, { v: r.fSem, s: 'semF' }, { v: dXL(r.fPago), s: 'fecF' }, { v: diaDe(r.fPago), s: 'diaF' }, { v: dXL(ymd(anio, r.m, 1)), s: 'fec' }, { v: dXL(ymd(anio, r.m, diasMes(anio, r.m))), s: 'fec' }]; }),
+  const H = ['MES', 'SEMANAS', 'N° SEM.', 'CORTE DESDE', 'CORTE HASTA', 'SEM. QUINCENA', 'PAGO QUINCENA', 'DÍA', 'SEM. FIN DE MES', 'PAGO FIN DE MES', 'DÍA', 'NÓMINA MENSUAL DESDE', 'NÓMINA MENSUAL HASTA', 'DÍAS LUN. A VIE.', 'FESTIVOS', 'DÍAS HÁBILES', 'FESTIVOS DEL CORTE'];
+  const rows1 = [[{ v: `${emp} · CALENDARIO DE PAGOS ${anio}`, s: 'tit' }, ...Array(16).fill({ v: '', s: 'tit' })], [{ v: 'Quincenas y cortes de fin de mes · ' + est, s: 'sub' }, ...Array(16).fill({ v: '', s: 'sub' })], [], H.map(h => ({ v: h, s: 'hdr' })),
+    ...L.map(r => { const a = weekRange(anio, r.sIni), b = weekRange(anio, r.sFin); return [{ v: MESES[r.m - 1], s: 'mes' + r.m }, { v: `S${r.sIni} – S${r.sFin}`, s: 'num' }, { v: r.sFin - r.sIni + 1, s: 'num' }, { v: dXL(a?.ini), s: 'fec' }, { v: dXL(b?.fin), s: 'fec' }, { v: r.qSem, s: 'semQ' }, { v: dXL(r.qPago), s: 'fecQ' }, { v: diaDe(r.qPago), s: 'diaQ' }, { v: r.fSem, s: 'semF' }, { v: dXL(r.fPago), s: 'fecF' }, { v: diaDe(r.fPago), s: 'diaF' }, { v: dXL(ymd(anio, r.m, 1)), s: 'fec' }, { v: dXL(ymd(anio, r.m, diasMes(anio, r.m))), s: 'fec' }, ...(h => [{ v: h.bruto, s: 'num' }, { v: h.fer.length, s: 'num' }, { v: h.n, s: 'semF' }, { v: h.fer.map(x => fmtDate(x.f).slice(0, 5) + ' ' + x.n).join(' · '), s: 'txt' }])(habilesCorte(anio, r.m))]; }),
     [], [{ v: 'Q = semana y fecha de pago de quincena (amarillo) · FDM = semana y fecha de pago de fin de mes (verde). La nómina mensual consolida los pagos de las semanas del corte. El corte cierra el domingo anterior a la fecha de pago.', s: 'nota' }]];
   const grid = [[{ v: `${emp} · SEMANAS AGRÍCOLAS ${anio} POR CORTE DE PAGO`, s: 'tit' }, ...Array(nW).fill({ v: '', s: 'tit' })], [{ v: 'Color = mes del corte · Q = semana de pago de quincena · FDM = semana de pago de fin de mes', s: 'sub' }, ...Array(nW).fill({ v: '', s: 'sub' })], [],
     [{ v: 'SEMANA', s: 'hdr' }, ...Array.from({ length: nW }, (_, i) => ({ v: i + 1, s: 'wkH' }))], [{ v: 'INICIA (lunes)', s: 'hdr' }, ...Array.from({ length: nW }, (_, i) => ({ v: fmtDate(weekRange(anio, i + 1).ini).slice(0, 5), s: 'wkD' }))],
@@ -8155,7 +8228,7 @@ function descargarCortes(anio) {
   const det = [[{ v: `${emp} · DETALLE SEMANAL ${anio}`, s: 'tit' }, ...Array(6).fill({ v: '', s: 'tit' })], [{ v: est, s: 'sub' }, ...Array(6).fill({ v: '', s: 'sub' })], [], ['SEMANA', 'DESDE', 'HASTA', 'MES DE CORTE', 'PERIODO', 'PAGO', 'FECHA DE PAGO'].map(h => ({ v: h, s: 'hdr' })),
     ...Array.from({ length: nW }, (_, i) => { const s = i + 1, R = weekRange(anio, s), r = L.find(x => s >= x.sIni && s <= x.sFin), q = r && s === r.qSem, f = r && s === r.fSem; return [{ v: s, s: 'num' }, { v: dXL(R.ini), s: 'fec' }, { v: dXL(R.fin), s: 'fec' }, { v: r ? MESES[r.m - 1] : '', s: r ? 'mes' + r.m : 'txt' }, { v: 'P' + Math.min(13, Math.ceil(s / 4)), s: 'num' }, { v: q ? 'QUINCENA' : f ? 'FIN DE MES' : '', s: q ? 'gQ' : f ? 'gF' : 'txt' }, { v: q ? dXL(r.qPago) : f ? dXL(r.fPago) : '', s: q ? 'fecQ' : f ? 'fecF' : 'txt' }]; })];
   xlsxEstilo(`CALENDARIO DE PAGOS ${anio}.xlsx`, [
-    { name: 'CALENDARIO ' + anio, rows: rows1, widths: [13, 12, 8, 12, 12, 10, 13, 11, 10, 13, 11, 16, 16], heights: { 0: 30, 1: 20, 3: 36 }, merges: ['A1:M1', 'A2:M2', `A${L.length + 6}:M${L.length + 6}`], freeze: [1, 4] },
+    { name: 'CALENDARIO ' + anio, rows: rows1, widths: [13, 12, 8, 12, 12, 10, 13, 11, 10, 13, 11, 16, 16, 10, 10, 10, 46], heights: { 0: 30, 1: 20, 3: 36 }, merges: ['A1:Q1', 'A2:Q2', `A${L.length + 6}:Q${L.length + 6}`], freeze: [1, 4] },
     { name: 'SEMANAS', rows: grid, widths: [16, ...Array(nW).fill(5.2)], heights: { 0: 30, 1: 20 }, merges: [`A1:${XL.colName(nW)}1`, `A2:${XL.colName(nW)}2`], freeze: [1, 5] },
     { name: 'DETALLE SEMANAL', rows: det, widths: [9, 12, 12, 14, 9, 13, 14], heights: { 0: 30, 1: 20, 3: 22 }, merges: ['A1:G1', 'A2:G2'], freeze: [1, 4] }]);
   audit('Calendario de pagos descargado', String(anio));
@@ -8164,13 +8237,14 @@ function descargarCortes(anio) {
 function calPagosHTML(anio, imprimir) {
   const L = cortesDe(anio), hoy = todayIso();
   return `<div class="cpG">${L.map(r => { const a = weekRange(anio, r.sIni), b = weekRange(anio, r.sFin), sems = Array.from({ length: r.sFin - r.sIni + 1 }, (_, i) => r.sIni + i), cur = a && b && hoy >= a.ini && hoy <= b.fin;
-    return `<div class="cpM${cur ? ' cur' : ''}" style="--mc:#${CAL_COL[r.m - 1]}"><div class="cpH"><b>${MESES[r.m - 1]}</b><span>${sems.length} sem.</span></div><div class="cpR">Corte ${fmtDate(a?.ini).slice(0, 5)} al ${fmtDate(b?.fin).slice(0, 5)}</div><div class="cpR cpHb">${txtHabiles(anio, r.m)}</div>
+    return `<div class="cpM${cur ? ' cur' : ''}" style="--mc:#${CAL_COL[r.m - 1]}"><div class="cpH"><b>${MESES[r.m - 1]}</b><span>${sems.length} sem.</span></div><div class="cpR">Corte ${fmtDate(a?.ini).slice(0, 5)} al ${fmtDate(b?.fin).slice(0, 5)}</div>${habilesHTML(anio, r.m)}
      <div class="cpW">${sems.map(s => `<span class="${s === r.qSem ? 'q' : s === r.fSem ? 'f' : ''}" title="Semana ${s}: ${fmtDate(weekRange(anio, s).ini)} al ${fmtDate(weekRange(anio, s).fin)}">S${s}${s === r.qSem ? '<i>Q</i>' : s === r.fSem ? '<i>FDM</i>' : ''}</span>`).join('')}</div>
-     <div class="cpP q"><span>Quincena</span><b>${diaDe(r.qPago).slice(0, 3)} ${fmtDate(r.qPago)}</b></div><div class="cpP f"><span>Fin de mes</span><b>${diaDe(r.fPago).slice(0, 3)} ${fmtDate(r.fPago)}</b></div></div>`; }).join('')}</div>`;
+     <div class="cpP q"><span>Quincena</span><b>${diaDe(r.qPago).slice(0, 3)} ${fmtDate(r.qPago)}</b></div><div class="cpP f"><span>Fin de mes</span><b>${diaDe(r.fPago).slice(0, 3)} ${fmtDate(r.fPago)}</b></div>${imprimir ? '' : `<button type="button" class="cpV" data-cpv="${r.m}">Ver días y festivos</button>`}</div>`; }).join('')}</div>`;
 }
 const CAL_CSS = `.cpG{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.cpM{border:1px solid #d9dde3;border-radius:12px;overflow:hidden;background:#fff;page-break-inside:avoid}.cpM.cur{box-shadow:0 0 0 2px #2b5aa6}
 .cpH{display:flex;justify-content:space-between;align-items:center;background:var(--mc);padding:7px 10px}.cpH b{font-size:14px}.cpH span{font-size:11px;color:#4a5670}.cpR{font-size:11px;color:#5a6478;padding:5px 10px 2px}
 .cpW{display:flex;flex-wrap:wrap;gap:4px;padding:4px 10px 8px}.cpW span{font-size:11px;font-weight:600;padding:2px 6px;border-radius:6px;background:#f1f3f6;color:#334;display:inline-flex;gap:3px;align-items:center}.cpW span.q{background:#fff4c2;color:#7a5a00}.cpW span.f{background:#dcf5df;color:#1f7a43}.cpW i{font-style:normal;font-size:9px;font-weight:800}
+.cpF{font-size:11px;color:#8a2b1d;padding:0 10px 4px}
 .cpP{display:flex;justify-content:space-between;align-items:center;padding:5px 10px;font-size:12px;border-top:1px solid #eef0f3}.cpP span{color:#5a6478}.cpP.q b{color:#7a5a00}.cpP.f b{color:#1f7a43}.cpP.q{background:#fffbea}.cpP.f{background:#f1fbf3}`;
 async function imprimirCortes(anio) {
   const L = cortesDe(anio), e = estCortes(anio), w = await ventanaImpresion('Calendario de pagos ' + anio); if (!w) return;
@@ -8181,7 +8255,7 @@ async function imprimirCortes(anio) {
    <div class="hd"><div><h1>${esc(DB.config.empresa || 'VIESFRUT')} · Calendario de pagos ${anio}</h1><p>Quincenas y cortes de fin de mes por semana agrícola</p></div><div style="text-align:right;font-size:11px">${e.estado === 'GUARDADO' ? 'Guardado' + (e.ts ? ' por ' + esc(nombreUsr(e.u)) + '<br>' + new Date(e.ts).toLocaleDateString('es-EC') : '') : 'BORRADOR'}</div></div>
    <div class="lg"><span><b style="background:#fff4c2;color:#7a5a00">Q</b> semana y fecha de pago de quincena</span><span><b style="background:#dcf5df;color:#1f7a43">FDM</b> semana y fecha de pago de fin de mes</span><span>El corte cierra el domingo anterior a la fecha de pago.</span></div>
    ${calPagosHTML(anio, true)}
-   <table class="pb"><thead><tr><th>Mes</th><th>Semanas</th><th>Corte desde</th><th>Corte hasta</th><th>Sem. Q</th><th>Pago quincena</th><th>Sem. FDM</th><th>Pago fin de mes</th><th>Nómina mensual</th></tr></thead><tbody>${L.map(r => { const a = weekRange(anio, r.sIni), b = weekRange(anio, r.sFin); return `<tr><td style="background:#${CAL_COL[r.m - 1]}">${MESES[r.m - 1]}</td><td>S${r.sIni} – S${r.sFin}</td><td>${fmtDate(a?.ini)}</td><td>${fmtDate(b?.fin)}</td><td class="q">${r.qSem}</td><td class="q"><b>${diaDe(r.qPago)} ${fmtDate(r.qPago)}</b></td><td class="f">${r.fSem}</td><td class="f"><b>${diaDe(r.fPago)} ${fmtDate(r.fPago)}</b></td><td>01/${String(r.m).padStart(2, '0')} al ${diasMes(anio, r.m)}/${String(r.m).padStart(2, '0')}</td></tr>`; }).join('')}</tbody></table>
+   <table class="pb"><thead><tr><th>Mes</th><th>Semanas</th><th>Corte desde</th><th>Corte hasta</th><th>Sem. Q</th><th>Pago quincena</th><th>Sem. FDM</th><th>Pago fin de mes</th><th>Nómina mensual</th><th>Días hábiles</th></tr></thead><tbody>${L.map(r => { const a = weekRange(anio, r.sIni), b = weekRange(anio, r.sFin); return `<tr><td style="background:#${CAL_COL[r.m - 1]}">${MESES[r.m - 1]}</td><td>S${r.sIni} – S${r.sFin}</td><td>${fmtDate(a?.ini)}</td><td>${fmtDate(b?.fin)}</td><td class="q">${r.qSem}</td><td class="q"><b>${diaDe(r.qPago)} ${fmtDate(r.qPago)}</b></td><td class="f">${r.fSem}</td><td class="f"><b>${diaDe(r.fPago)} ${fmtDate(r.fPago)}</b></td><td>01/${String(r.m).padStart(2, '0')} al ${diasMes(anio, r.m)}/${String(r.m).padStart(2, '0')}</td><td><b>${habilesCorte(anio, r.m).n}</b></td></tr>`; }).join('')}</tbody></table>
    <script>setTimeout(()=>window.print(),500)<\/script></body></html>`); w.document.close();
 }
 
@@ -8196,7 +8270,7 @@ const FERIADOS_NAC = [['2026-01-01', 'Año Nuevo'], ['2026-02-16', 'Carnaval'], 
 /* todos los feriados entre dos fechas; off = la empresa labora ese día */
 function feriadosEntre(ini, fin) {
   const C = DB.config.feriados || {}, M = new Map(FERIADOS_NAC.map(([f, n]) => [f, { f, n, t: 'Nacional', nac: true }]));
-  for (const [f, x] of Object.entries(C)) { if (!x) continue; const b = M.get(f); if (b) b.off = !!x.off; else if (!x.off) M.set(f, { f, n: x.n || 'Feriado', t: x.t || 'Local' }); }
+  for (const [f, x] of Object.entries(C)) { if (!x) continue; const b = M.get(f); if (b) { b.off = !!x.off; b.mv = x.mv; } else if (!x.off) M.set(f, { f, n: x.n || 'Feriado', t: x.t || 'Local', de: x.de }); }
   return [...M.values()].filter(x => x.f >= ini && x.f <= fin).sort((a, b) => a.f.localeCompare(b.f));
 }
 const esHabil = f => { const d = isoDow(f); return d > 0 && d < 6; };
@@ -8208,21 +8282,56 @@ function habilesCorte(anio, m) {
   const no = new Set(F.filter(x => !x.off).map(x => x.f)), L = []; for (let f = a.ini; f <= b.fin; f = addDays(f, 1)) if (esHabil(f)) L.push(f);
   const dias = L.filter(f => !no.has(f)), o = { ini: a.ini, fin: b.fin, sIni: c.sIni, sFin: c.sFin, bruto: L.length, fer: F.filter(x => !x.off && esHabil(x.f)), dias, n: dias.length }; memoHab.set(k, o); return o;
 }
+/* ---------- cambios: registrar, quitar o trasladar un festivo ---------- */
+function feQuitar(c, f) { const x = c[f]; delete c[f]; if (x?.de) delete c[x.de]; if (x?.mv) delete c[x.mv]; } // un traslado se deshace completo: el festivo vuelve a su fecha
+function feTrasladar(c, f, a) { const x = feriadosEntre(f, f)[0], de = x.nac ? f : x.de; feQuitar(c, f); if (a === de) return; c[a] = { n: x.n, t: x.nac ? 'Trasladado' : x.t, ...(de ? { de } : {}) }; if (de) c[de] = { off: true, mv: a }; }
+/* Los días hábiles se leen siempre del calendario. Si la movilización de un corte abierto ya estaba en el rol, su valor se corrige aquí mismo; los meses cerrados no cambian. */
+function guardarFeriados(cambia, txt, fechas) {
+  const c = { ...(DB.config.feriados || {}) }, antes = new Set(Object.keys(c)); cambia(c); DB.config.feriados = c; audit('Feriados de la empresa', txt);
+  const cortes = new Map(); for (const f of new Set([...fechas, ...Object.keys(c).filter(k => !antes.has(k)), ...[...antes].filter(k => !(k in c))])) { const o = opInfo(f), r = cortesDe(o.anio).find(x => o.semana >= x.sIni && o.semana <= x.sFin); if (r) cortes.set(mesK(o.anio, r.m), [o.anio, r.m]); }
+  const hecho = [], cerr = []; for (const [k, [a, m]] of cortes) { const per = perRub(a, m, 'ADMINISTRATIVA'), L = DB.movimientos.filter(x => x.per === per && x.src === 'MOVI' && !x.man), e = estadoRub(a, m, 'ADMINISTRATIVA'); if (e.bloq || e.aviso) { cerr.push(MESES[m - 1]); continue; } if (!L.length) continue;
+    const A = ausenciasMov(a, m); let n = 0; for (const x of L) { const p = IX.pByCed.get(x.ced); if (!p) continue; const g = calcMov(p, a, m, A); if (!esDiaria(g.c) || Math.abs(g.valor - N(x.valor)) < 0.005) continue; x.valor = g.valor; x.obs = `${MOV_COND.find(y => y.v === g.c).l}: ${g.dias} días × $${fmt(g.v)}`; n++; } if (n) { hecho.push(`${MESES[m - 1]}: ${n} persona(s)`); audit('Movilización ajustada por festivo', `${k} · ${n} persona(s) · ${habilesCorte(a, m).n} días hábiles`); } }
+  save(); toast(hecho.length ? 'Movilización actualizada en el rol · ' + hecho.join(' · ') : cerr.length ? `Festivo guardado. ${cerr.join(', ')} está cerrado: su pago no cambia` : 'Festivo guardado: días hábiles actualizados', 4500);
+}
 const DIA_C = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 function feriadosHTML(anio, puede) {
   const nW = weeksOfYear(anio), ini = weekRange(anio, 1).ini, fin = weekRange(anio, nW).fin, L = feriadosEntre(ini, fin), hoy = todayIso(), nac = L.some(x => x.nac);
   return `<div class="card feCard"><h3>Feriados ${anio}</h3><p class="small muted">Los marcados no se laboran y se descuentan de los días hábiles de cada corte.</p>${nac ? '' : `<div class="warnbox">Registre los feriados oficiales de ${anio}: el sistema trae los de 2026 y 2027.</div>`}
-   <div class="feL">${L.map(x => `<div class="feI${x.off ? ' off' : ''}${x.f < hoy ? ' pas' : ''}">${x.nac ? `<input type="checkbox" data-feo="${x.f}" ${x.off ? '' : 'checked'} ${puede ? '' : 'disabled'} aria-label="No se labora: ${esc(x.n)} ${fmtDate(x.f)}">` : `<button class="btn sm dan" data-fex="${x.f}" title="Quitar" ${puede ? '' : 'disabled'}>✕</button>`}<b>${DIA_C[isoDow(x.f)]} ${fmtDate(x.f)}</b><span>${esc(x.n)}${x.nac ? '' : ` <i>${esc(x.t)}</i>`}${x.off ? ' · se labora' : esHabil(x.f) ? '' : ' · fin de semana'}</span></div>`).join('') || '<p class="small muted">Sin feriados registrados.</p>'}</div>
+   <div class="feL">${L.map(x => `<div class="feI${x.off ? ' off' : ''}${x.f < hoy ? ' pas' : ''}">${x.nac ? `<input type="checkbox" data-feo="${x.f}" ${x.off ? '' : 'checked'} ${puede ? '' : 'disabled'} aria-label="No se labora: ${esc(x.n)} ${fmtDate(x.f)}">` : `<button class="btn sm dan" data-fex="${x.f}" title="Quitar" ${puede ? '' : 'disabled'}>✕</button>`}<b>${DIA_C[isoDow(x.f)]} ${fmtDate(x.f)}</b><span>${esc(x.n)}${x.nac ? '' : ` <i>${esc(x.t)}</i>`}${x.off ? x.mv ? ` · trasladado al ${fmtDate(x.mv)}` : ' · se labora' : x.de ? ` · era el ${fmtDate(x.de)}` : esHabil(x.f) ? '' : ' · fin de semana'}</span></div>`).join('') || '<p class="small muted">Sin feriados registrados.</p>'}</div>
    ${puede ? `<div class="feN"><label class="f">Fecha<input type="date" id="feF" min="${ini}" max="${fin}"></label><label class="f">Tipo<select id="feT"><option>Local</option><option>Empresa</option></select></label><label class="f w2">Motivo<input type="text" id="feM" placeholder="Ej.: cantonización"></label><button class="btn" id="feA">＋ Añadir</button></div>` : ''}</div>`;
 }
 function feriadosBind(B, re) {
-  const set = (f, x, t) => { const c = { ...(DB.config.feriados || {}) }; if (x) c[f] = x; else delete c[f]; DB.config.feriados = c; audit('Feriados de la empresa', `${f} · ${t}`); save(); re(); };
+  const set = (f, x, t) => { guardarFeriados(c => { feQuitar(c, f); if (x) c[f] = x; }, `${f} · ${t}`, [f]); re(); };
   $$('[data-feo]', B).forEach(i => i.onchange = () => set(i.dataset.feo, i.checked ? null : { off: true }, i.checked ? 'no se labora' : 'se labora'));
   $$('[data-fex]', B).forEach(b => b.onclick = async () => { const f = b.dataset.fex; if (await confirmar(`¿Quitar el feriado del ${fmtDate(f)}?`)) set(f, null, 'retirado'); });
   if ($('#feA', B)) $('#feA', B).onclick = () => { const f = $('#feF', B).value, n = $('#feM', B).value.trim(); if (!f || !n) return toast('Indique la fecha y el motivo'); const nW = weeksOfYear(CTX.anio); if (f < weekRange(CTX.anio, 1).ini || f > weekRange(CTX.anio, nW).fin) return toast('La fecha está fuera del calendario ' + CTX.anio); if (feriadosEntre(f, f).length) return toast('Ese día ya está registrado como feriado'); set(f, { n, t: $('#feT', B).value }, n); };
 }
-/* texto del corte para las tarjetas del calendario */
-const txtHabiles = (anio, m) => { const h = habilesCorte(anio, m); return `${h.n} días hábiles${h.fer.length ? ` · feriado${h.fer.length > 1 ? 's' : ''} ${h.fer.map(x => fmtDate(x.f).slice(0, 5)).join(', ')}` : ''}`; };
+/* cuenta del corte para las tarjetas del calendario: lunes a viernes − festivos = días hábiles */
+function habilesHTML(anio, m) { const h = habilesCorte(anio, m); return `<div class="cpR cpHb">${h.bruto} de lun. a vie.${h.fer.length ? ` − ${h.fer.length} festivo${h.fer.length > 1 ? 's' : ''}` : ''} = <b>${h.n} días hábiles</b></div>${h.fer.length ? `<div class="cpF">${h.fer.map(x => `<div><b>${DIA_C[isoDow(x.f)]} ${fmtDate(x.f).slice(0, 5)}</b> ${esc(x.n)}</div>`).join('')}</div>` : ''}`; }
+/* Corte día por día: se marcan aquí los festivos o días de descanso y se ve cuántos días quedan hábiles */
+function abrirCorte(anio, m, puede, re) {
+  let sel = '';
+  const aplica = (fn, t, fs) => { guardarFeriados(fn, t, fs); sel = ''; re(); pinta(); }, guarda = (f, x, t) => aplica(c => { feQuitar(c, f); if (x) c[f] = x; }, `${f} · ${t}`, [f]);
+  const tras = `<span class="row" style="align-items:flex-end"><label class="f">Trasladar al<input type="date" id="fcF"></label><button class="btn" id="fcG">Trasladar</button></span>`;
+  const detalle = () => { if (!sel) return `<p class="small muted">${puede ? 'Pulse un día verde para registrar un festivo local o de la empresa. Pulse uno rojo para trasladarlo, quitarlo o indicar que sí se labora.' : 'Solo consulta.'}</p>`; const x = feriadosEntre(sel, sel)[0], d = `<b>${DIA_L[isoDow(sel)]} ${fmtDate(sel)}</b>`;
+    if (x?.nac) return `<div class="row">${d}<span>${esc(x.n)} · ${x.off ? x.mv ? `trasladado al ${fmtDate(x.mv)}` : 'la empresa labora este día' : 'no se labora'}</span><button class="btn pri" id="fcN">${x.off ? 'Volver a su fecha' : 'La empresa sí labora este día'}</button>${x.off ? '' : tras}</div>`;
+    if (x) return `<div class="row">${d}<span>${esc(x.n)} (${x.de ? 'era el ' + fmtDate(x.de) : esc(x.t)})</span><button class="btn dan" id="fcQ">${x.de ? 'Volver a su fecha' : 'Quitar festivo'}</button>${tras}</div>`;
+    return `<div class="row" style="align-items:flex-end">${d}<label class="f w2">Motivo<input type="text" id="fcM" placeholder="Ej.: cantonización, día libre de la empresa"></label><label class="f">Tipo<select id="fcT"><option>Local</option><option>Empresa</option></select></label><button class="btn pri" id="fcA">Registrar festivo</button></div>${esHabil(sel) ? '' : '<p class="small muted">Es fin de semana: queda registrado, pero no cambia los días hábiles.</p>'}`; };
+  const pinta = () => { const h = habilesCorte(anio, m), man = DB.movMes?.[mesK(anio, m)]?.d, F = new Map(feriadosEntre(h.ini, h.fin).map(x => [x.f, x])), T = movTar(), filas = [];
+    for (let s = h.sIni; s <= h.sFin; s++) { const w = weekRange(anio, s), D = Array.from({ length: 7 }, (_, i) => addDays(w.ini, i)); filas.push(`<tr><th scope="row">S${s}</th>${D.map(f => { const x = F.get(f), fe = x && !x.off, c = fe ? 'fe' : esHabil(f) ? 'ha' : 'fs'; return `<td class="${c}${f === sel ? ' sel' : ''}"><button type="button" data-fcd="${f}" ${puede ? '' : 'disabled'} aria-label="${DIA_L[isoDow(f)]} ${fmtDate(f)}${x ? ', ' + esc(x.n) : ''}"><b>${fmtDate(f).slice(0, 5)}</b>${x ? `<i>${esc(x.n)}${x.off ? x.mv ? ` → ${fmtDate(x.mv).slice(0, 5)}` : ' (se labora)' : ''}</i>` : ''}</button></td>`; }).join('')}<td class="tot">${D.filter(f => h.dias.includes(f)).length}</td></tr>`); }
+    const b = $('#fcB'); b.innerHTML = `<h3>${MESES[m - 1]} ${anio} · días hábiles del corte</h3><p class="sub">Corte del ${fmtDate(h.ini)} al ${fmtDate(h.fin)} (S${h.sIni}–S${h.sFin}).</p>
+      <div class="fcS">${h.bruto} de lunes a viernes − ${h.fer.length} festivo${h.fer.length === 1 ? '' : 's'} = <b>${h.n} días hábiles</b><span>Movilización por persona: local ${money(h.n * T.LOCAL)} · provincial ${money(h.n * T.PROVINCIAL)}, antes de vacaciones y permisos.</span></div>${man != null ? `<div class="warnbox">La movilización de este mes usa <b>${man} días escritos a mano</b>, no los del calendario.${puede ? ' <button class="btn sm" id="fcU">Usar los del calendario</button>' : ''}</div>` : ''}
+      <div class="tw"><table class="fcT"><thead><tr><th></th>${DIAS3.map(d => `<th>${d}</th>`).join('')}<th>Hábiles</th></tr></thead><tbody>${filas.join('')}</tbody></table></div>
+      <div class="fcL"><span><i class="ha"></i>Se labora</span><span><i class="fe"></i>Festivo o descanso</span><span><i class="fs"></i>Fin de semana</span></div><div class="fcD">${detalle()}</div>
+      <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn" id="fcX">Cerrar</button></div>`;
+    $('#fcX').onclick = closeModal; $$('[data-fcd]', b).forEach(x => x.onclick = () => { sel = x.dataset.fcd; pinta(); $('#fcM')?.focus(); });
+    if ($('#fcN')) $('#fcN').onclick = () => { const x = feriadosEntre(sel, sel)[0]; guarda(sel, x.off ? null : { off: true }, x.off ? 'no se labora' : 'se labora'); };
+    if ($('#fcU')) $('#fcU').onclick = () => { delete DB.movMes[mesK(anio, m)].d; aplica(() => { }, `${mesK(anio, m)} · días del calendario`, [h.ini]); };
+    if ($('#fcG')) $('#fcG').onclick = () => { const f = sel, a = $('#fcF').value, x = feriadosEntre(f, f)[0]; if (!a || a === f) return toast('Elija la nueva fecha'); if (!opInfo(a)?.anio) return toast('Esa fecha está fuera del calendario'); if (a !== x.de && feriadosEntre(a, a).some(y => !y.off || y.nac)) return toast('Ese día ya está registrado como festivo'); aplica(c => feTrasladar(c, f, a), `${x.n}: del ${f} al ${a}`, [f, a]); };
+    if ($('#fcQ')) $('#fcQ').onclick = () => guarda(sel, null, 'retirado');
+    if ($('#fcA')) $('#fcA').onclick = () => { const n = $('#fcM').value.trim(); if (!n) return toast('Escriba el motivo'); guarda(sel, { n, t: $('#fcT').value }, n); }; };
+  modal('<div id="fcB"></div>', pinta);
+}
 
 /* =====================================================================
    MANUAL DE USO · pasos para operar el sistema. Se muestra desde el
@@ -8270,20 +8379,27 @@ Datos que conviene tener completos: fecha de nacimiento, género, código de ocu
 - Registro manual (sin proceso de empaque): racimos cosechados por cuadrilla; se reparten en partes iguales y el autorizado se calcula con los racimos por persona/día de Parámetros.
 - «Reabrir cosecha» elimina los pagos generados para volver a cerrarla.` },
   { id: 'novedades', t: 'Novedades (permisos, feriados, faltas)', v: 'novedades', x: `Menú **Operativa › Novedades**. Permisos médicos, calamidad doméstica, paternidad, feriados y faltas injustificadas. Se registran como labores administrativas y entran a la nómina del periodo. Las solicitudes pueden requerir aprobación.
-**Fondos de reserva** (pestaña de Novedades, nómina administrativa y operativa): cargue cada mes el archivo del IESS «Nómina de Solicitud de Acumulación». Con derecho y sin fecha de solicitud se paga en el rol; con fecha, en la planilla del IESS. Revise la vista previa y pulse **Aplicar**.` },
+**Fondos de reserva** (Nómina › Otros ingresos y descuentos › Ingresos): cargue cada mes el archivo del IESS «Nómina de Solicitud de Acumulación». Con derecho y sin fecha de solicitud se paga en el rol; con fecha, en la planilla del IESS. Revise la vista previa y pulse **Aplicar**.` },
   { id: 'aprob', t: 'Aprobaciones', v: 'aprob', x: `Menú **Control › Aprobaciones** (el número rojo indica pendientes).
 El supervisor del sector revisa y aprueba cada día por hacienda/empaque; lo observado vuelve al analista para corregir; la Gerencia de RRHH aprueba la nómina semanal para pago. Una nómina devuelta debe corregirse y cerrarse otra vez.` },
-  { id: 'roloper', t: 'Rol operativo: semana y mes', v: 'operativa', x: `Menú **Operativa › Rol operativo**. Pestañas: Pagos semanales, Roles semanales, Resumen, Bancos, Conciliación, Novedades, Décimos y beneficios, Personal operativo.
+  { id: 'roloper', t: 'Rol operativo: semana y mes', v: 'operativa', x: `Menú **Operativa › Rol operativo**. Pestañas: Pagos semanales, Roles semanales, Resumen, Bancos, Conciliación, Otros ingresos y descuentos, Décimos y beneficios, Personal operativo.
 **Cerrar la semana**: revise el rol (ingreso, IESS, préstamos, EPPs, líquido) y pulse **Cerrar semana**. Se aplican las cuotas y se guarda el respaldo de pago. Archivos: Banco Pichincha, Cooperco, cheques.
 **Reabrir semana**: solo administrador, indicando el motivo; recuerde volver a cerrarla.
 **Cerrar el mes**: en «Resumen/Nómina operativa del mes» pulse **Cerrar mes y guardar respaldo** (avisa si quedan semanas abiertas). La conciliación compara lo calculado con la nómina entregada.` },
-  { id: 'roladm', t: 'Rol administrativo', v: 'administrativo', x: `Menú **Administrativo › Rol administrativo** (solo perfiles con acceso a la nómina administrativa). Pestañas: Roles del mes (en proceso), Quincena, Rubros del mes, Décimos y beneficios, Personal administrativo.
-1. En **Rubros del mes** registre los ingresos y descuentos: uno por uno, con la **plantilla de Excel** o cargando el libro de la nómina administrativa. En **Fijos y cuotas** se guardan los que se repiten (subsidios, pensión, préstamos en cuotas) y en **Movilización** la condición de cada cargo o persona: **local** o **provincial** (tarifa por día hábil del corte de pago, sin feriados, vacaciones ni permisos) o **fija mensual**. Los feriados se registran en Parámetros › Calendario de pagos, junto al calendario. Pulse **Incorporar ahora** para llevarlos al mes: puede repetirlo, no duplica.
+  { id: 'roladm', t: 'Rol administrativo', v: 'administrativo', x: `Menú **Administrativo › Rol administrativo** (solo perfiles con acceso a la nómina administrativa). Pestañas: Roles del mes (en proceso), Quincena, Otros ingresos y descuentos, Décimos y beneficios, Personal administrativo.
+1. En **Otros ingresos y descuentos** registre los ingresos y descuentos: uno por uno, con la **plantilla de Excel** o cargando el libro de la nómina administrativa. En **Fijos y cuotas** se guardan los que se repiten (subsidios, pensión, préstamos en cuotas) y en **Movilización** la condición de cada cargo o persona: **local** o **provincial** (tarifa por día hábil del corte de pago, sin feriados, vacaciones ni permisos) o **fija mensual**. Los festivos se registran en Parámetros › Calendario de pagos: en el mes pulse **Ver días y festivos** y luego el día para registrar, **trasladar** o quitar un festivo. Los días hábiles cambian al instante y, si la movilización ya estaba incorporada en un mes abierto, el rol se corrige solo; ahí se ve la cuenta de días hábiles del corte. Pulse **Incorporar ahora** para llevarlos al mes: puede repetirlo, no duplica.
 2. Genere la **quincena** (anticipo) en la fecha del calendario.
 3. Revise los roles y **cierre el mes**: la nómina pasa a Nóminas y se guarda el respaldo.
 **Buscar y filtrar** (en todas las pestañas): escriba en 🔍 para buscar en toda la tabla, o pulse el embudo junto al título de una columna para buscar y marcar valores (en columnas de valores: desde / hasta). Los totales, la impresión y el Excel toman solo lo filtrado; el **cierre del mes siempre incluye a todo el personal**. «Quitar filtros» vuelve a mostrar todo.` },
-  { id: 'descuentos', t: 'Descuentos e ingresos adicionales', v: 'descuentos', x: `Menú **Nómina › Descuentos**. Préstamos de empresa (valor, cuotas, semana de inicio), EPPs y uniformes, y movimientos (multas, comedor, anticipos, horas extras, bonificaciones, otros ingresos).
-- Las cuotas se aplican al **cerrar la semana**.
+  { id: 'descuentos', t: 'Otros ingresos y descuentos', v: 'descuentos', x: `Menú **Nómina › Otros ingresos y descuentos**. Elija la **nómina** (administrativa u operativa), el **mes** y si va a registrar **Ingresos** o **Descuentos**. En la operativa elija también la **semana** del corte en que se aplica.
+**Ingresos**: Registro del mes (uno por uno o con Excel), Por persona, Fijos, Movilización (administrativa) y Fondos de reserva.
+**Descuentos**: Registro del mes, Por persona, Fijos y cuotas, Préstamos, y EPPs y uniformes.
+**Cargar por Excel** (horas extras y demás): en Registro del mes pulse **Plantilla del mes**, llene los valores **en dólares** y use **Cargar Excel**. Revise la vista previa y pulse **Aplicar**. Puede repetir la carga: el valor nuevo reemplaza al anterior, no se suma.
+**Por persona**: muestra todas las columnas; pulse una celda para registrar o corregir el valor.
+- Los fijos, las cuotas y la movilización se llevan al mes con **Incorporar ahora**.
+- Una semana cerrada no admite cambios: reábrala o elija otra semana del corte.
+- Las horas extras de la operativa suman en la semana y, desde el corte de diciembre 2026, también en el total del mes.
+- Las cuotas de préstamos y EPPs se aplican al **cerrar la semana**.
 - Los anticipos de décimos y utilidades se registran aquí y se descuentan al pagar el beneficio.` },
   { id: 'nominas', t: 'Nóminas (consulta de meses cerrados)', v: 'nomina', x: `Menú **Nómina › Nóminas**. Pestañas: Nóminas mensuales (cerradas, operativas y administrativas), Nómina operativa del mes, Detalle semanal, Cálculo mensual y Liquidación de contratistas. Los meses en proceso se trabajan en Rol operativo y Rol administrativo; al cerrarse aparecen aquí.` },
   { id: 'beneficios', t: 'Beneficios sociales (décimos y bonificaciones)', v: 'beneficios', x: `Menú **Nómina › Beneficios sociales**. Pestañas: Décimo tercero, Décimo cuarto, Bonificaciones adicionales, Periodos y estado.
@@ -8517,7 +8633,7 @@ const randStr = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), x => 
 const MODS = [
   ['dash', 'Cumplimiento (dashboard)', ['ver']], ['pagos', 'Análisis de pagos', ['ver']], ['aprob', 'Bandeja de aprobaciones', ['ver', 'aprobar']],
   ['registro', 'Registro diario FLA', ['ver', 'crear', 'editar']], ['campo', 'Ingreso campo', ['ver', 'crear', 'editar', 'aprobar']], ['cosecha', 'Ingreso cosecha', ['ver', 'crear', 'editar', 'aprobar']], ['empaque', 'Ingreso empaque', ['ver', 'crear', 'editar', 'aprobar']], ['novedades', 'Novedades', ['ver', 'crear', 'editar']],
-  ['personal', 'Personal', ['ver', 'crear', 'editar']], ['cargas', 'Cargas y utilidades', ['ver', 'crear', 'editar']], ['descuentos', 'Descuentos', ['ver', 'crear', 'editar']], ['nomina', 'Nóminas', ['ver', 'calcular', 'cerrar', 'aprobar']], ['reportes', 'Reportes de nómina', ['ver', 'exportar']], ['cierres', 'Cierres y respaldos de pago', ['ver', 'cerrar']],
+  ['personal', 'Personal', ['ver', 'crear', 'editar']], ['cargas', 'Cargas y utilidades', ['ver', 'crear', 'editar']], ['descuentos', 'Otros ingresos y descuentos', ['ver', 'crear', 'editar']], ['nomina', 'Nóminas', ['ver', 'calcular', 'cerrar', 'aprobar']], ['reportes', 'Reportes de nómina', ['ver', 'exportar']], ['cierres', 'Cierres y respaldos de pago', ['ver', 'cerrar']],
   ['param', 'Parámetros', ['ver', 'editar']], ['datos', 'Datos y reportes', ['ver', 'exportar', 'importar']], ['accesos', 'Accesos y seguridad', ['ver', 'editar']]
 ];
 const ACT_LBL = { ver: 'Ver', crear: 'Ingresar', editar: 'Modificar / eliminar', aprobar: 'Aprobar', calcular: 'Calcular y exportar', cerrar: 'Cerrar semana', exportar: 'Exportar', importar: 'Importar / eliminar / restaurar' };
@@ -8988,7 +9104,7 @@ function applyPerms(v) {
   if (v === 'novedades') { if (!can('novedades', 'crear')) { const c = $('#nvAdd')?.closest('.card'); c && c.classList.add('hide'); } if (!can('novedades', 'editar')) hideSel(root, ['[data-del]']); }
   if (v === 'registro') { }
   if (v === 'personal') { if (!can('personal', 'crear')) hideSel(root, ['#pfNew']); if (!can('personal', 'editar')) { const l = $('#pfImp')?.closest('label'); l && l.classList.add('hide'); } }
-  if (v === 'descuentos') { if (!can('descuentos', 'crear')) ['#prAdd', '#eAdd', '#mAdd'].forEach(s => { const c = $(s)?.closest('.card'); c && c.classList.add('hide'); }); if (!can('descuentos', 'editar')) hideSel(root, ['[data-de]', '[data-dm]', '[data-ep]']); }
+  if (v === 'descuentos') { if (!puedeOt('crear')) hideSel(root, ['#anAdd', '#rfN']); if (!can('descuentos', 'crear')) ['#prAdd', '#eAdd'].forEach(s => { const c = $(s)?.closest('.card'); c && c.classList.add('hide'); }); if (!can('descuentos', 'editar')) hideSel(root, ['[data-de]', '[data-ep]']); }
   if (v === 'cargas') { if (!can('cargas', 'crear')) { const c = $('#cfAdd')?.closest('.card'); c && c.classList.add('hide'); const l = $('#cfImp')?.closest('label'); l && l.classList.add('hide'); } if (!can('cargas', 'editar')) { hideSel(root, ['[data-dc]', '#utClr']); $$('.utD,#utM').forEach(i => i.disabled = true); } }
   if (v === 'nomina') { if (!can('nomina', 'cerrar')) hideSel(root, ['#rsClose', '#rsOpen']); if (!can('nomina', 'calcular')) hideSel(root, ['#rsXls', '#rsPrint', '#nmXls', '#nmIess', '#ctXls', '[data-rol]']); }
   if (v === 'param') { if (!can('param', 'editar')) { $$('#prBody input,#prBody select,#prBody textarea').forEach(i => i.disabled = true); hideSel(root, ['#tAdd', '#flaAdd', '#lcAdd', '#loAdd', '[data-di]', '#pfRes']); } }
@@ -9258,7 +9374,7 @@ async function cargarPaquete(txt) {
 }
 
 /* ---------------- APP / NAVEGACIÓN ---------------- */
-const VIEWS = { administrativo: renderAdministrativo, operativa: renderOperativa, beneficios: renderBeneficios, cierres: renderCierres, reportes: renderReportes, aprob: renderAprob, pagos: renderPagos, accesos: renderAccesos, cargas: renderCargas, dash: renderDash, registro: renderRegistro, campo: renderCampo, cosecha: renderCosecha, empaque: renderEmpaque, novedades: renderNovedades, personal: renderPersonal, descuentos: renderDescuentos, nomina: renderNomina, param: renderParametros, datos: renderDatos };
+const VIEWS = { administrativo: renderAdministrativo, operativa: renderOperativa, beneficios: renderBeneficios, cierres: renderCierres, reportes: renderReportes, aprob: renderAprob, pagos: renderPagos, accesos: renderAccesos, cargas: renderCargas, dash: renderDash, registro: renderRegistro, campo: renderCampo, cosecha: renderCosecha, empaque: renderEmpaque, novedades: renderNovedades, personal: renderPersonal, descuentos: renderOtros, nomina: renderNomina, param: renderParametros, datos: renderDatos };
 let CUR = 'dash';
 function go(v) {
   if (!USR) return; if (!can(v) || oculto(v)) v = primeraVista();
@@ -9271,7 +9387,7 @@ function go(v) {
 }
 /* ===== Navegación atrás / adelante (vistas y pestañas) ===== */
 const NAVH = { pila: [], i: -1, mov: false };
-function navSnap() { return { v: CUR, nm: NM.modo, ad: { ...AD.tabs }, bs: BS.tab, dc: DC.tab }; }
+function navSnap() { return { v: CUR, nm: NM.modo, ad: { ...AD.tabs }, bs: BS.tab, ot: { area: OT.area, cl: OT.cl, tab: { ...OT.tab } } }; }
 function navPush() {
   if (NAVH.mov || !CUR) return; const s = navSnap(), cur = NAVH.pila[NAVH.i];
   if (cur && JSON.stringify(cur) === JSON.stringify(s)) return navBtns();
@@ -9279,7 +9395,7 @@ function navPush() {
 }
 function navIr(d) {
   const j = NAVH.i + d; if (j < 0 || j >= NAVH.pila.length) return; NAVH.i = j; const s = NAVH.pila[j];
-  NM.modo = s.nm; Object.assign(AD.tabs, s.ad); BS.tab = s.bs; DC.tab = s.dc; closeModal();
+  NM.modo = s.nm; Object.assign(AD.tabs, s.ad); BS.tab = s.bs; if (s.ot) Object.assign(OT, { area: s.ot.area, cl: s.ot.cl, tab: { ...s.ot.tab } }); closeModal();
   NAVH.mov = true; try { go(s.v); } finally { NAVH.mov = false; } navBtns();
 }
 function navNombre(s) { const b = s && $(`aside nav button[data-v="${s.v}"]`); return b ? b.textContent.trim() : ''; }
