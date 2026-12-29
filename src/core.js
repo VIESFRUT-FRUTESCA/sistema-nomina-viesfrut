@@ -196,6 +196,7 @@ function migrar(st) {
   fixCal2027(st);
   if (st.empAut?.filas) st.empAut.filas.forEach(f => { f.req = (f.req || []).map(v => Math.max(0, Math.trunc(+v || 0))); });
   if (st.perfiles && !st.perfiles.some(p => p.id === 'MAYORDOMO_EMP')) { const pm = perfilesBase().find(p => p.id === 'MAYORDOMO_EMP'); if (pm) st.perfiles.push(pm); }
+  if (st.perfiles && !st.perfiles.some(p => p.id === 'TRAB_SOCIAL')) { const pm = perfilesBase().find(p => p.id === 'TRAB_SOCIAL'); if (pm) st.perfiles.push(pm); }
   return st;
 }
 /* índices derivados (se reconstruyen tras cambios) */

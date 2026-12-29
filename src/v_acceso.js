@@ -23,7 +23,7 @@ const randStr = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), x => 
 const MODS = [
   ['dash', 'Cumplimiento (dashboard)', ['ver']], ['pagos', 'Análisis de pagos', ['ver']], ['aprob', 'Bandeja de aprobaciones', ['ver', 'aprobar']],
   ['registro', 'Registro diario FLA', ['ver', 'crear', 'editar']], ['campo', 'Ingreso campo', ['ver', 'crear', 'editar', 'aprobar']], ['cosecha', 'Ingreso cosecha', ['ver', 'crear', 'editar', 'aprobar']], ['empaque', 'Ingreso empaque', ['ver', 'crear', 'editar', 'aprobar']], ['novedades', 'Novedades', ['ver', 'crear', 'editar']],
-  ['personal', 'Personal', ['ver', 'crear', 'editar']], ['cargas', 'Cargas y utilidades', ['ver', 'crear', 'editar']], ['descuentos', 'Otros ingresos y descuentos', ['ver', 'crear', 'editar']], ['nomina', 'Nóminas', ['ver', 'calcular', 'cerrar', 'aprobar']], ['reportes', 'Reportes de nómina', ['ver', 'exportar']], ['cierres', 'Cierres y respaldos de pago', ['ver', 'cerrar']],
+  ['personal', 'Personal', ['ver', 'crear', 'editar']], ['prestamos', 'Préstamos y anticipos (sin abrir Otros ingresos y descuentos)', ['ver', 'crear']], ['cargas', 'Cargas y utilidades', ['ver', 'crear', 'editar']], ['descuentos', 'Otros ingresos y descuentos', ['ver', 'crear', 'editar']], ['nomina', 'Nóminas', ['ver', 'calcular', 'cerrar', 'aprobar']], ['reportes', 'Reportes de nómina', ['ver', 'exportar']], ['cierres', 'Cierres y respaldos de pago', ['ver', 'cerrar']],
   ['param', 'Parámetros', ['ver', 'editar']], ['datos', 'Datos y reportes', ['ver', 'exportar', 'importar']], ['accesos', 'Accesos y seguridad', ['ver', 'editar']]
 ];
 const ACT_LBL = { ver: 'Ver', crear: 'Ingresar', editar: 'Modificar / eliminar', aprobar: 'Aprobar', calcular: 'Calcular y exportar', cerrar: 'Cerrar semana', exportar: 'Exportar', importar: 'Importar / eliminar / restaurar' };
@@ -43,6 +43,8 @@ function perfilesBase() {
       { dash: ['ver'], aprob: ['ver'], registro: ['ver', 'crear', 'editar'], campo: ['ver', 'crear', 'editar'], cosecha: ['ver', 'crear', 'editar'], empaque: ['ver', 'crear', 'editar'], novedades: ['ver', 'crear', 'editar'], personal: ['ver'], descuentos: ['ver', 'crear'], nomina: ['ver', 'calcular'], datos: ['ver', 'exportar'] }),
     P('ASIST_ADM', 'Asistente administrativo', 'Ingresa datos de colaboradores operativos, cargas familiares, novedades y descuentos, pero no puede modificar ni eliminar lo ya registrado.', 'TODO', false,
       { personal: ['ver', 'crear'], cargas: ['ver', 'crear'], novedades: ['ver', 'crear'], descuentos: ['ver', 'crear'] }),
+    { ...P('TRAB_SOCIAL', 'Trabajador social', 'Consulta el listado de personal activo y pasivo de las dos nóminas, sin sueldos, valores ni cuentas bancarias. Registra solicitudes de anticipo y novedades de personal. No modifica fichas ni ve nóminas.', 'TODO', false,
+      { personal: ['ver'], prestamos: ['ver', 'crear'], novedades: ['ver', 'crear'] }), verPersAdm: true, sinSueldo: true }, // pedido del usuario, 29/12/2026
     P('JEFE_CAMPO', 'Jefe de área · Campo (Administrador de finca)', 'Registra las labores de campo, novedades y el registro diario FLA de su(s) hacienda(s). Puede corregir mientras el supervisor no apruebe el día.', 'HACIENDA', false,
       { dash: ['ver'], registro: ['ver', 'crear', 'editar'], campo: ['ver', 'crear', 'editar'], novedades: ['ver', 'crear'], personal: ['ver'] }),
     P('JEFE_COSECHA', 'Recibidor de fruta (anotadora de cinta) · Cosecha', 'Toma los procesos abiertos por el jefe de empaque, elige el contratista, arma las palancas y registra el ratio real y los racimos del día de su(s) hacienda(s).', 'HACIENDA', false,
@@ -56,7 +58,7 @@ function perfilesBase() {
   ];
   L.forEach(darReportes); return L;
 }
-const SUGERIR_PERFIL = [[/GERENTE GENERAL|PRESIDENTE/, 'GG'], [/GERENTE.*(RECURSOS|TALENTO|RRHH)|JEFE.*(RECURSOS|TALENTO)/, 'GRRHH'], [/ANALISTA.*NOMINA|ASISTENTE.*(RECURSOS|RRHH|TALENTO)/, 'ANALISTA'], [/ASISTENTE.*NOMINA/, 'ASIST_NOM'], [/ASISTENTE.*ADMIN/, 'ASIST_ADM'], [/SUPERVISOR/, 'SUPERVISOR'], [/JEFE.*EMPAQUE|JEFE DE PLANTA/, 'JEFE_EMPAQUE'], [/ANOTADOR|CINTA|RECIBIDOR/, 'JEFE_COSECHA'], [/ADMINISTRADOR(?!.*SISTEMA)|MAYORDOMO/, 'JEFE_CAMPO'], [/SISTEMAS|TECNOLOG|INFORMATIC/, 'ADMIN']];
+const SUGERIR_PERFIL = [[/TRABAJADOR\w* SOCIAL|TRABAJO SOCIAL/, 'TRAB_SOCIAL'], [/GERENTE GENERAL|PRESIDENTE/, 'GG'], [/GERENTE.*(RECURSOS|TALENTO|RRHH)|JEFE.*(RECURSOS|TALENTO)/, 'GRRHH'], [/ANALISTA.*NOMINA|ASISTENTE.*(RECURSOS|RRHH|TALENTO)/, 'ANALISTA'], [/ASISTENTE.*NOMINA/, 'ASIST_NOM'], [/ASISTENTE.*ADMIN/, 'ASIST_ADM'], [/SUPERVISOR/, 'SUPERVISOR'], [/JEFE.*EMPAQUE|JEFE DE PLANTA/, 'JEFE_EMPAQUE'], [/ANOTADOR|CINTA|RECIBIDOR/, 'JEFE_COSECHA'], [/ADMINISTRADOR(?!.*SISTEMA)|MAYORDOMO/, 'JEFE_CAMPO'], [/SISTEMAS|TECNOLOG|INFORMATIC/, 'ADMIN']];
 
 /* ---------- sesión y permisos ---------- */
 let USR = null;
@@ -72,6 +74,8 @@ const REAB_TH = ['QUINCENA', 'ADMINISTRATIVA', 'DECIMO TERCERO', 'DECIMO CUARTO'
 const puedeReabrir = R => REAB_TH.includes(R?.tipo) ? reabreAdm() : reabreProc();
 const reabreSem = () => reabreProc() || PERF()?.id === 'ADMIN'; // semana operativa cerrada: administrador y superusuario
 const reabreDia = () => reabreSem() || ['ASIST_NOM', 'ANALISTA'].includes(PERF()?.id || USR?.perfil); // día de Campo, Cosecha o Empaque con la semana abierta: también Asistente y Analista de nómina
+const sinSueldo = () => !USR?.superusuario && !!PERF()?.sinSueldo; // el perfil no ve sueldos, valores ni cuentas bancarias
+const sinVal = cols => sinSueldo() ? cols.filter(c => !/valor|remuner|salario|sueldo|banco|cuenta|\$/i.test(c.h)) : cols;
 const esPriv = () => !!PERF()?.privilegiado;
 const verAdmin = () => !!PERF()?.verAdmin;
 function personaUsuario(u) { return IX.pByCed.get(u.cedula); }
@@ -99,7 +103,7 @@ function enScopeLabor(l) {
 }
 function verPersona(p) {
   if (!p) return false; const pf = PERF(); if (!pf) return false;
-  if (p.nomina === 'ADMINISTRATIVA' && !pf.verAdmin) return false;
+  if (p.nomina === 'ADMINISTRATIVA' && !pf.verAdmin && !pf.verPersAdm) return false;
   if (pf.alcance === 'TODO') return true;
   if (pf.alcance === 'EMPAQUE') return (USR.ccEmp || []).includes(p.cc);
   return scopeHacs().includes(hacBase(p.cc));
@@ -276,7 +280,8 @@ function renderAccesos() {
     B.innerHTML = `<div class="card"><h3>Matriz de permisos por perfil</h3><p class="sub">✔ = permitido. Personal administrativo: solo lo ven los perfiles marcados en “Ve personal administrativo”. Los demás solo ven nómina operativa (campo, cosecha y empaque).</p>
     <div class="tw" style="max-height:none"><table class="t"><thead><tr><th>Módulo / acción</th>${P.map(p => `<th style="white-space:normal;min-width:92px;font-size:11.5px">${esc(p.nombre)}</th>`).join('')}</tr></thead><tbody>
     <tr><td><b>Alcance de datos</b></td>${P.map(p => `<td class="small">${esc(ALC_LBL[p.alcance])}</td>`).join('')}</tr>
-    <tr><td><b>Ve personal administrativo</b></td>${P.map(p => `<td>${p.verAdmin ? '<span class="c-ok">✔</span>' : '<span class="muted">—</span>'}</td>`).join('')}</tr>
+    <tr><td><b>Oculta sueldos y cuentas</b></td>${P.map(p => `<td>${p.sinSueldo ? '<span class="c-ok">✔</span>' : '<span class="muted">—</span>'}</td>`).join('')}</tr>
+    <tr><td><b>Ve personal administrativo</b></td>${P.map(p => `<td>${p.verPersAdm ? '<span class="small">solo listado</span>' : p.verAdmin ? '<span class="c-ok">✔</span>' : '<span class="muted">—</span>'}</td>`).join('')}</tr>
     <tr><td><b>Corrige días aprobados</b></td>${P.map(p => `<td>${p.privilegiado ? '<span class="c-ok">✔</span>' : '<span class="muted">—</span>'}</td>`).join('')}</tr>
     ${MODS.map(([m, l, acts]) => acts.map((a, i) => `<tr><td>${i === 0 ? `<b>${esc(l)}</b> · ` : '<span style="padding-left:14px"></span>'}${ACT_LBL[a]}</td>${P.map(p => `<td>${(p.permisos[m] || []).includes(a) ? '<span class="c-ok">✔</span>' : '<span class="muted">·</span>'}</td>`).join('')}</tr>`).join('')).join('')}</tbody></table></div></div>
     <div class="pgrid">${P.map(p => `<div class="pcard" style="cursor:default"><div class="pn"><b>${esc(p.nombre)}</b><span>${esc(p.id)} · ${esc(ALC_LBL[p.alcance])} · ${DB.usuarios.filter(u => u.perfil === p.id).length} usuario(s)</span></div><div class="small">${esc(p.desc)}</div>${ed && p.id !== 'ADMIN' ? `<div><button class="btn sm" data-pe="${p.id}">Editar permisos</button></div>` : ''}</div>`).join('')}</div>
@@ -395,10 +400,10 @@ function editUsuario(u) {
   });
 }
 function editPerfil(p) {
-  modal(`<h3>Permisos · ${esc(p.nombre)}</h3><div class="fgrid"><label class="f">Alcance<select id="peA">${opts(Object.entries(ALC_LBL).map(([v, l]) => ({v, l})), p.alcance)}</select></label><label class="f">Ve personal administrativo<select id="peV">${opts([{v: '1', l: 'Sí'}, {v: '0', l: 'No'}], p.verAdmin ? '1' : '0')}</select></label><label class="f">Corrige días aprobados<select id="peP">${opts([{v: '1', l: 'Sí'}, {v: '0', l: 'No'}], p.privilegiado ? '1' : '0')}</select></label></div>
+  modal(`<h3>Permisos · ${esc(p.nombre)}</h3><div class="fgrid"><label class="f">Alcance<select id="peA">${opts(Object.entries(ALC_LBL).map(([v, l]) => ({v, l})), p.alcance)}</select></label><label class="f">Ve personal administrativo<select id="peV">${opts([{v: '1', l: 'Sí'}, {v: '0', l: 'No'}], p.verAdmin ? '1' : '0')}</select></label><label class="f">Ve el listado de personal administrativo (solo fichas)<select id="peL">${opts([{v: '1', l: 'Sí'}, {v: '0', l: 'No'}], p.verAdmin || p.verPersAdm ? '1' : '0')}</select></label><label class="f">Oculta sueldos y cuentas<select id="peS">${opts([{v: '1', l: 'Sí'}, {v: '0', l: 'No'}], p.sinSueldo ? '1' : '0')}</select></label><label class="f">Corrige días aprobados<select id="peP">${opts([{v: '1', l: 'Sí'}, {v: '0', l: 'No'}], p.privilegiado ? '1' : '0')}</select></label></div>
    <table class="t" style="margin-top:10px"><thead><tr><th>Módulo</th>${Object.keys(ACT_LBL).map(a => `<th>${ACT_LBL[a]}</th>`).join('')}</tr></thead><tbody>${MODS.map(([m, l, acts]) => `<tr><td>${esc(l)}</td>${Object.keys(ACT_LBL).map(a => `<td>${acts.includes(a) ? `<input type="checkbox" class="pm" data-m="${m}" data-a="${a}" ${(p.permisos[m] || []).includes(a) ? 'checked' : ''}>` : ''}</td>`).join('')}</tr>`).join('')}</tbody></table>
    <div class="row" style="margin-top:12px"><button class="btn pri" id="peOk">Guardar</button><button class="btn" onclick="closeModal()">Cancelar</button></div>`, () => {
-    $('#peOk').onclick = () => { const P = {}; $$('.pm:checked').forEach(c => (P[c.dataset.m] = P[c.dataset.m] || []).push(c.dataset.a)); Object.keys(P).forEach(m => { if (!P[m].includes('ver')) P[m].unshift('ver'); }); p.permisos = P; p.alcance = $('#peA').value; p.verAdmin = $('#peV').value === '1'; p.privilegiado = $('#peP').value === '1'; audit('Permisos de perfil modificados', p.nombre); save(); closeModal(); applyNav(); renderAccesos(); };
+    $('#peOk').onclick = () => { const P = {}; $$('.pm:checked').forEach(c => (P[c.dataset.m] = P[c.dataset.m] || []).push(c.dataset.a)); Object.keys(P).forEach(m => { if (!P[m].includes('ver')) P[m].unshift('ver'); }); p.permisos = P; p.alcance = $('#peA').value; p.verAdmin = $('#peV').value === '1'; p.privilegiado = $('#peP').value === '1'; if ($('#peL').value === '1' && !p.verAdmin) p.verPersAdm = true; else delete p.verPersAdm; if ($('#peS').value === '1') p.sinSueldo = true; else delete p.sinSueldo; audit('Permisos de perfil modificados', p.nombre); save(); closeModal(); applyNav(); renderAccesos(); };
   });
 }
 

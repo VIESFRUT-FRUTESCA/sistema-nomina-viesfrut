@@ -74,6 +74,7 @@ IA_TOOLS.push(
         filas: q ? emp.flatMap(([, L]) => L).filter(f => norm(f.nom + ' ' + f.ced).includes(q)).slice(0, 10).map(f => Object.fromEntries(ACT_CAB.map((h, i) => [h.replace(/\s+/g, ' ').trim(), f.xl[i]]))) : undefined,
         observaciones: iaTop(A.obs.filter(o => emp.some(([c]) => c === o.cia)).map(o => ({ empresa: o.cia, nombre: o.nom, obs: o.t })), 20) }; } }
 );
+const iaTools = () => sinSueldo() ? IA_TOOLS.filter(t => t.name === 'manual_sistema') : IA_TOOLS; // sin sueldos: solo la guía de uso
 function iaSistema() {
   const hoy = opInfo(todayIso());
   return `Eres el asistente del Sistema de Nómina VIESFRUT (grupo VIESHOLD S.A., Ecuador: VIESFRUT, Frutesca, Ximena Viteri, Rodrigo Viteri). Atiendes al personal de Recursos Humanos y Nómina en español, claro y breve.
@@ -101,7 +102,7 @@ function iaPintar() {
 const IA_FN = '/functions/v1/asistente-ia';
 async function iaApi(system, messages, signal) {
   const at = await sbToken();
-  const r = await fetch(SB.url + IA_FN, { method: 'POST', signal, headers: { apikey: SB.key, Authorization: 'Bearer ' + at, 'Content-Type': 'application/json' }, body: JSON.stringify({ system, messages, tools: IA_TOOLS.map(t => ({ name: t.name, description: t.description, input_schema: t.inputSchema })) }) });
+  const r = await fetch(SB.url + IA_FN, { method: 'POST', signal, headers: { apikey: SB.key, Authorization: 'Bearer ' + at, 'Content-Type': 'application/json' }, body: JSON.stringify({ system, messages, tools: iaTools().map(t => ({ name: t.name, description: t.description, input_schema: t.inputSchema })) }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(j.error || j.message || ('Error ' + r.status)), { status: r.status, code: j.code });
   return j;
@@ -114,7 +115,7 @@ async function iaCiclo(hist, ans, signal) { // ciclo de herramientas: la IA pide
     msgs.push({ role: 'assistant', content: C });
     const uses = C.filter(c => c.type === 'tool_use'); if (r.stop_reason !== 'tool_use' || !uses.length) break;
     ans.content = (texto ? texto + '\n\n' : '') + 'Consultando datos…'; iaPintar();
-    msgs.push({ role: 'user', content: uses.map(u => { let out; try { const tl = IA_TOOLS.find(x => x.name === u.name); out = tl ? tl.execute(u.input || {}) : { error: 'herramienta desconocida' }; } catch (e) { out = { error: String(e?.message || e) }; }
+    msgs.push({ role: 'user', content: uses.map(u => { let out; try { const tl = iaTools().find(x => x.name === u.name); out = tl ? tl.execute(u.input || {}) : { error: 'herramienta desconocida' }; } catch (e) { out = { error: String(e?.message || e) }; }
       return { type: 'tool_result', tool_use_id: u.id, content: JSON.stringify(out).slice(0, 60000) }; }) });
   }
   return texto || 'No obtuve respuesta. Intente reformular la consulta.';
@@ -131,7 +132,7 @@ async function iaEnviar() {
     if (viaBase) ans.content = await iaCiclo(H0, ans, IA.ctrl.signal);
     else {
       const hist = H0.map((m, i, a) => ({ role: m.role, content: i === a.length - 1 ? iaSistema() + '\n\nPregunta: ' + m.content : m.content }));
-      const r = await IA.sample(hist, { tools: IA_TOOLS, modelTier: 'default', cache: false, signal: IA.ctrl.signal, onText: ({ text }) => { ans.content = text || 'Consultando…'; const last = $('#iaMsgs .iaM.assistant:last-child'); if (last) { last.innerHTML = iaMd(ans.content); $('#iaMsgs').scrollTop = 1e9; } } });
+      const r = await IA.sample(hist, { tools: iaTools(), modelTier: 'default', cache: false, signal: IA.ctrl.signal, onText: ({ text }) => { ans.content = text || 'Consultando…'; const last = $('#iaMsgs .iaM.assistant:last-child'); if (last) { last.innerHTML = iaMd(ans.content); $('#iaMsgs').scrollTop = 1e9; } } });
       ans.content = r.text || ans.content;
     }
   } catch (e) {
