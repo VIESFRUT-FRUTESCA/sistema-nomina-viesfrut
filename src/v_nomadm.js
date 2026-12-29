@@ -57,8 +57,8 @@ function nomAdmExcel(rows0, anio, m, filtrado, area = 'ADMINISTRATIVA') {
 /* ---------- Firmas de responsabilidad ---------- */
 function naFirmas() { // orden pedido por el usuario: analista, Talento Humano, Contraloría, Gerencia General
   let g = DB.config.firmasNom || []; if (g.length === 3) g = [g[0], g[1], null, g[2]]; // lo guardado antes de añadir Contraloría
-  const us = id => DB.usuarios.find(u => u.perfil === id && estadoUsuario(u).ok)?.nombre || '', d = [['Elaborado por', USR && !USR.superusuario ? USR.nombre : us('ANALISTA'), 'Analista de nómina'], ['Revisado por', us('GRRHH'), 'Gerencia de Talento Humano'], ['Verificado por', '', 'Contraloría'], ['Aprobado por', us('GG'), 'Gerencia General']];
-  return d.map(([t, nom, cargo], i) => ({ t, nom: norm(g[i]?.nom ?? nom), cargo: g[i]?.cargo ?? cargo }));
+  const us = id => DB.usuarios.find(u => u.perfil === id && estadoUsuario(u).ok)?.nombre || '', d = [['Elaborado por', USR && !USR.superusuario ? USR.nombre : us('ANALISTA'), 'Analista de nómina'], ['Revisado por', us('GRRHH'), 'Gerencia de Talento Humano'], ['Verificado por', DB.personal.find(p => !esPasivo(p) && [p.subcargo, p.cargo].some(x => /^CONTRALOR/.test(norm(x || ''))))?.nombre || '', 'Contralor'], ['Aprobado por', us('GG'), 'Gerencia General']];
+  return d.map(([t, nom, cargo], i) => ({ t, nom: norm((i === 2 ? g[i]?.nom || null : g[i]?.nom) ?? nom), cargo: i === 2 && g[i]?.cargo === 'Contraloría' ? cargo : g[i]?.cargo ?? cargo })); // Contraloría: de la ficha de quien tiene el cargo CONTRALOR
 }
 function nomAdmPdf(rows, anio, m, filtrado, area = 'ADMINISTRATIVA') {
   const F = naFirmas(), TN = 'Nómina ' + area.toLowerCase();
