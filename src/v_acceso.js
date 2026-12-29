@@ -65,7 +65,7 @@ const PERF = () => perfilDe(USR);
 // Modificar una ficha ya registrada: solo Analista de nómina, Administrador y Gerencia de RRHH (el resto de perfiles con acceso solo ingresa personal nuevo).
 const PERF_EDITA_PERSONAL = ['ADMIN', 'ANALISTA', 'GRRHH'];
 const editaPersonal = () => !!USR?.superusuario || PERF_EDITA_PERSONAL.includes(PERF()?.id);
-function can(mod, act = 'ver') { const p = PERF(); if (!p) return false; if (mod === 'personal' && act === 'editar') return editaPersonal(); if (mod === 'bi') mod = 'registro'; if (mod === 'operativa' || mod === 'beneficios') return (p.permisos.nomina || []).includes({ ver: 'ver', editar: 'calcular', crear: 'calcular', cerrar: 'cerrar' }[act] || act); if (mod === 'administrativo') return !!p.verAdmin && (p.permisos.nomina || []).includes({ ver: 'ver', editar: 'calcular', crear: 'calcular', cerrar: 'cerrar' }[act] || act); return !!(p.permisos[mod] || []).includes(act) || !!(restrPerfil().permisos?.[mod] || []).includes(act); }
+function can(mod, act = 'ver') { const p = PERF(); if (!p) return false; if (mod === 'personal' && act === 'editar') return editaPersonal(); if (mod === 'prestamos') return verPrestamosMod(); if (mod === 'bi') mod = 'registro'; if (mod === 'operativa' || mod === 'beneficios') return (p.permisos.nomina || []).includes({ ver: 'ver', editar: 'calcular', crear: 'calcular', cerrar: 'cerrar' }[act] || act); if (mod === 'administrativo') return !!p.verAdmin && (p.permisos.nomina || []).includes({ ver: 'ver', editar: 'calcular', crear: 'calcular', cerrar: 'cerrar' }[act] || act); return !!(p.permisos[mod] || []).includes(act) || !!(restrPerfil().permisos?.[mod] || []).includes(act); }
 const esPriv = () => !!PERF()?.privilegiado;
 const verAdmin = () => !!PERF()?.verAdmin;
 function personaUsuario(u) { return IX.pByCed.get(u.cedula); }
@@ -463,6 +463,7 @@ function applyNav() {
   if (USR) { $('#ubPwd').onclick = () => cambiarClave(false); $('#ubOut').onclick = () => cerrarSesion(); if ($('#ubBk')) $('#ubBk').onclick = () => descargarRespaldo(); }
   const pend = USR && can('aprob', 'aprobar') ? (() => { const d = defaultPeriodo(); return unidadesSemana(d.anio, d.desde).filter(enScopeUnidad).filter(o => o.st.estado !== 'APROBADO').length; })() : 0;
   const ab = $('aside nav button[data-v="aprob"]'); if (ab) ab.innerHTML = `<i>✅</i>Aprobaciones${pend ? ` <span class="badge">${pend}</span>` : ''}`;
+  avisoSolicitudes();
 }
 let _idle = Date.now();
 ['click', 'keydown', 'mousemove'].forEach(ev => document.addEventListener(ev, () => { _idle = Date.now(); }, { passive: true }));
@@ -494,7 +495,7 @@ function applyPerms(v) {
   if (v === 'novedades') { if (!can('novedades', 'crear')) { const c = $('#nvAdd')?.closest('.card'); c && c.classList.add('hide'); } if (!can('novedades', 'editar')) hideSel(root, ['[data-del]']); }
   if (v === 'registro') { }
   if (v === 'personal') { if (!can('personal', 'crear')) hideSel(root, ['#pfNew']); if (!can('personal', 'editar')) { const l = $('#pfImp')?.closest('label'); l && l.classList.add('hide'); } }
-  if (v === 'descuentos') { if (!puedeOt('crear')) hideSel(root, ['#anAdd', '#rfN']); if (!can('descuentos', 'crear')) ['#prAdd', '#eAdd'].forEach(s => { const c = $(s)?.closest('.card'); c && c.classList.add('hide'); }); if (!can('descuentos', 'editar')) hideSel(root, ['[data-de]', '[data-ep]']); }
+  if (v === 'descuentos') { if (!puedeOt('crear')) hideSel(root, ['#anAdd', '#rfN']); if (!can('descuentos', 'crear')) ['#prAdd', '#eAdd'].forEach(s => { const c = $(s)?.closest('.card'); c && c.classList.add('hide'); }); if (!can('descuentos', 'editar')) hideSel(root, ['[data-de]']); }
   if (v === 'cargas') { if (!can('cargas', 'crear')) { const c = $('#cfAdd')?.closest('.card'); c && c.classList.add('hide'); const l = $('#cfImp')?.closest('label'); l && l.classList.add('hide'); } if (!can('cargas', 'editar')) { hideSel(root, ['[data-dc]', '#utClr']); $$('.utD,#utM').forEach(i => i.disabled = true); } }
   if (v === 'nomina') { if (!can('nomina', 'cerrar')) hideSel(root, ['#rsClose', '#rsOpen']); if (!can('nomina', 'calcular')) hideSel(root, ['#rsXls', '#rsPrint', '#nmXls', '#nmIess', '#ctXls', '[data-rol]']); }
   if (v === 'param') { if (!can('param', 'editar')) { $$('#prBody input,#prBody select,#prBody textarea').forEach(i => i.disabled = true); hideSel(root, ['#tAdd', '#flaAdd', '#lcAdd', '#loAdd', '[data-di]', '#pfRes']); } }

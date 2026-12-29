@@ -68,8 +68,17 @@ El supervisor del sector revisa y aprueba cada día por hacienda/empaque; lo obs
 - **Personal administrativo nuevo**: aparece una alerta 🔔 en el Rol administrativo y en Movilización hasta que se le asigne su condición (o «No aplica»).
 - Una semana cerrada no admite cambios: reábrala o elija otra semana del corte.
 - Las horas extras de la operativa suman en la semana y, desde el corte de diciembre 2026, también en el total del mes.
-- Las cuotas de préstamos y EPPs se aplican al **cerrar la semana**.
+- Las cuotas de préstamos y EPPs se aplican al **cerrar la semana** (en la administrativa, los préstamos con cuota mensual, al **cerrar el mes**).
 - Los anticipos de décimos y utilidades se registran aquí y se descuentan al pagar el beneficio.` },
+  { id: 'prestamos', t: 'Préstamos y anticipos', v: 'prestamos', x: `Menú **Nómina › Préstamos y anticipos**.
+1. **Nueva solicitud**: elija al colaborador (sus datos salen de la ficha), escriba monto, número de cuotas, primera cuota y motivo, y confirme el jefe inmediato. El sistema da un **código único** (ANT-año-número).
+2. **Registrar e imprimir**: sale el formulario VF-GTH-DOC lleno, original y copia, para la firma del colaborador. Al imprimirlo le llega la alerta al **jefe inmediato** (número rojo en el menú). Si el jefe no tiene usuario, elija «Otro», y cuando firme el papel regístrelo en la solicitud.
+3. El jefe pulsa **Doy mi consentimiento** y la solicitud pasa a la **Gerencia de Talento Humano**. En **Para evaluar con Gerencia** está el listado; «Imprimir listado» lo saca para revisarlo con Gerencia General.
+4. Al **Aprobar** se confirma monto, cuotas, semana de transferencia y primera cuota. El valor aparece en **Varios** del reporte de pago de esa semana y las cuotas quedan asentadas. Si cambia el monto o las cuotas, imprima otra vez para que firme.
+- **Operativa**: cuotas semanales, se descuentan al cerrar la semana. **Administrativa**: cuotas mensuales, se descuentan al cerrar el mes.
+- **Préstamos y saldos**: lo que debe cada persona, su cuota, el calendario de pagos y si todavía registra labores.
+- **Cargar control de préstamos (Excel)**: lee el archivo de control (pendientes, liquidados y lista de descuentos mensuales). Revise la vista previa y la cuota de cada uno y pulse **Cargar al sistema**. Se puede repetir: lo que ya existe se actualiza, no se duplica.
+- **Saldo completo a quien ya no trabaja**: al generar el pago de una semana, si la persona no registra labores ni novedades en la semana siguiente (o ya tiene fecha de salida), se le descuenta todo lo que debe, hasta donde alcance su pago. El rol de la semana muestra la lista: si alguien va a volver, pulse **Solo la cuota**. Si su área aún no carga labores de esa semana, queda **Por confirmar** y solo va la cuota.` },
   { id: 'nominas', t: 'Nóminas (consulta de meses cerrados)', v: 'nomina', x: `Menú **Nómina › Nóminas**. Pestañas: Nóminas mensuales (cerradas, operativas y administrativas), Nómina operativa del mes, Detalle semanal, Cálculo mensual y Liquidación de contratistas. Los meses en proceso se trabajan en Rol operativo y Rol administrativo; al cerrarse aparecen aquí.` },
   { id: 'beneficios', t: 'Beneficios sociales (décimos y bonificaciones)', v: 'beneficios', x: `Menú **Nómina › Beneficios sociales**. Pestañas: Décimo tercero, Décimo cuarto, Bonificaciones adicionales, Periodos y estado.
 - **Décimo tercero**: 1/12 de lo aportable al IESS de diciembre del año anterior a noviembre; se descuenta lo mensualizado en rol y los anticipos.
