@@ -342,7 +342,7 @@ function bsDecimo(B, tipo) {
       const b64 = await z.generateAsync({ type: 'base64', compression: 'DEFLATE' });
       ((DB.archivoBen = DB.archivoBen || {})[procKey(tipo, BS.anio)] = DB.archivoBen[procKey(tipo, BS.anio)] || []).push({ cod: R.cod, ts: P.cerrado, usr: USR?.usuario || '', nombre: `RESPALDO ${lbl} ${BS.anio} ${R.cod}.zip`, b64 });
     } catch (e) { console.warn('archivo', e); }
-    audit('Proceso de beneficio cerrado', `${lbl} ${BS.anio} · ${R.cod} · ${money(tot)}`); await saveNow(); toast('Proceso cerrado y respaldos archivados: ' + R.cod); await archivosBeneficio(P); renderBeneficios(); };
+    cbAuto(tipo.toUpperCase(), BS.anio); audit('Proceso de beneficio cerrado', `${lbl} ${BS.anio} · ${R.cod} · ${money(tot)}`); await saveNow(); toast('Proceso cerrado y respaldos archivados: ' + R.cod); await archivosBeneficio(P); renderBeneficios(); };
   if ($('#bpReopen')) $('#bpReopen').onclick = async () => { if (!await confirmar(`¿Reabrir ${lbl} ${BS.anio}? El cierre ${P.cod} quedará anulado y podrá corregir y volver a cerrar.`)) return;
     const R = (DB.respaldos || []).find(r => r.cod === P.cod); if (R) R.estado = 'ANULADO'; P.estado = 'ABIERTO'; delete DB.pagosBenef?.[procKey(tipo, BS.anio)]; audit('Proceso de beneficio reabierto', `${lbl} ${BS.anio} · ${P.cod}`); await saveNow(); renderBeneficios(); };
 }

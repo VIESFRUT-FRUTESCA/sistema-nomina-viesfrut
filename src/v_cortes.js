@@ -156,7 +156,7 @@ function renderCierres() {
   $$('[data-rsw]').forEach(b => b.onclick = () => { const s = +b.dataset.rsw, rows = calcRolSemanal(CTX.anio, s).map(CAMPOS_RSP); crearRespaldo('SEMANAL', CTX.anio, String(s), `Semana ${s} ${CTX.anio}`, rows, { fechaPago: addDays(weekRange(CTX.anio, s).fin, 5) }); save(); toast('Respaldo generado'); rr(); });
   if ($('#ciQ')) $('#ciQ').onclick = async () => { DB.config.quincenaPct = Math.max(0, Math.min(100, N($('#ciQp').value))) / 100; const rows = calcQuincena(CTX.anio, r.m); if (!rows.length) return toast('No hay personal de pago mensual');
     if (!await confirmar(`Generar la quincena de ${MESES[r.m - 1]}: ${rows.length} personas · ${money(sum(rows, x => x.liq))} (${fmt(DB.config.quincenaPct * 100, 0)}% del sueldo). Se descontará en la nómina de fin de mes.`)) return;
-    const R = crearRespaldo('QUINCENA', CTX.anio, String(r.m), `Quincena ${MESES[r.m - 1]} ${CTX.anio}`, rows, { fechaPago: r.qPago }); await saveNow(); toast(`Quincena generada: ${R.cod}`); rr(); };
+    const R = crearRespaldo('QUINCENA', CTX.anio, String(r.m), `Quincena ${MESES[r.m - 1]} ${CTX.anio}`, rows, { fechaPago: r.qPago }); cbAuto('ADM-QUI', CTX.anio, r.m); await saveNow(); toast(`Quincena generada: ${R.cod}`); rr(); };
   if ($('#ciF')) $('#ciF').onclick = async () => { const ab = e.ws.filter(s => !DB.cierres[wkKey(CTX.anio, s)]);
     if (ab.length && !await confirmar(`Hay ${ab.length} semana(s) sin cerrar (${ab.join(', ')}). Lo recomendable es cerrarlas primero. ¿Cerrar el mes de todos modos?`)) return;
     if (!e.q && !await confirmar('No se ha generado la quincena de este mes. ¿Continuar con el cierre?')) return;
