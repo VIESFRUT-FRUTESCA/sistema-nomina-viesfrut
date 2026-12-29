@@ -322,7 +322,7 @@ async function init() {
   if (!(CLOUD.on && CLOUD.ro)) { try { if (enteroEmpAut() | fixCal2027(DB) | migrarFIess(DB)) save(); setTimeout(() => { try { if (migrarHistCont()) save(); } catch (e) { console.warn(e); } }, 1500); } catch (e) { console.warn(e); } }
   if (!GH_MODE && !(CLOUD.on && CLOUD.ro)) { try { const nh = await asegurarNominasEntregadas(); if (nh) { setTimeout(() => toast(`Nóminas entregadas incorporadas: ${nh} meses (base SUBTOTAL APORTABLE)`, 5000), 2500); if (CLOUD.on) nubeProgramar(900); else save(); } } catch (e) { console.warn('nomHist', e); } }
   if (!GH_MODE && !(CLOUD.on && CLOUD.ro)) { const mz = aplicarMatriz(false); if (mz) reindex(); try { if (aplicarAltas()) { reindex(); save(); } } catch (e) { console.warn(e); } const nc = sincronizarCategoria(!!mz); if (nc) { reindex(); setTimeout(() => toast(`Fichas actualizadas con la categorización de la última nómina: ${nc}`, 5000), 3500); if (CLOUD.on) nubeProgramar(900); else save(); } if (mz) { reindex(); setTimeout(() => toast(`Listado de personal actualizado con la matriz de RRHH: ${mz.act} actualizados · ${mz.nue} nuevos · ${mz.mant} mantenidos activos`, 5000), 1200); if (CLOUD.on) nubeProgramar(800); else save(); } }
-  $$('aside nav button').forEach(b => b.onclick = () => go(b.dataset.v));
+  $$('aside nav button').forEach(b => b.onclick = () => { if (b.dataset.v === 'descuentos') OT.area = 'AMBAS'; go(b.dataset.v); });
   $('#themeBtn') && ($('#themeBtn').onclick = () => { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? '' : 'dark'; });
   $('#modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
   $('#appBtn').onclick = mostrarApp; $('#mApp').onclick = mostrarApp;

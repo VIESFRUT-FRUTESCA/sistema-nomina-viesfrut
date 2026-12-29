@@ -214,7 +214,7 @@ function saldosPrest(B, area = null) {
   $('#psE').onclick = () => { const an = +todayIso().slice(0, 4), ks = uniq(vis.flatMap(o => Object.keys(o.x.pagos || {}))).sort(); XL.write(`CONTROL DE PRESTAMOS ${an}.xlsx`, [{ name: 'PRESTAMOS', rows: [['RAZON', 'CODIGO', 'SEMANA', 'FINCA', 'CEDULA', 'NOMBRES', 'VALOR', 'SALDO INICIAL', 'PAGADO', 'SALDO', 'CUOTA', 'FRECUENCIA', 'SITUACION', 'ESTADO', ...ks.map(k => 'SEM ' + k.slice(5) + '-' + k.slice(0, 4))], ...vis.map(o => [o.x.razon, o.x.cod || '', o.x.semana, o.x.finca, o.x.cedula, o.x.nombre, N(o.x.valor), prestBase(o.x), r2(prestBase(o.x) - o.s), o.s, N(o.x.cuota), esPrMes(o.x) ? 'MENSUAL' : 'SEMANAL', o.st.t, o.e, ...ks.map(k => o.x.pagos?.[k] || '')])], widths: [14, 16, 10, 16, 12, 36] }]); };
 }
 function descPrestamos(B) {
-  if (DC.q) { FT['prest' + AREA_T] = { q: DC.q, c: {} }; DC.q = ''; }
+  if (DC.q) { FT['prest' + (enAmbas() ? 'T' : AREA_T)] = { q: DC.q, c: {} }; DC.q = ''; }
   B.innerHTML = '<div id="pmB"></div><div id="pmS"></div>'; const am = enAmbas(); prestMes($('#pmB'), am ? ['ADMINISTRATIVA', 'OPERATIVA'] : [AREA_T]); saldosPrest($('#pmS'), am ? 'AMBAS' : AREA_T);
 }
 
