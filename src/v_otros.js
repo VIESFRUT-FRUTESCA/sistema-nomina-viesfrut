@@ -5,8 +5,9 @@
    Descuentos: por persona, registro, fijos y cuotas, préstamos, EPPs.
    Todo termina en DB.movimientos (o en préstamos y EPPs), que ya leen los roles.
    ===================================================================== */
-const OT = { area: '', cl: 'ingreso', tab: { ingreso: 'mes', egreso: 'mes' }, todos: false, rub: '' }; // rub = cuenta elegida en el resumen
+const OT = { area: '', ult: 'ADMINISTRATIVA', cl: 'ingreso', tab: { ingreso: 'mes', egreso: 'mes' }, todos: false, rub: '' }; // rub = cuenta elegida en el resumen
 const enOtros = () => AD.host === 'otros';
+const enAmbas = () => enOtros() && OT.area === 'AMBAS'; // Registro del mes de las dos nóminas juntas, para revisar totales
 const clRub = () => enOtros() ? OT.cl : ''; // clase que se trabaja en pantalla; vacío = ambas (roles)
 const puedeOt = act => can('descuentos', act) || can('nomina', 'calcular'); // quien calcula la nómina conserva lo que ya hacía en «Rubros del mes»
 /* rango en el que un registro entra al rol: administrativa = mes calendario; operativa = semanas del corte */
@@ -17,23 +18,23 @@ const areaDeCed = ced => IX.pByCed.get(ced)?.nomina === 'ADMINISTRATIVA' ? 'ADMI
 const semCerrada = f => { const o = opInfo(f); return !!(DB.cierres?.[wkKey(o.anio, o.semana)] || respVig('SEMANAL', o.anio, String(o.semana))); };
 
 /* Desde los roles: «Rubros del mes» abre este menú con la nómina ya elegida */
-function irOtros(area, cl, tab) { if (!can('descuentos') || oculto('descuentos')) return false; OT.area = area; if (cl) OT.cl = cl; if (tab) OT.tab[OT.cl] = tab; go('descuentos'); return true; }
+function irOtros(area, cl, tab) { if (!can('descuentos') || oculto('descuentos')) return false; OT.ult = area; OT.area = tab ? area : 'AMBAS'; if (cl) OT.cl = cl; OT.tab[OT.cl] = tab || 'mes'; go('descuentos'); return true; }
 function irPrestamos(ced) { DC.q = ced; irOtros(areaDeCed(ced), 'egreso', 'prest'); }
 
 function renderOtros() {
-  if (!verAdmin()) OT.area = 'OPERATIVA'; if (!OT.area) OT.area = 'ADMINISTRATIVA';
-  AD.host = 'otros'; AREA_T = OT.area; adMesSel('an'); const op = AREA_T === 'OPERATIVA', ed = puedeOt('editar'), ing = OT.cl === 'ingreso';
-  const S = ing ? [['mes', 'Registro del mes'], ['col', 'Por persona'], ...(ed ? [['fijos', 'Fijos']] : []), ...(!op && ed ? [['movi', 'Movilización']] : []), ...(verFondos() ? [['fr', 'Fondos de reserva']] : [])]
+  if (!verAdmin()) OT.area = 'OPERATIVA'; if (!OT.area) OT.area = 'AMBAS'; if (OT.area !== 'AMBAS') OT.ult = OT.area;
+  AD.host = 'otros'; AREA_T = OT.ult; adMesSel('an'); const am = OT.area === 'AMBAS', op = am || AREA_T === 'OPERATIVA', soloOp = !am && op, ed = puedeOt('editar'), ing = OT.cl === 'ingreso';
+  const S = ing ? [['mes', 'Registro del mes'], ['col', 'Por persona'], ...(ed ? [['fijos', 'Fijos']] : []), ...(!soloOp && ed ? [['movi', 'Movilización']] : []), ...(verFondos() ? [['fr', 'Fondos de reserva']] : [])]
     : [['mes', 'Registro del mes'], ['col', 'Por persona'], ...(ed ? [['fijos', 'Fijos y cuotas']] : []), ['prest', 'Préstamos'], ['epp', 'EPPs y uniformes']];
-  if (!S.some(x => x[0] === OT.tab[OT.cl])) OT.tab[OT.cl] = 'mes'; const T = OT.tab[OT.cl];
-  const c = op && corteMes(RAD.anio, RAD.m), conRol = !['prest', 'epp', 'fr'].includes(T), e = conRol ? estadoRub(RAD.anio, RAD.m) : {};
+  if (!S.some(x => x[0] === OT.tab[OT.cl])) OT.tab[OT.cl] = 'mes'; const T = am ? 'mes' : OT.tab[OT.cl];
+  const c = op && corteMes(RAD.anio, RAD.m), conRol = !['prest', 'epp', 'fr'].includes(T), E = conRol ? (am ? ['ADMINISTRATIVA', 'OPERATIVA'] : [AREA_T]).map(a => ({ a, ...estadoRub(RAD.anio, RAD.m, a) })).map(x => ({ a: x.a, t: x.bloq || x.aviso || x.nota })).filter(x => x.t) : [];
   const seg = (attr, L, v) => `<div class="otSeg" role="group">${L.map(([k, l]) => `<button type="button" ${attr}="${k}" class="${v === k ? 'on' : ''}" aria-pressed="${v === k}">${l}</button>`).join('')}</div>`;
   $('#v-descuentos').innerHTML = `<h1 class="vt">Otros ingresos y descuentos</h1><p class="vs">Horas extras, bonificaciones, movilización, multas, préstamos y demás valores. Lo que registre aquí entra solo al rol de la nómina elegida.</p>
-   <div class="card noprint"><div class="row">${verAdmin() ? `<div class="f">Nómina${seg('data-ota', [['ADMINISTRATIVA', 'Administrativa'], ['OPERATIVA', 'Operativa']], AREA_T)}</div>` : ''}${adMesSel('an')}${op && c && conRol ? `<label class="f">Se aplica en<select id="anS">${optsSem(RAD.anio, RAD.m, semElegida(RAD.anio, RAD.m))}</select></label>` : ''}<div class="f">Qué va a registrar${seg('data-otc', [['ingreso', '＋ Ingresos'], ['egreso', '− Descuentos']], OT.cl)}</div></div>
-   ${e.bloq || e.aviso || e.nota ? `<div class="note" style="margin:8px 0 0">${esc(e.bloq || e.aviso || e.nota)}</div>` : ''}</div>
-   <div class="tabs2">${S.map(([k, l]) => `<button type="button" data-ott="${k}" class="${T === k ? 'on' : ''}">${l}</button>`).join('')}</div>${conRol && ed ? avisoRubros(RAD.anio, RAD.m) : ''}${!op && ed && T !== 'movi' ? avisoNuevos(RAD.anio, RAD.m) : ''}<div id="anB"></div>`;
+   <div class="card noprint"><div class="row">${verAdmin() ? `<div class="f">Nómina${seg('data-ota', [['AMBAS', 'Ambas'], ['ADMINISTRATIVA', 'Administrativa'], ['OPERATIVA', 'Operativa']], OT.area)}</div>` : ''}${adMesSel('an')}${op && c && conRol ? `<label class="f">${am ? 'Operativa: se aplica en' : 'Se aplica en'}<select id="anS">${optsSem(RAD.anio, RAD.m, semElegida(RAD.anio, RAD.m))}</select></label>` : ''}<div class="f">Qué va a registrar${seg('data-otc', [['ingreso', '＋ Ingresos'], ['egreso', '− Descuentos']], OT.cl)}</div></div>
+   ${E.map(x => `<div class="note" style="margin:8px 0 0">${am ? `<b>${nomP(x.a)}:</b> ` : ''}${esc(x.t)}</div>`).join('')}</div>
+   <div class="tabs2">${S.map(([k, l]) => `<button type="button" data-ott="${k}" class="${T === k ? 'on' : ''}">${l}</button>`).join('')}</div>${conRol && ed ? (am ? ['ADMINISTRATIVA', 'OPERATIVA'] : [AREA_T]).map(a => avisoRubros(RAD.anio, RAD.m, a)).join('') : ''}${!soloOp && ed && T !== 'movi' ? avisoNuevos(RAD.anio, RAD.m) : ''}<div id="anB"></div>`;
   const V = $('#v-descuentos'), B = $('#anB'); adMesBind('an'); if ($('#anS')) $('#anS').onchange = x => { AD.nsem = +x.target.value; reArea(); };
-  $$('[data-ota]', V).forEach(b => b.onclick = () => { OT.area = b.dataset.ota; reArea(); navPush(); }); $$('[data-otc]', V).forEach(b => b.onclick = () => { OT.cl = b.dataset.otc; reArea(); navPush(); }); $$('[data-ott]', V).forEach(b => b.onclick = () => { OT.tab[OT.cl] = b.dataset.ott; reArea(); navPush(); });
+  $$('[data-ota]', V).forEach(b => b.onclick = () => { OT.area = b.dataset.ota; if (OT.area === 'AMBAS') OT.tab[OT.cl] = 'mes'; reArea(); navPush(); }); $$('[data-otc]', V).forEach(b => b.onclick = () => { OT.cl = b.dataset.otc; reArea(); navPush(); }); $$('[data-ott]', V).forEach(b => b.onclick = () => { if (am && b.dataset.ott !== 'mes') OT.area = OT.ult; OT.tab[OT.cl] = b.dataset.ott; reArea(); navPush(); });
   bindAvisoRubros(V, reArea); bindNuevos(V);
   ({ mes: rubMes, col: otPersonas, fijos: rubFijos, movi: rubMovi, fr: renderFondos, prest: descPrestamos, epp: descEpps })[T](B); applyPerms('descuentos');
 }
