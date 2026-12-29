@@ -3166,7 +3166,7 @@ function renderCampo() {
   if ($('#icSave')) $('#icSave').onclick = () => guardarProg(false);
   if ($('#icCierre')) $('#icCierre').onclick = async () => { if (!await confirmar(`¿Cerrar las labores del ${fmtDate(IC.fecha)} en ${IC.hac}? Lo que está en pantalla es lo que se reporta y se PAGA del día. Después el administrador ya no podrá modificarlo (solo el Asistente o el Analista de nómina pueden reabrirlo para ajustes).`)) return; guardarProg(true); };
   if ($('#icReab')) $('#icReab').onclick = async () => { if (!reabreCampo()) return toast('Sin permiso para reabrir'); if (!await confirmar(`¿Reabrir las labores del ${fmtDate(IC.fecha)} en ${IC.hac}? El administrador podrá modificarlas de nuevo hasta un nuevo cierre.`)) return;
-    { const o = opInfo(IC.fecha); if (DB.cierres?.[wkKey(o.anio, o.semana)]) return toast(`La semana ${o.semana} está cerrada en nómina: reabra primero la semana`); }
+    if (semanaGuardada(IC.fecha)) return;
     const L = DB.labores.filter(l => l.f === IC.fecha && hacBase(l.hac) === IC.hac && l.cierreDia), Lp = L.filter(l => l.grp && l.grp.startsWith('CAM-'));
     DB.progDia = DB.progDia || {}; DB.progDia[pdKey(IC.fecha, IC.hac)] = { u: USR?.usuario || '', ts: new Date().toISOString(), reabierto: true, rows: Lp.map(l => ({ cargo: CARGOS.includes(l.cargoProg) ? l.cargoProg : (cargoNorm(personaDe(l)?.subcargo) || 'LOTERO'), ced: l.ced, nom: l.nom, cod: l.cod, cant: l.cant, lote: l.lote, pres: true, extra: !!l.extra, obsExtra: l.obsExtra || '', obsAl: l.obsAl || '' })) };
     const ids = new Set(Lp.map(l => l.id)); DB.labores = DB.labores.filter(l => !ids.has(l.id)); L.forEach(l => { delete l.cierreDia; });
@@ -3648,7 +3648,7 @@ function renderProcesoCosecha(p) {
     audit(ok ? 'Adicional de cosecha autorizado' : 'Adicional de cosecha rechazado', `${p.fecha} ${p.emp1} · ${a.nom} · ${a.motivo}`); toast(ok ? 'Adicional autorizado' : 'Adicional rechazado'); rr(); };
   $$('[data-ado]').forEach(b => b.onclick = () => autor(+b.dataset.ado, true));
   $$('[data-adr]').forEach(b => b.onclick = () => autor(+b.dataset.adr, false));
-  if (cerr) { if ($('#cxReab')) $('#cxReab').onclick = async () => { if (!await confirmar('¿Reabrir la cosecha de este proceso? Se eliminarán los registros de pago generados para volver a cerrarla.')) return; DB.labores = DB.labores.filter(l => l.grp !== 'COS-' + p.id); c.estado = 'EN CURSO'; audit('Cosecha reabierta', `${p.fecha} ${p.cuad} ${p.emp1}`); rr(); }; return; }
+  if (cerr) { if ($('#cxReab')) $('#cxReab').onclick = async () => { if (semanaGuardada(p.fecha)) return; if (!await confirmar('¿Reabrir la cosecha de este proceso? Se eliminarán los registros de pago generados para volver a cerrarla.')) return; DB.labores = DB.labores.filter(l => l.grp !== 'COS-' + p.id); c.estado = 'EN CURSO'; audit('Cosecha reabierta', `${p.fecha} ${p.cuad} ${p.emp1}`); rr(); }; return; }
   if (!edit) return;
   $('#cxC').onchange = e => { const old = c.contr; c.contr = e.target.value; c.palancas.forEach(pl => pl.filas.forEach(f => { if (!f.orig || f.orig === old) f.orig = c.contr; })); if (!c.palancas.length && c.contr) sugerirPalancas(p); c.estado = 'EN CURSO'; if (!c.inicio) c.inicio = new Date().toISOString(); rr(); };
   $('#cxRP').onchange = e => { c.ratioPlan = N(e.target.value); c.ratioFuente = 'ajustado manualmente'; rr(); };
@@ -4924,7 +4924,7 @@ function renderEmpaque() {
       pr.adic = pr.adic || []; pr.adic.push({ id: 'A' + Date.now(), ced, nom: w.p ? w.p.nombre : norm(w.nom), cod: $('#eadL').value, motivo: mot, estado: 'PENDIENTE', u: USR.usuario, ts: new Date().toISOString() });
       audit('Adicional de empaque registrado', `${pr.fecha} ${pr.cuad} · ${w.nom} · ${mot}`); save(); toast('Adicional registrado: pendiente de autorización'); rr(); };
   } }
-  if ($('#epCorr')) $('#epCorr').onclick = async () => { if (!await confirmar('¿Habilitar la corrección de este proceso cerrado? Quedará registrado en la auditoría.')) return; EP.corr = EP.pid; audit('Corrección de proceso cerrado habilitada', `${EP.fecha} ${EP.cuad}`); rr(); };
+  if ($('#epCorr')) $('#epCorr').onclick = async () => { if (semanaGuardada(EP.fecha)) return; if (!await confirmar('¿Habilitar la corrección de este proceso cerrado? Quedará registrado en la auditoría.')) return; EP.corr = EP.pid; audit('Corrección de proceso cerrado habilitada', `${EP.fecha} ${EP.cuad}`); rr(); };
   $('#epF').onchange = e => { EP.fecha = e.target.value; EP.grp = ''; rr(); };
   $('#epQ').onchange = e => { EP.cuad = e.target.value; EP.grp = ''; rr(); };
   $('#epE1').onchange = e => { EP.emp1 = e.target.value; rr(); };
@@ -5008,7 +5008,7 @@ function renderEmpaque() {
     EP.grp = grp; audit('Empaque registrado', `${EP.fecha} ${EP.cuad} ${EP.emp1}${proc.emp2 ? '→' + proc.emp2 : ''} · ${fmt0(T2.fis)} cajas (${fmt(T2.eq, 1)} eq. 43 lb) · ${n} personas · ${money(K2.total)}`); save(); toast(`Empaque registrado: ${n} personas · ${money(K2.total)}`); rr();
   };
   $$('[data-edg]').forEach(b => b.onclick = () => { cargarGrupo(b.dataset.edg); EP.auto = true; rr(); });
-  $$('[data-delg]').forEach(b => b.onclick = async () => {
+  $$('[data-delg]').forEach(b => b.onclick = async () => { if (semanaGuardada(EP.fecha)) return;
     if (!await confirmar('¿Eliminar todos los registros de empaque de este grupo?')) return; const k = b.dataset.delg;
     audit('Empaque eliminado', `${EP.fecha} ${EP.cuad} · ${k}`); DB.labores = DB.labores.filter(l => l.grp !== k); (DB.procesos || []).filter(x => x.grpEmp === k).forEach(x => { x.estado = 'ABIERTO'; x.grpEmp = ''; }); if (EP.grp === k) { EP.grp = ''; EP.asign = {}; EP.auto = false; } save(); rr();
   });
@@ -9263,7 +9263,7 @@ Datos que conviene tener completos: fecha de nacimiento, género, código de ocu
   { id: 'cosecha', t: 'Cosecha', v: 'cosecha', x: `Menú **Operativa › Cosecha**.
 - El proceso lo abre el jefe de empaque. El recibidor de fruta (anotadora de cinta) lo toma, elige el contratista, arma las palancas y al terminar registra el **ratio real** y los racimos del día.
 - Registro manual (sin proceso de empaque): racimos cosechados por cuadrilla; se reparten en partes iguales y el autorizado se calcula con los racimos por persona/día de Parámetros.
-- «Reabrir cosecha» elimina los pagos generados para volver a cerrarla.` },
+- «Reabrir cosecha» elimina los pagos generados para volver a cerrarla. No se puede si la semana ya está cerrada en nómina; lo mismo en Campo y Empaque.` },
   { id: 'novedades', t: 'Novedades (permisos, feriados, faltas)', v: 'novedades', x: `Menú **Operativa › Novedades**. Permisos médicos, calamidad doméstica, paternidad, feriados y faltas injustificadas. Se registran como labores administrativas y entran a la nómina del periodo. Las solicitudes pueden requerir aprobación.
 **Fondos de reserva** (Nómina › Otros ingresos y descuentos › Ingresos): cargue cada mes el archivo del IESS «Nómina de Solicitud de Acumulación». Con derecho y sin fecha de solicitud se paga en el rol; con fecha, en la planilla del IESS. Revise la vista previa y pulse **Aplicar**.` },
   { id: 'aprob', t: 'Aprobaciones', v: 'aprob', x: `Menú **Control › Aprobaciones** (el número rojo indica pendientes).
@@ -9622,7 +9622,10 @@ const areaAprob = l => (l._a === 'CAMPO' || l.cod === 'CO05A') ? 'CAMPO' : (l._a
 const unidadAprob = l => areaAprob(l) === 'EMPAQUE' ? (l.cc || hacBase(l.hac)) : hacBase(l.hac);
 const aprobKey = (area, fecha, unidad) => `${area}|${fecha}|${unidad}`;
 function estadoDia(area, fecha, unidad) { const r = (DB.aprob || {})[aprobKey(area, fecha, unidad)]; if (r) return r; if (DB.config.inicioAprob && fecha < DB.config.inicioAprob) return { estado: 'APROBADO', nombre: 'Carga histórica (antes del ' + fmtDate(DB.config.inicioAprob) + ')', u: 'sistema', ts: DB.config.inicioAprob + 'T00:00:00', hist: true }; return { estado: 'PENDIENTE' }; }
+/* lo guardado en una semana cerrada no se abre desde Campo, Cosecha ni Empaque: primero el superadministrador reabre la semana (pedido del usuario, 29/12/2026) */
+function semanaGuardada(fecha, silencioso) { if (!fecha || !semCerrada(fecha)) return false; if (!silencioso) toast(`La semana ${opInfo(fecha).semana} está cerrada en nómina y no se puede modificar. Solo el superadministrador puede reabrirla.`, 4500); return true; }
 async function puedeModificarDia(area, fecha, unidad, silencioso) {
+  if (semanaGuardada(fecha, silencioso)) return false;
   const st = estadoDia(area, fecha, unidad);
   if (st.estado !== 'APROBADO') return true;
   if (esPriv()) { if (silencioso || await confirmar(`El día ${fmtDate(fecha)} de ${unidad} (${area}) ya fue APROBADO por ${st.nombre || st.u}. Si continúa, el día vuelve a revisión del supervisor. ¿Continuar con la corrección?`)) { DB.aprob[aprobKey(area, fecha, unidad)] = { ...st, estado: 'REABIERTO', reab: USR.usuario, reabTs: new Date().toISOString() }; audit('Corrección en día aprobado', `${area} ${fecha} ${unidad}`); return true; } return false; }
