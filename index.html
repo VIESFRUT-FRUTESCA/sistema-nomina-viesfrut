@@ -4116,7 +4116,7 @@ function editPersona(ced, tab) {
   const nuevo = !ced, p0 = ced ? IX.pByCed.get(ced) : null;
   const p = p0 ? { ...p0 } : { nacionalidad: 'ECUATORIANA', empresa: 'VIESFRUT', nomina: 'OPERATIVA', horas: 1, sueldo: DB.config.sbu, d13: 'NO', d14: 'NO', fr: 'NO', estado: 'A', contrato: 'CONTRATO EVENTUAL', fIngresoReal: todayIso() };
   if (p0 && !p.fIngresoReal && p.fIngreso) p.fIngresoReal = p.fIngreso; // fichas antiguas sin fecha de ingreso real: se toma la del sistema
-  if (esEvDec(p)) p.d13 = p.d14 = 'SI'; // eventual o facturación: décimos en el rol
+  p.horas = N(p.horas) || 1; if (esEvDec(p)) p.d13 = p.d14 = 'SI'; // eventual o facturación: décimos en el rol
   const [ape, nom] = partirNombre(p);
   const fromData = k => uniq(DB.personal.map(x => x[k]).filter(Boolean)).sort();
   const ccEmpresa = uniq([...IX.haciendas, ...EMP_CC, ...fromData('cc').filter(c => !esContrCC(c))]).filter(c => verAdmin() || c !== 'ADMINISTRATIVO');
@@ -4156,10 +4156,10 @@ function editPersona(ced, tab) {
       ${FF('cargoFinca')}${FF('depto')}
       ${F('fIngresoReal', 'F. ingreso real (empezó a trabajar)', 'd')}${F('fIngreso', 'F. ingreso al sistema (pagos)', 'd')}
       ${F('contrato', 'Tipo de contrato', 'sel', ['CONTRATO EVENTUAL', 'CONTRATO INDEFINIDO', 'CONTRATO T PARCIAL', 'CONTRATO FACTURACIÓN', 'CONTRATO POR OBRA', 'CONTRATO DE TEMPORADA'])}
-      ${F('sueldo', 'Sueldo mensual $ (condición de pago)', 'n')}${FF('tipoPago')}${FF('banco')}${FF('tipoCuenta')}${FF('cuenta')}</div>`, 'p2')}
+      ${F('sueldo', 'Sueldo mensual $ (condición de pago)', 'n')}${F('horas', 'Jornada (1 = completa, 0,5 = medio tiempo)', 'n')}${FF('tipoPago')}${FF('banco')}${FF('tipoCuenta')}${FF('cuenta')}</div>`, 'p2')}
    ${paso(3, 'Datos del contrato', 'Se habilita para contrato indefinido o a tiempo parcial (afiliación IESS)', `<div class="fgrid">
       ${['regimen', 'nroContrato', 'fContrato', 'tipoRemun', 'relacionTrabajo', 'actSectorial', 'codSectorial'].map(FF).join('')}
-      ${F('horas', 'Jornada (1 = completa, 0,5 = medio tiempo)', 'n')}${F('fIess', 'F. aviso de entrada IESS (inicio del contrato)', 'd')}
+      ${F('fIess', 'F. aviso de entrada IESS (inicio del contrato)', 'd')}
       ${F('d13', '13ro: SI = mensualiza · NO = acumula', 'sel', ['SI', 'NO'])}${F('d14', '14to: SI = mensualiza · NO = acumula', 'sel', ['SI', 'NO'])}${F('fr', 'Fondo de reserva: SI = en rol · NO = IESS', 'sel', ['SI', 'NO'])}</div>
       <div id="hcBox"></div>
       <div class="small" style="font-weight:700;margin:12px 0 4px">Vacaciones y beneficios sociales</div><div class="fgrid">${F('vacTomados', 'Días de vacaciones tomados (acumulado)', 'n')}${F('vacSaldoIni', 'Saldo inicial de vacaciones (días, migración)', 'n')}${F('vacUltimas', 'Últimas vacaciones (fecha de regreso)', 'd')}</div>
@@ -4248,8 +4248,9 @@ function editPersona(ced, tab) {
         const ed = fd.fNac && fd.fIngresoReal ? edadA(fd.fNac, fd.fIngresoReal) : null; if (ed != null && ed < 15 && falta('La edad al ingreso es menor a 15 años: revise la fecha de nacimiento.', 'p2')) return;
         if (fd.nomina === 'ADMINISTRATIVA' && !verAdmin()) return err('Su perfil no puede registrar personal administrativo.', 'p2');
         fd.fIngreso = fd.fIngreso || p.fIngreso || fd.fIngresoReal || fd.fIess; if (conContrato(fd.contrato) && fd.fIngreso) fd.fIess = fd.fIngreso; if (!fd.fIngresoReal) fd.fIngresoReal = fd.fIngreso; // F. ingreso al sistema = F. IESS; la F. real solo cambia si es distinta
-        if (conContrato(fd.contrato)) { fd.horas = N(fd.horas) || 1; fd.sueldo = N(fd.sueldo); fd.vacTomados = fd.vacTomados === '' ? '' : N(fd.vacTomados); fd.vacSaldoIni = fd.vacSaldoIni === '' ? '' : N(fd.vacSaldoIni); if ((!(fd.sueldo > 0) || !fd.fIess) && falta('Paso 3: falta el sueldo o la fecha de aviso de entrada al IESS (los beneficios se calculan con esos datos).', 'p3')) return; }
-        else Object.assign(fd, { horas: N(p.horas) || 1, sueldo: N(fd.sueldo) || N(p.sueldo) || DB.config.sbu, d13: 'NO', d14: 'NO', fr: 'NO', fIess: '' }, esEvDec(fd) ? { d13: 'SI', d14: 'SI', decExc: null } : {});
+        fd.horas = N(fd.horas) || 1; if ((fd.horas < 0 || fd.horas > 1) && fd.horas !== N(p0?.horas)) return err('Jornada: escriba 1 para jornada completa o una fracción (0,5 = medio tiempo). No van las horas del día.', 'p2');
+        if (conContrato(fd.contrato)) { fd.sueldo = N(fd.sueldo); fd.vacTomados = fd.vacTomados === '' ? '' : N(fd.vacTomados); fd.vacSaldoIni = fd.vacSaldoIni === '' ? '' : N(fd.vacSaldoIni); if ((!(fd.sueldo > 0) || !fd.fIess) && falta('Paso 3: falta el sueldo o la fecha de aviso de entrada al IESS (los beneficios se calculan con esos datos).', 'p3')) return; }
+        else Object.assign(fd, { sueldo: N(fd.sueldo) || N(p.sueldo) || DB.config.sbu, d13: 'NO', d14: 'NO', fr: 'NO', fIess: '' }, esEvDec(fd) ? { d13: 'SI', d14: 'SI', decExc: null } : {});
         fd.fIngreso = fd.fIngreso || p.fIngreso || fd.fIngresoReal;
         fd.pctDiscap = fd.pctDiscap === '' || fd.pctDiscap == null ? '' : N(fd.pctDiscap);
         ['estadoCivil', 'nivelEstudios', 'tipoVivienda', 'provincia', 'canton', 'parroquia', 'lugarNac', 'subcargo'].forEach(k => { if (fd[k]) fd[k] = norm(fd[k]); });
@@ -8941,7 +8942,7 @@ Cortes 2026: ene 1–4, feb 5–8, mar 9–12, abr 13–17, may 18–21, jun 22�
   { id: 'personal', t: 'Personal: crear, editar y dar de baja', v: 'personal', x: `Menú **Nómina › Personal**. Use los filtros bajo cada encabezado; clic en una fila abre la ficha.
 **Crear colaborador** (botón de nuevo colaborador): el asistente va por pasos.
 - Paso 1: tipo y número de identificación, apellidos y nombres completos, género, cargo y centro de costo (contratistas: elegir el contratista).
-- Paso 2: fecha de nacimiento, fecha de ingreso real, tipo de contrato, sueldo y jornada (horas), décimos/fondos en rol (SI/NO), forma de pago y cuenta.
+- Paso 2: fecha de nacimiento, fecha de ingreso real, tipo de contrato, sueldo y **jornada** (1 = completa, 0,5 = medio tiempo; está en «Empresa, ingreso y pago» para todos los contratos y el pago es sueldo × jornada), décimos/fondos en rol (SI/NO), forma de pago y cuenta.
 - **La nómina no se elige**: al seleccionar el sub cargo, la matriz de cargos llena el cargo y la nómina (OPERATIVA o ADMINISTRATIVA) y pone las condiciones de esa nómina para el 13ro y 14to. Una modalidad distinta pide el motivo. En las dos nóminas, el personal con contrato **eventual** o de **facturación** lleva siempre el 13ro y 14to en el rol (SI), sin excepción. En la operativa salen separados dentro de lo ganado por labores: baja el subsidio y el total a recibir no cambia.
 - **⚖ Revisar nómina según matriz**: compara todas las fichas activas con la matriz, muestra las diferencias y aplica solo lo que se marque.
 - Al elegir el sub cargo se habilitan los pasos siguientes en cascada. Si faltan datos el sistema avisa y permite guardar.
