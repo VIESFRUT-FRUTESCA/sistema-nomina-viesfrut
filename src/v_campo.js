@@ -193,7 +193,7 @@ function sugerido(hac, cargo, p, cod) {
 /* Programa del día = PLAN (DB.progDia, no se paga). Solo el «Cierre de labores» crea las labores que van a pago. */
 const pdKey = (f, hac) => f + '|' + hac;
 /* ajustes en programas cerrados: solo Asistente y Analista de nómina (y el superusuario) */
-const reabreCampo = () => !!(USR?.superusuario || ['ASIST_NOM', 'ANALISTA'].includes(PERF()?.id || USR?.perfil));
+const reabreCampo = () => reabreDia();
 const progDiaDe = (f, hac) => (DB.progDia || {})[pdKey(f, hac)] || null;
 /* programas guardados de días anteriores que no se cerraron (bloquean el programa de los días siguientes) */
 function pendientesAntes(hac, f) { return Object.entries(DB.progDia || {}).filter(([k, v]) => { const [d, h] = k.split('|'); return h === hac && d < f && (v.rows || []).some(r => r.pres && r.cod) && !cierreCampoDe(d, h); }).map(([k]) => k.split('|')[0]).sort(); }

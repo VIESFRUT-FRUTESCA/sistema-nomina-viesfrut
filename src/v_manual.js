@@ -32,7 +32,7 @@ Datos que conviene tener completos: fecha de nacimiento, género, código de ocu
 2. El sistema propone al personal de la hacienda en su labor con el hectareaje sugerido (según la frecuencia y el tarifario).
 3. Ajuste cantidades, quite o agregue personas y pulse **Registrar**.
 - La tarifa sale del tarifario de Parámetros; la labor entra al rol semanal de cada trabajador.
-- Una semana **cerrada** no se puede modificar; para corregir hay que reabrirla (solo el superadministrador, con motivo).` },
+- Una semana **cerrada** no se puede modificar; para corregir hay que reabrirla (administrador o superadministrador, con motivo). Con la semana abierta, el Asistente y el Analista de nómina pueden reabrir el día en Campo, Cosecha y Empaque.` },
   { id: 'empaque', t: 'Empaque: procesos y cajas', v: 'empaque', x: `Menú **Operativa › Empaque**.
 1. Empaque y responsables.
 2. Fecha, empacadora, empresa, proceso y cajas por tipo (ajustadas a 43 lb).
@@ -49,7 +49,7 @@ Datos que conviene tener completos: fecha de nacimiento, género, código de ocu
 El supervisor del sector revisa y aprueba cada día por hacienda/empaque; lo observado vuelve al analista para corregir; la Gerencia de RRHH aprueba la nómina semanal para pago. Una nómina devuelta debe corregirse y cerrarse otra vez.` },
   { id: 'roloper', t: 'Rol operativo: semana y mes', v: 'operativa', x: `Menú **Operativa › Rol operativo**. Pestañas: Pagos semanales, Roles semanales, Resumen, Bancos, Conciliación, Otros ingresos y descuentos, Décimos y beneficios, Personal operativo.
 **Cerrar la semana**: revise el rol (ingreso, IESS, préstamos, EPPs, líquido) y pulse **Cerrar semana**. Se aplican las cuotas y se guarda el respaldo de pago. Archivos: Banco Pichincha, Cooperco, cheques.
-**Reabrir semana**: solo el superadministrador, indicando el motivo; recuerde volver a cerrarla.
+**Reabrir semana**: el administrador o el superadministrador, indicando el motivo; recuerde volver a cerrarla.
 **Cerrar el mes**: en «Resumen/Nómina operativa del mes» pulse **Cerrar mes y guardar respaldo** (avisa si quedan semanas abiertas). La conciliación compara lo calculado con la nómina entregada.` },
   { id: 'roladm', t: 'Rol administrativo', v: 'administrativo', x: `Menú **Administrativo › Rol administrativo** (solo perfiles con acceso a la nómina administrativa). Pestañas: Roles del mes (en proceso), Quincena, Otros ingresos y descuentos, Décimos y beneficios, Personal administrativo.
 1. En **Otros ingresos y descuentos** registre los ingresos y descuentos: uno por uno, con la **plantilla de Excel** o cargando el libro de la nómina administrativa. En **Fijos y cuotas** se guardan los que se repiten (subsidios, pensión, préstamos en cuotas) y en **Movilización** la condición de cada cargo o persona: **local** o **provincial** (tarifa por día hábil del corte de pago, sin feriados, vacaciones ni permisos) o **fija mensual**. Los festivos se registran en Parámetros › Calendario de pagos: en el mes pulse **Ver días y festivos** y luego el día para registrar, **trasladar** o quitar un festivo. Los días hábiles cambian al instante y, si la movilización ya estaba incorporada en un mes abierto, el rol se corrige solo; ahí se ve la cuenta de días hábiles del corte. Pulse **Incorporar ahora** para llevarlos al mes: puede repetirlo, no duplica.
@@ -88,7 +88,7 @@ El supervisor del sector revisa y aprueba cada día por hacienda/empaque; lo obs
   { id: 'beneficios', t: 'Beneficios sociales (décimos y bonificaciones)', v: 'beneficios', x: `Menú **Nómina › Beneficios sociales**. Pestañas: Décimo tercero, Décimo cuarto, Bonificaciones adicionales, Periodos y estado.
 - **Décimo tercero**: 1/12 de lo aportable al IESS de diciembre del año anterior a noviembre; se descuenta lo mensualizado en rol y los anticipos.
 - **Décimo cuarto**: SBU × días × jornada ÷ 360, de marzo a febrero (región Costa).
-- Proceso: **abrir** (borrador para validar) → revisar → **cerrar**. Al cerrar se guarda un respaldo con código y un ZIP por empresa: archivo SUT, planilla, Banco Pichincha, Cooperco, cheques, resumen y asiento contable. Reabrir anula el cierre y solo lo hace el superadministrador.
+- Proceso: **abrir** (borrador para validar) → revisar → **cerrar**. Al cerrar se guarda un respaldo con código y un ZIP por empresa: archivo SUT, planilla, Banco Pichincha, Cooperco, cheques, resumen y asiento contable. Reabrir pide un motivo y lo hacen el superadministrador o la Gerencia de Talento Humano; los valores del cierre se conservan y se pueden restaurar.
 - Bonificaciones: se generan como movimientos BONIFICACION y salen en la columna BONIFICACION de la nómina.` },
   { id: 'cargas', t: 'Cargas familiares y utilidades', v: 'cargas', x: `Menú **Nómina › Cargas y utilidades**. Registre las cargas familiares (hijos, cónyuge; con fecha de nacimiento y discapacidad). Utilidades: 15% (10% por días trabajados y 5% por días × cargas familiares).` },
   { id: 'reportes', t: 'Reportes de nómina', v: 'reportes', x: `Menú **Nómina › Reportes de nómina**. Elija año, semana o mes rápido, empresa y centro de costo (los filtros aplican a todos los reportes).
@@ -108,7 +108,7 @@ El supervisor del sector revisa y aprueba cada día por hacienda/empaque; lo obs
 - Solo lee información: no modifica datos. Para cambios indica la pantalla donde hacerlo.
 - Respeta los permisos del usuario: quien no tiene acceso a la nómina administrativa no recibe esos datos.
 - Ejemplos: «¿Cuánto se pagó la semana 49 por hacienda?», «¿Qué semanas de diciembre faltan cerrar?», «Ficha de Aguilera Byron», «¿Cómo cierro la quincena?».` },
-  { id: 'problemas', t: 'Problemas frecuentes', v: '', x: `- **No me deja editar labores de una semana**: la semana está cerrada; el superadministrador debe reabrirla (con motivo) y luego volver a cerrarla.
+  { id: 'problemas', t: 'Problemas frecuentes', v: '', x: `- **No me deja editar labores de una semana**: la semana está cerrada; el administrador o el superadministrador debe reabrirla (con motivo) y luego volver a cerrarla.
 - **La nómina del mes no cuadra con la entregada**: revise Rol operativo › Conciliación (lista las diferencias por persona).
 - **Falta una persona en el rol**: verifique que su ficha esté activa, con fecha de ingreso y en la empresa/centro de costo correctos, y que tenga labores registradas en la semana.
 - **El sistema no carga / “sin sesión”**: vuelva a ingresar; si persiste, el proyecto de Supabase puede estar pausado.

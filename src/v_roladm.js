@@ -140,7 +140,7 @@ function verRolAdmin(r, done) {
    <div class="row" style="margin-top:12px;justify-content:flex-end">${r.cerrado ? '<span class="small muted" style="margin-right:auto">🔒 Mes cerrado: valores guardados. Para cambiarlos hay que reabrir el mes.</span>' : ''}<button class="btn" id="rvNov" ${r.cerrado ? 'hidden' : ''}>＋ Novedad</button><button class="btn" id="rvPr">🖨 Imprimir</button><button class="btn" id="rvCl">Cerrar</button><button class="btn pri" id="rvOk" ${r.cerrado ? 'hidden' : ''}>Guardar ajustes</button></div>`, b => {
     $('#rvCl').onclick = closeModal; $('#rvPr').onclick = () => imprimirRoles([rolAdminHTML(r, RAD.anio, RAD.m)], `ROL ${r.nom}`);
     $('#rvNov').onclick = () => { closeModal(); novedadRolAdmin(r, done); };
-    $$('[data-mx]', b).forEach(x => x.onclick = async () => { if (!await confirmar('¿Eliminar esta novedad?')) return; DB.movimientos = DB.movimientos.filter(m => m.id !== x.dataset.mx); save(); closeModal(); done(); });
+    $$('[data-mx]', b).forEach(x => x.onclick = async () => { if (bonoCerrado(r.mvL.find(m => m.id === x.dataset.mx))) return; if (!await confirmar('¿Eliminar esta novedad?')) return; DB.movimientos = DB.movimientos.filter(m => m.id !== x.dataset.mx); save(); closeModal(); done(); });
     $('#rvOk').onclick = () => { const d = N($('#rvD').value), q = N($('#rvQ').value), nv = { ...o };
       if (d !== r.dias || o.dias != null) nv.dias = Math.max(0, Math.min(30, d)); if (Math.abs(q - (r.eg['ANTICIPO QUINCENA'] || 0)) > 0.004 || o.quincena != null) nv.quincena = q;
       ov[r.ced] = nv; audit('Ajuste rol administrativo', `${r.nom} · ${MESES[RAD.m - 1]} ${RAD.anio} · días ${nv.dias ?? '-'} · quincena ${nv.quincena ?? '-'}`); save(); closeModal(); done(); };
