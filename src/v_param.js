@@ -266,6 +266,7 @@ const VIEWS = { administrativo: renderAdministrativo, operativa: renderOperativa
 let CUR = 'dash';
 function go(v) {
   if (!USR) return; if (!can(v) || oculto(v)) v = primeraVista();
+  if (v === 'descuentos' && CUR !== v) OT.area = 'AMBAS';
   CUR = v; $$('aside nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   document.body.classList.remove('navon'); const nb = $(`aside nav button[data-v="${v}"]`); if ($('#mview')) $('#mview').textContent = nb ? nb.textContent.trim() : '';
   $$('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
@@ -275,7 +276,7 @@ function go(v) {
 }
 /* ===== Navegación atrás / adelante (vistas y pestañas) ===== */
 const NAVH = { pila: [], i: -1, mov: false };
-function navSnap() { return { v: CUR, nm: NM.modo, ad: { ...AD.tabs }, bs: BS.tab, ot: { area: OT.area, cl: OT.cl, tab: { ...OT.tab } } }; }
+function navSnap() { return { v: CUR, nm: NM.modo, ad: { ...AD.tabs }, bs: BS.tab, ot: { cl: OT.cl, tab: { ...OT.tab } } }; }
 function navPush() {
   if (NAVH.mov || !CUR) return; const s = navSnap(), cur = NAVH.pila[NAVH.i];
   if (cur && JSON.stringify(cur) === JSON.stringify(s)) return navBtns();
@@ -283,7 +284,7 @@ function navPush() {
 }
 function navIr(d) {
   const j = NAVH.i + d; if (j < 0 || j >= NAVH.pila.length) return; NAVH.i = j; const s = NAVH.pila[j];
-  NM.modo = s.nm; Object.assign(AD.tabs, s.ad); BS.tab = s.bs; if (s.ot) Object.assign(OT, { area: s.ot.area, cl: s.ot.cl, tab: { ...s.ot.tab } }); closeModal();
+  NM.modo = s.nm; Object.assign(AD.tabs, s.ad); BS.tab = s.bs; if (s.ot) Object.assign(OT, { area: 'AMBAS', cl: s.ot.cl, tab: { ...s.ot.tab } }); closeModal();
   NAVH.mov = true; try { go(s.v); } finally { NAVH.mov = false; } navBtns();
 }
 function navNombre(s) { const b = s && $(`aside nav button[data-v="${s.v}"]`); return b ? b.textContent.trim() : ''; }
