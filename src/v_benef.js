@@ -64,7 +64,7 @@ function calcDecimo(tipo, anio, opt = {}) {
   return { P, meses, est, sinH, abiertos, reing: [...reing.values()], repL: [...repL].map(([ced, nom]) => ({ ced, nom })), excl: [...excl].filter(c => !acc.has(c)).length, rows: [...acc.values()].map(a => {
     const p = IX.pByCed.get(a.ced), dev = tipo === 'd13' ? a.base / 12 : sbu * Math.min(360, a.dias * (a.horas || 1)) / 360;
     const ant = sum(DB.movimientos.filter(m => m.ced === a.ced && m.tipo === antT && m.fecha >= P.ini && m.fecha <= P.pago), m => N(m.valor)) + sum((DB.anticiposBen?.[`${tipo}-${anio}`] || []).filter(x => x.ced === a.ced), x => N(x.valor));
-    const mens = (tipo === 'd13' ? p?.d13 : p?.d14) === 'SI';
+    const mens = decTxt(p, tipo) === 'SI';
     const neto = r2(Math.max(0, dev - a.pagRol - ant)), pag = N(pagados[a.ced]);
     const mp = medioPago(p?.tipoPago);
     return { ...a, p, dev: r2(dev), ant: r2(ant), mens, neto, pagado: pag, pend: r2(Math.max(0, neto - pag)), banco: p?.tipoPago || '', cta: p?.cuenta && p.cuenta !== '0' ? p.cuenta : '', ...mp, activo: p && !esPasivo(p) };
@@ -199,7 +199,7 @@ function validarDecimo(tipo, anio, filas) {
       const mens = String(r.d13 || '').toUpperCase() === 'SI';
       if (tipo === 'd13' && iess > 0 && mens && Math.abs(N(r.v13) - aport / 12) > 0.05) O('REVISAR', '13ro mensualizado ≠ 1/12', k, r, `Pagado en rol ${fmt(N(r.v13))} vs 1/12 del subtotal aportable ${fmt(aport / 12)}.`, r2(N(r.v13) - aport / 12));
       if (tipo === 'd13' && iess > 0 && !mens && N(r.v13) > 0.01) O('REVISAR', '13ro pagado en rol sin mensualizar', k, r, `Registra 13ro en rol ${fmt(N(r.v13))} pero la nómina no lo marca como mensualizado; se descuenta del pago.`, N(r.v13));
-      if (p && tipo === 'd13' && (p.d13 === 'SI') !== mens && k === meses.filter(x => est[x] === 'CERRADA').slice(-1)[0]) O('REVISAR', 'Mensualización distinta en Personal', k, r, `Personal dice ${p.d13 || 'NO'}; la última nómina dice ${mens ? 'SI' : 'NO'}.`);
+      if (p && tipo === 'd13' && (decTxt(p, 'd13') === 'SI') !== mens && k === meses.filter(x => est[x] === 'CERRADA').slice(-1)[0]) O('REVISAR', 'Mensualización distinta en Personal', k, r, `Personal dice ${decTxt(p, 'd13') || 'NO'}; la última nómina dice ${mens ? 'SI' : 'NO'}.`);
       if (!p && iess > 0 && !noPers.has(r.ced) && noPers.add(r.ced)) O('REVISAR', 'No está en Personal', k, r, 'La cédula de la nómina no existe en el registro de Personal (sin datos de pago ni ocupación).');
       if (aport > 0) { const s = presencia.get(r.ced) || []; s.push(k); presencia.set(r.ced, s); }
       det.push([k, est[k], r.emp, r.nomina + ' · ' + String(r.contrato || '').replace('CONTRATO ', ''), r.ced, r.nombre, r.cargo, horas, dias, N(r.sueldo), aport, iess, null, null, mens ? 'SI' : 'NO', N(r.v13), aport > 0 ? 'SI' : 'NO']);

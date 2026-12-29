@@ -4,16 +4,16 @@
    generales (13ro y 14to). Un cargo de la matriz puede tener su propia
    condición (r.d13 / r.d14) y una persona su excepción documentada (p.decExc).
    ===================================================================== */
-const COND_NOM_DEF = { OPERATIVA: { d13: 'SI', d14: 'SI' }, ADMINISTRATIVA: { d13: 'NO', d14: 'NO', e13: 'SI', e14: 'SI' } }; // e13/e14 = administrativos con contrato eventual o facturación · // NO = acumula · SI = mensualiza · '' = según cada ficha
+const COND_NOM_DEF = { OPERATIVA: { d13: 'SI', d14: 'SI' }, ADMINISTRATIVA: { d13: 'NO', d14: 'NO' } }; // administrativos con contrato eventual o facturación: siempre SI (esEvAdm) · NO = acumula · SI = mensualiza · '' = según cada ficha
 const COND_OPC = [{ v: 'NO', l: 'Se acumula' }, { v: 'SI', l: 'Se mensualiza' }, { v: '', l: 'Según cada ficha' }];
 const COND_PAGO = { OPERATIVA: 'Semanal, por labores registradas; la última semana del corte se paga a fin de mes', ADMINISTRATIVA: 'Mensual, sueldo fijo con anticipo de quincena' };
 const condNomina = n => ({ ...(COND_NOM_DEF[n] || { d13: '', d14: '' }), ...(DB.config.condNomina?.[n] || {}) });
 const esEvAdm = p => norm(p?.nomina) === 'ADMINISTRATIVA' && /EVENTUAL|FACTURACI/.test(norm(p?.contrato)); // administrativo eventual o por facturación: décimos pagados en el rol
 const pagaDecRol = p => esAfiliado(p) || esEvAdm(p);
-const condCargo = (mz, contrato) => { const g = condNomina(mz.n); if (contrato && !conContrato(contrato)) return esEvAdm({ nomina: mz.n, contrato }) ? { d13: g.e13 || '', d14: g.e14 || '' } : { d13: '', d14: '' }; return { d13: mz.d13 || g.d13, d14: mz.d14 || g.d14 }; };
+const condCargo = (mz, contrato) => { const g = condNomina(mz.n); if (contrato && !conContrato(contrato)) return esEvAdm({ nomina: mz.n, contrato }) ? { d13: 'SI', d14: 'SI' } : { d13: '', d14: '' }; return { d13: mz.d13 || g.d13, d14: mz.d14 || g.d14 }; };
 const condTxt = v => v === 'NO' ? 'se acumula' : v === 'SI' ? 'se mensualiza' : 'según ficha';
 const condPar = c => c.d13 === c.d14 ? `13ro y 14to: ${c.d13 === 'NO' ? 'se acumulan' : c.d13 === 'SI' ? 'se mensualizan' : 'según cada ficha'}` : `13ro: ${condTxt(c.d13)} · 14to: ${condTxt(c.d14)}`;
-const condDif = (p, mz) => { const c = condCargo(mz, p.contrato); return ['d13', 'd14'].filter(k => c[k] && (p[k] || 'NO') !== c[k]); };
+const condDif = (p, mz) => { if (esEvAdm({ nomina: mz.n, contrato: p.contrato })) return []; const c = condCargo(mz, p.contrato); return ['d13', 'd14'].filter(k => c[k] && (p[k] || 'NO') !== c[k]); };
 const mzIndice = () => mzAll().map(r => ({ r, s: norm(r.s), s1: norm(r.s).replace(/S$/, ''), c: norm(r.c) }));
 /* Fila de la matriz que corresponde a la persona. n = nómina que debe tener; mz = sub cargo; por = motivo si hay que revisarla a mano */
 const MZ_FIRME = ['ANOTADORA DE CINTA']; // RRHH: siempre administrativa, aunque el cargo registrado sea operativo
@@ -121,14 +121,14 @@ function subcargoNomHTML(cc, contr, sub, nom) {
 }
 /* Parámetros › Configuración: condiciones generales por nómina */
 function condNominaHTML() {
-  const R = revisarNomina(), f = n => { const c = condNomina(n), s = k => `<select data-cn="${n}" data-f="${k}" aria-label="${/13/.test(k) ? 'Décimo tercero' : 'Décimo cuarto'} ${n}${k[0] === 'e' ? ' eventual' : ''}">${COND_OPC.map(o => opt(o.v, o.l, o.v === c[k])).join('')}</select>`, es = mzAll().filter(r => r.n === n && (r.d13 || r.d14)).length;
-    return `<tr><td><b>${n}</b></td><td class="wrap">${COND_PAGO[n]}</td><td>${s('d13')}</td><td>${s('d14')}</td><td class="n">${fmt0(DB.personal.filter(p => !esPasivo(p) && p.nomina === n && !esEvAdm(p)).length)}</td><td class="n">${fmt0(R.dec.filter(x => x.mz.n === n && !(n === 'ADMINISTRATIVA' && esEvAdm({ nomina: n, contrato: x.p.contrato }))).length)}</td><td class="n">${es}</td></tr>` + (n !== 'ADMINISTRATIVA' ? '' : `<tr><td><b>${n}</b><div class="small">contrato eventual o facturación</div></td><td class="wrap">Mensual; décimos pagados en el rol</td><td>${s('e13')}</td><td>${s('e14')}</td><td class="n">${fmt0(DB.personal.filter(p => !esPasivo(p) && esEvAdm(p)).length)}</td><td class="n">${fmt0(R.dec.filter(x => x.mz.n === n && esEvAdm(x.p)).length)}</td><td></td></tr>`); };
+  const R = revisarNomina(), f = n => { const c = condNomina(n), s = k => `<select data-cn="${n}" data-f="${k}" aria-label="${/13/.test(k) ? 'Décimo tercero' : 'Décimo cuarto'} ${n}">${COND_OPC.map(o => opt(o.v, o.l, o.v === c[k])).join('')}</select>`, es = mzAll().filter(r => r.n === n && (r.d13 || r.d14)).length;
+    return `<tr><td><b>${n}</b></td><td class="wrap">${COND_PAGO[n]}</td><td>${s('d13')}</td><td>${s('d14')}</td><td class="n">${fmt0(DB.personal.filter(p => !esPasivo(p) && p.nomina === n && !esEvAdm(p)).length)}</td><td class="n">${fmt0(R.dec.filter(x => x.mz.n === n && !(n === 'ADMINISTRATIVA' && esEvAdm({ nomina: n, contrato: x.p.contrato }))).length)}</td><td class="n">${es}</td></tr>` + (n !== 'ADMINISTRATIVA' ? '' : `<tr><td><b>${n}</b><div class="small">contrato eventual o facturación</div></td><td class="wrap">Mensual; décimos pagados en el rol</td><td><b>En el rol (SI)</b></td><td><b>En el rol (SI)</b></td><td class="n">${fmt0(DB.personal.filter(p => !esPasivo(p) && esEvAdm(p)).length)}</td><td class="n">—</td><td></td></tr>`); };
   const nN = R.cambios.filter(x => x.n !== norm(x.p.nomina)).length;
   return `<h3 style="margin-top:16px">Condiciones por nómina</h3><p class="sub">El sub cargo elegido en la ficha define la nómina (Matriz de cargos) y la nómina define estas condiciones. Un cargo puede tener una condición propia en Matriz de cargos › Editar.</p>
    <div class="tw"><table class="t"><thead><tr><th>Nómina</th><th>Forma de pago</th><th>Décimo tercero</th><th>Décimo cuarto</th><th class="n">Personal activo</th><th class="n">Décimos distintos</th><th class="n">Cargos con condición propia</th></tr></thead><tbody>${f('OPERATIVA')}${f('ADMINISTRATIVA')}</tbody></table></div>
    <div class="row" style="margin-top:8px;align-items:center">${can('personal', 'editar') ? '<button class="btn pri" type="button" id="cnRev">Revisar registros actuales</button>' : ''}<span class="small muted">${nN} ficha(s) con nómina distinta a la matriz · ${R.sub.length} sin sub cargo · ${R.pend.length} por revisar a mano. Cambiar una condición no modifica las fichas: se aplica a los nuevos registros y se propone en la revisión.</span></div>`;
 }
 function condNominaBind(B, done) {
-  $$('[data-cn]', B).forEach(s => s.onchange = () => { const C = DB.config, n = s.dataset.cn; C.condNomina = { ...(C.condNomina || {}), [n]: { ...condNomina(n), [s.dataset.f]: s.value } }; audit('Condición de nómina modificada', `${n} · ${/13/.test(s.dataset.f) ? '13ro' : '14to'}${s.dataset.f[0] === 'e' ? ' (eventual o facturación)' : ''}: ${condTxt(s.value)}`); done(); renderParametros(PR._last); });
+  $$('[data-cn]', B).forEach(s => s.onchange = () => { const C = DB.config, n = s.dataset.cn; C.condNomina = { ...(C.condNomina || {}), [n]: { ...condNomina(n), [s.dataset.f]: s.value } }; audit('Condición de nómina modificada', `${n} · ${/13/.test(s.dataset.f) ? '13ro' : '14to'}: ${condTxt(s.value)}`); done(); renderParametros(PR._last); });
   if ($('#cnRev', B)) $('#cnRev', B).onclick = regularizarCargos;
 }

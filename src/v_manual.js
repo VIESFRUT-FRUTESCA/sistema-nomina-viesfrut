@@ -20,7 +20,7 @@ Cortes 2026: ene 1–4, feb 5–8, mar 9–12, abr 13–17, may 18–21, jun 22�
 **Crear colaborador** (botón de nuevo colaborador): el asistente va por pasos.
 - Paso 1: tipo y número de identificación, apellidos y nombres completos, género, cargo y centro de costo (contratistas: elegir el contratista).
 - Paso 2: fecha de nacimiento, fecha de ingreso real, tipo de contrato, sueldo y jornada (horas), décimos/fondos en rol (SI/NO), forma de pago y cuenta.
-- **La nómina no se elige**: al seleccionar el sub cargo, la matriz de cargos llena el cargo y la nómina (OPERATIVA o ADMINISTRATIVA) y pone las condiciones de esa nómina para el 13ro y 14to. Una modalidad distinta pide el motivo.
+- **La nómina no se elige**: al seleccionar el sub cargo, la matriz de cargos llena el cargo y la nómina (OPERATIVA o ADMINISTRATIVA) y pone las condiciones de esa nómina para el 13ro y 14to. Una modalidad distinta pide el motivo. En la nómina administrativa, el personal con contrato **eventual** o de **facturación** cobra siempre el 13ro y 14to en el rol (SI), sin excepción.
 - **⚖ Revisar nómina según matriz**: compara todas las fichas activas con la matriz, muestra las diferencias y aplica solo lo que se marque.
 - Al elegir el sub cargo se habilitan los pasos siguientes en cascada. Si faltan datos el sistema avisa y permite guardar.
 **Editar**: abra la ficha, cambie y guarde; se recalculan beneficios, nómina y vacaciones de la vista abierta. Los cambios de contrato (eventual → indefinido, sueldo, jornada) quedan en el historial de contratos.
