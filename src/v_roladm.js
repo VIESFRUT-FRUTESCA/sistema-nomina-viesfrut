@@ -69,7 +69,7 @@ function hojaRolAdmin(L, anio, m) {
       if (h === 'LIQUIDO A RECIBIR') return F(`${col('TOTAL DE INGRESOS')}${f}-${col('TOTAL EGRESOS')}${f}`, cuadra ? r6(ti - te) : r.liq);
       return { v: V[h] || (CERO.has(h) ? 0 : ''), s }; }); });
   const f1 = fila(), f2 = fila(), f3 = fila(), f4 = fila(), f5 = fila(), f6 = fila(), fin = H + Math.max(1, R.length), ult = `${anio}-${String(m).padStart(2, '0')}-${String(diasMes(anio, m)).padStart(2, '0')}`;
-  f1[1] = { v: DB.config.empresa || 'VIESFRUT S.A.', s: XS.titulo }; f2[1] = { v: 'NOMINA ADMINISTRATIVA', s: XS.subt }; f3[1] = { v: `${MESES[m - 1].toUpperCase()} DEL ${anio}`, s: XS.subt };
+  f1[1] = { v: GRUPO_CORP, s: XS.titulo }; f2[1] = { v: 'NOMINA ADMINISTRATIVA', s: XS.subt }; f3[1] = { v: `${MESES[m - 1].toUpperCase()} DEL ${anio}`, s: XS.subt };
   f4[ix.get('TIPO PAGO')] = { v: 'FECHA DE FDM', s: XS.etq }; f4[ix.get('# CUENTA')] = { v: dXL(ult), s: XS.etqF };
   for (let i = ix.get('DIAS REPORTADOS IESS'); i <= ix.get('LIQUIDO A RECIBIR'); i++) { const c = XL.colName(i); f5[i] = { f: `SUBTOTAL(109,${c}${H + 1}:${c}${fin})`, v: r6(sum(datos, d => N(typeof d[i].v === 'number' ? d[i].v : 0))), s: XS.suma }; }
   for (let i = i0; i <= i1; i++) f6[i] = { v: i === i0 ? 'INGRESOS' : '', s: XS.gIng }; for (let i = e0; i <= e1; i++) f6[i] = { v: i === e0 ? 'EGRESOS' : '', s: XS.gEgr };
@@ -99,7 +99,7 @@ function renderRolesAdmin(cont) {
    <p class="small muted">Ximena Viteri y Rodrigo Viteri se registran contablemente en VIESFRUT como servicios prestados de personal eventual.</p></div>
   ${all.some(r => r.oficial) ? '<div class="note">Mes ya pagado: se muestran los valores de la nómina administrativa entregada (Compensación y Remuneraciones). Las novedades nuevas se registran en el mes abierto.</div>' : ''}
   ${avisoRubros(RAD.anio, RAD.m, 'ADMINISTRATIVA')}${avisoNuevos(RAD.anio, RAD.m)}
-  <div class="card"><div class="row noprint" style="margin-bottom:10px"><button class="btn pri" id="raPrint">Imprimir roles</button><button class="btn" id="raXls">Exportar nómina administrativa (Excel)</button>
+  <div class="card"><div class="row noprint" style="margin-bottom:10px"><button class="btn pri" id="raPrint">Imprimir roles</button><button class="btn" id="raPdf">Nómina en PDF con firmas</button><button class="btn" id="raAna">Nómina para análisis (Excel)</button><button class="btn" id="raXls">Formato Compensación (Excel)</button>
    <button class="btn ${R ? '' : 'pri'}" id="raClose">${R ? 'Volver a cerrar el mes' : 'Cerrar mes y guardar respaldo'}</button></div>
    <div class="note">Mes calendario: sueldo ÷ 30 × días × jornada. La quincena se descuenta como anticipo (la cerrada en Cierres; si no está cerrada se usa la calculada al ${fmt0((DB.config.quincenaPct ?? 0.5) * 100)}%). Las novedades del mes (horas extras, bonos, multas, etc.) se registran con «＋» en cada colaborador y quedan en Otros ingresos y descuentos, donde también se cargan por Excel.</div>
    <div id="raT"></div></div>`;
@@ -112,13 +112,14 @@ function renderRolesAdmin(cont) {
    <div class="kpi"><div class="l">Descuentos</div><div class="v">${money(T(r => r.totEg))}</div><div class="d">IESS ${money(T(r => r.eg['APORTE PERSONAL IESS']))} · quincena ${money(T(r => r.eg['ANTICIPO QUINCENA']))}</div></div>
    <div class="kpi ${R ? '' : 'hi'}"><div class="l">Líquido fin de mes</div><div class="v">${money(T(r => r.liq))}</div><div class="d">${R ? 'Cerrado · ' + esc(R.cod) : 'Abierto'}</div></div>`;
     $('#raRes').innerHTML = tableHTML([{ h: 'Empresa', k: 'c' }, { h: 'Personas', k: 'n', n: 1, d: 0 }, { h: 'Ingresos', k: 'ing', n: 1 }, { h: 'Descuentos', k: 'eg', n: 1 }, { h: 'Líquido', k: 'liq', n: 1 }], porCia, { foot: ['TOTAL', fmt0(rows.length), fmt(T(r => r.totIng)), fmt(T(r => r.totEg)), fmt(T(r => r.liq))] }); };
-  tablaFiltros($('#raT'), 'roles', COLS, all, { h: 560, ph: 'Nombre, cédula, cargo, centro de costo…', alCambiar: (v, hay) => { rows = v; pintar(); $('#raPrint').textContent = `Imprimir roles (${v.length})`; $('#raPrint').disabled = $('#raXls').disabled = !v.length; $('#raXls').textContent = hay ? `Exportar lo filtrado (${v.length}) a Excel` : 'Exportar nómina administrativa (Excel)'; } });
+  tablaFiltros($('#raT'), 'roles', COLS, all, { h: 560, ph: 'Nombre, cédula, cargo, centro de costo…', alCambiar: (v, hay) => { rows = v; pintar(); $('#raPrint').textContent = `Imprimir roles (${v.length})`; ['#raPrint', '#raXls', '#raPdf', '#raAna'].forEach(q => $(q).disabled = !v.length); const fl = hay ? `, filtrado (${v.length})` : ''; $('#raXls').textContent = 'Formato Compensación (Excel)' + fl; $('#raAna').textContent = 'Nómina para análisis (Excel)' + fl; $('#raPdf').textContent = 'Nómina en PDF con firmas' + fl; } });
   const rr = () => renderRolesAdmin(cont), byCed = c => all.find(r => r.ced === c);
   $('#raA').onchange = e => { RAD.anio = +e.target.value; rr(); }; $('#raM').onchange = e => { RAD.m = +e.target.value; rr(); };
   $('#raPrint').onclick = () => imprimirRoles(rows.map(r => rolAdminHTML(r, RAD.anio, RAD.m)), `ROLES ADMINISTRATIVOS ${MESES[RAD.m - 1]} ${RAD.anio}`);
   $$('[data-rp]', cont).forEach(b => b.onclick = () => { const r = byCed(b.dataset.rp); imprimirRoles([rolAdminHTML(r, RAD.anio, RAD.m)], `ROL ${r.nom} ${MESES[RAD.m - 1]} ${RAD.anio}`); });
   $$('[data-rv]', cont).forEach(a => a.onclick = e => { e.preventDefault(); verRolAdmin(byCed(a.dataset.rv), rr); });
   $$('[data-rn]', cont).forEach(b => b.onclick = () => novedadRolAdmin(byCed(b.dataset.rn), rr));
+  $('#raAna').onclick = () => nomAdmExcel(rows, RAD.anio, RAD.m, rows.length < all.length); $('#raPdf').onclick = () => nomAdmPdf(rows, RAD.anio, RAD.m, rows.length < all.length);
   $('#raXls').onclick = () => XL.write(`${String(RAD.m).padStart(2, '0')} NOMINA ADMINISTRATIVA ${MESES[RAD.m - 1].toUpperCase()} ${RAD.anio}.xlsx`, [hojaRolAdmin(rows, RAD.anio, RAD.m),
     { name: 'RESUMEN', rows: [['EMPRESA', 'PERSONAS', 'INGRESOS', 'DESCUENTOS', 'LIQUIDO'], ...porCia.map(x => [x.c, x.n, r2(x.ing), r2(x.eg), r2(x.liq)])], widths: [18, 10, 12, 12, 12] },
     { name: 'DETALLE DE RUBROS', rows: [['CEDULA', 'NOMBRES', 'CLASE', 'RUBRO', 'COLUMNA EN LA NOMINA', 'VALOR', 'ORIGEN', 'OBSERVACION'], ...rows.flatMap(r => r.mvL.map(x => [r.ced, r.nom, x.clase === 'ingreso' ? 'INGRESO' : 'DESCUENTO', rubDe(x), x.tipo, N(x.valor), (SRC_LBL[x.src] || SRC_LBL.MANUAL).toUpperCase(), x.obs || '']))], widths: [12, 36, 12, 30, 30, 11, 14, 46] }]);
