@@ -5,7 +5,7 @@
    Descuentos: por persona, registro, fijos y cuotas, préstamos, EPPs.
    Todo termina en DB.movimientos (o en préstamos y EPPs), que ya leen los roles.
    ===================================================================== */
-const OT = { area: '', cl: 'ingreso', tab: { ingreso: 'mes', egreso: 'mes' }, todos: false };
+const OT = { area: '', cl: 'ingreso', tab: { ingreso: 'mes', egreso: 'mes' }, todos: false, rub: '' }; // rub = cuenta elegida en el resumen
 const enOtros = () => AD.host === 'otros';
 const clRub = () => enOtros() ? OT.cl : ''; // clase que se trabaja en pantalla; vacío = ambas (roles)
 const puedeOt = act => can('descuentos', act) || can('nomina', 'calcular'); // quien calcula la nómina conserva lo que ya hacía en «Rubros del mes»
@@ -54,6 +54,6 @@ function otPersonas(B) {
   $('#otT').onchange = e => { OT.todos = e.target.checked; reArea(); };
   $('#otX').onclick = () => XL.write(`${cl === 'ingreso' ? 'INGRESOS' : 'DESCUENTOS'} ${AREA_T} ${MESES[m - 1].toUpperCase()} ${a}.xlsx`, [{ name: cl === 'ingreso' ? 'INGRESOS' : 'DESCUENTOS', rows: [['CEDULA', 'NOMBRES', 'EMPRESA', 'CENTRO DE COSTO', 'SUB CARGO', ...K, 'TOTAL'], ...vis.map(x => [x.ced, x.nom, x.p.empresa || '', x.p.cc || '', x.p.subcargo || '', ...K.map(n => x.v[n] || ''), x.t])], widths: [12, 36, 14, 20, 26] }]);
   $('#otP').addEventListener('click', e => { const b = e.target.closest('[data-otv]'); if (!b) return; const i = b.dataset.otv.indexOf('|'), ced = b.dataset.otv.slice(0, i), n = b.dataset.otv.slice(i + 1), H0 = M.get(ced + '|' + n) || [], H = AREA_T === 'OPERATIVA' ? agrupaPartes(H0) : H0, p = IX.pByCed.get(ced);
-    if (H.length === 1 && !puedeOt('editar')) return toast('Su perfil no puede modificar lo ya registrado'); if (H.length > 1) { OT.tab[cl] = 'mes'; FT['novedades' + AREA_T + cl] = { q: ced, c: {} }; toast('Tiene varios registros de ese rubro: elija cuál corregir'); return reArea(); }
+    if (H.length === 1 && !puedeOt('editar')) return toast('Su perfil no puede modificar lo ya registrado'); if (H.length > 1) { OT.tab[cl] = 'mes'; FT['novedades' + AREA_T + cl] = { q: ced, c: {} }; OT.rub = n; toast('Tiene varios registros de ese rubro: elija cuál corregir'); return reArea(); }
     novedadRolAdmin({ ced, nom: p.nombre }, reArea, H[0], n); });
 }
