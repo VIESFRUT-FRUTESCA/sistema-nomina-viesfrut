@@ -29,7 +29,7 @@ function eppCuota(e, key) {
 /* ---------------- ROL SEMANAL ---------------- */
 function calcRolSemanal(anio, sem) {
   const R = weekRange(anio, sem); if (!R) return [];
-  const key = wkKey(anio, sem), C = DB.config;
+  const key = wkKey(anio, sem), C = DB.config; { const X = rolX(key); if (X) return rolDesdeExcel(X, R, key); } // semana cargada desde Excel
   const L = DB.labores.filter(l => l.f >= R.ini && l.f <= R.fin && !esContratista(l.col) && (l.ced || l.nom));
   const G = groupBy(L, l => l.ced || ('N:' + l.nom));
   const prestByCed = groupBy(DB.prestamos, p => p.cedula), eppByCed = groupBy(DB.epps, e => e.cedula);
@@ -96,7 +96,7 @@ function calcNominaMensualSis(anio, sIni, sFin, opt = {}) {
   }));
   // desde el corte de diciembre 2026: lo registrado a operativos sin labores en la semana (que el rol semanal paga aparte) también entra al mes
   weeks.forEach((s, wi) => { const w = weekRange(anio, s); if (w.ini < heDesde) return; const en = new Set(W[wi].map(r => r.ced || r.key));
-    for (const m of DB.movimientos) { if (!m.ced || m.fecha < w.ini || m.fecha > w.fin || en.has(m.ced) || esAntBenef(m)) continue; const p = IX.pByCed.get(m.ced); if (!p || p.nomina === 'ADMINISTRATIVA' || esContrP(p)) continue;
+    for (const m of DB.movimientos) { if (!m.ced || m.fecha < w.ini || m.fecha > w.fin || en.has(m.ced) || esAntBenef(m) || (rolX(wkKey(anio, s)) && rxCubre(m.tipo))) continue; const p = IX.pByCed.get(m.ced); if (!p || p.nomina === 'ADMINISTRATIVA' || esContrP(p)) continue;
       let a = acc.get(m.ced); if (!a) { a = { key: m.ced, ced: m.ced, nom: p.nombre, p, cia: p.empresa, hac: p.cc, estatus: esAfiliado(p) ? 'AFILIADO' : 'EVENTUAL', nd: 0, gan: 0, rep: 0, prest: 0, epp: 0, liqSem: 0, mv: {}, semanas: 0 }; acc.set(m.ced, a); }
       const v = N(m.valor), liq = m.clase === 'ingreso' ? v : -v; a.mv[m.tipo] = (a.mv[m.tipo] || 0) + v; if (m.tipo === 'HORAS EXTRAS') a.heSuma = (a.heSuma || 0) + v; a.liqSem += liq; if (wi === W.length - 1) a.liqUlt = (a.liqUlt || 0) + liq; } });
   const R1 = weekRange(anio, sIni), R2 = weekRange(anio, sFin), ini = R1.ini, fin = R2.fin;

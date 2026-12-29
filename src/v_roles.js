@@ -61,12 +61,13 @@ async function cerrarSemanaRol(anio, s, all) {
     if (!await confirmar(`¿Volver a cerrar la semana ${s}?`)) return false;
     delete DB.semReab[k]; audit('Semana cerrada nuevamente', k); await saveNow(); toast(`Semana ${s} cerrada`); return true;
   }
+  { const sf = rxSinFicha(anio, s); if (sf.length) { avisar(`No se puede cerrar la semana ${s}: ${sf.length} persona(s) del Excel no están en Personal. Regístrelas primero:\n\n${sf.slice(0, 15).map(f => `• ${f.nom} · ${f.ced}`).join('\n')}${sf.length > 15 ? '\n…' : ''}`); return false; } }
   const neg = all.filter(r => r.liquido < 0).length;
   if (neg && !await confirmar(`${neg} trabajador(es) con líquido negativo. ¿Cerrar de todos modos?`)) return false;
-  { const ab = diasCampoAbiertos(R.ini, R.fin); if (ab.length && !await confirmar(`${ab.length} día(s) de campo tienen programa sin «Cierre de labores» (${ab.slice(0, 6).map(([f, h]) => fmtDate(f) + ' ' + h).join(', ')}${ab.length > 6 ? '…' : ''}). Esas labores NO se pagan hasta cerrarlos. ¿Cerrar la semana de todos modos?`)) return false; }
+  if (!rolX(k)) { const ab = diasCampoAbiertos(R.ini, R.fin); if (ab.length && !await confirmar(`${ab.length} día(s) de campo tienen programa sin «Cierre de labores» (${ab.slice(0, 6).map(([f, h]) => fmtDate(f) + ' ' + h).join(', ')}${ab.length > 6 ? '…' : ''}). Esas labores NO se pagan hasta cerrarlos. ¿Cerrar la semana de todos modos?`)) return false; }
   if (!await confirmar(`Cerrar la semana ${s}: ${all.length} trabajadores · ${money(sum(all, r => r.liquido))}. Se aplican las cuotas de préstamos y EPPs.${(L => L.length ? ` Incluye el saldo completo de ${L.length} persona(s) que ya no registran labores.` : '')(all.filter(r => r.sf && !r.sf.solo && !r.sf.espera))}${(L => L.length ? `\n\nAtención: ${L.length} persona(s) con préstamo no aparecen en la semana siguiente porque su área aún no la registra; se les descuenta solo la cuota.` : '')(all.filter(r => r.sf?.espera))}${txtPorAprobar(all)}\n\nDespués solo el administrador o el superadministrador podrán reabrirla.`)) return false;
   const full = calcRolSemanal(anio, s), ap = [];
-  for (const r of full) { (r.pr || []).filter(o => !o.c.reg).forEach(o => { o.x.pagos = o.x.pagos || {}; o.x.pagos[k] = r2(o.c.v); ap.push({ t: 'P', id: o.x.id, v: o.c.v }); if (prestSaldo(o.x) <= 0.009) o.x.estado = 'LIQUIDADO'; }); (r.ep || []).filter(o => !o.c.reg).forEach(o => { o.x.pagos = o.x.pagos || {}; o.x.pagos[k] = r2(o.c.v); ap.push({ t: 'E', id: o.x.id, v: o.c.v }); }); }
+  for (const r of full) { (r.pr || []).filter(o => !o.c.reg).forEach(o => { o.x.pagos = o.x.pagos || {}; o.x.pagos[k] = r2(o.c.v); ap.push({ t: 'P', id: o.x.id, v: o.c.v }); if (prestSaldo(o.x) <= 0.009) o.x.estado = 'LIQUIDADO'; }); (r.ep || []).filter(o => !o.c.reg).forEach(o => { o.x.pagos = o.x.pagos || {}; o.x.pagos[k] = r2(o.c.v); ap.push({ t: 'E', id: o.x.id, v: o.c.v }); }); (r.prCero || []).forEach(o => { o.x.pagos[k] = 0; ap.push({ t: 'P', id: o.x.id, v: 0 }); }); (r.epCero || []).forEach(o => { o.x.pagos[k] = 0; ap.push({ t: 'E', id: o.x.id, v: 0 }); }); }
   DB.cierres[k] = { condLab: Object.fromEntries(laboresCampoList().map(t => [t.cod, condLabor(t.cod, R.ini)])), frecuencias: Object.fromEntries(CARGOS.map(c => [c, N(progCfg(c, R.ini).ciclo)])), fecha: new Date().toISOString(), aplicados: ap, liquido: r2(sum(full, r => r.liquido)), trabajadores: full.length, u: USR.usuario };
   if (DB.semReab) delete DB.semReab[k];
   const rsp = crearRespaldo('SEMANAL', anio, String(s), `Semana ${s} ${anio}`, full.map(CAMPOS_RSP), { fechaPago: addDays(R.fin, 5) }); DB.cierres[k].respaldo = rsp.cod; cbAuto('OPE-SEM', anio, 0, s); cbAuto('OTR-SEM', anio, 0, s);
@@ -147,14 +148,14 @@ function nominaSemana(anio, s) {
     else {
       for (const [t, v] of Object.entries(r.mv || {})) if (Math.abs(N(v)) > 0.004) (TIPOS_MOV.ingreso.includes(t) ? ingX : egX)[t] = N(v);
       (r.pr || []).forEach(o => { const t = 'PRÉSTAMO ' + (o.x.razon || 'EMPRESA').toUpperCase(); egX[t] = (egX[t] || 0) + N(o.c.v); });
-      if (N(r.epp) > 0) egX['EPPs Y UNIFORMES'] = N(r.epp);
+      if (N(r.epp) > 0) egX['EPPs Y UNIFORMES'] = N(egX['EPPs Y UNIFORMES']) + N(r.epp);
     }
     const totIng = r2(N(r.ingreso) + sum(Object.values(ingX))), eg = { 'APORTE PERSONAL IESS': N(r.iess), ...egX };
     let totEg = r2(sum(Object.values(eg))); const dif = r2(totIng - totEg - N(r.liquido)); if (Math.abs(dif) > 0.01) { eg['OTROS (cuadre rol)'] = dif; totEg = r2(totEg + dif); }
     out.push({ ...r, cuadrilla: r.area === 'EMPAQUE' ? cuadDe(r.ced || r.key) || cuadDe(r.key) : '', labores: N(r.total), ganados: N(r.valGan), diasG: N(r.nd) + N(r.gan), ingX, eg, totIng, totEg, liq: N(r.liquido), sinLab: false });
   }
   // personas con descuentos o haberes cargados en la semana pero sin labores
-  const movs = groupBy(DB.movimientos.filter(m => m.fecha >= R.ini && m.fecha <= R.fin && !esAntBenef(m) && m.ced && !vistos.has(m.ced)), m => m.ced);
+  const movs = groupBy(DB.movimientos.filter(m => m.fecha >= R.ini && m.fecha <= R.fin && !esAntBenef(m) && m.ced && !vistos.has(m.ced) && !(rolX(wkKey(anio, s)) && (rxCubre(m.tipo) || calcEnXl(anio, s, m.ced)))), m => m.ced);
   for (const [ced, L] of movs) {
     const p = IX.pByCed.get(ced); if (p?.nomina === 'ADMINISTRATIVA' || (p && esContrP?.(p))) continue;
     const ingX = {}, egX = {}; L.forEach(m => { (TIPOS_MOV.ingreso.includes(m.tipo) ? ingX : egX)[m.tipo] = ((TIPOS_MOV.ingreso.includes(m.tipo) ? ingX : egX)[m.tipo] || 0) + N(m.valor); });
@@ -178,6 +179,7 @@ function xlNominaSemana(rows, anio, s) {
     ...rows.map(r => [r.cia, r.hac, r.p?.cargo || '', r.ced, r.nom, r.estatus, r.p?.tipoPago || r.pago || '', r.p?.cuenta || r.cuenta || '', r.nd, r.gan, r2(r.labores), r2(r.ganados), r2(r.ingreso), r2(r.basico), r2(r.subsidio), r2(r.d13), r2(r.d14), ...ik.map(k => r2(r.ingX[k] || 0)), r.totIng, ...ek.map(k => r2(r.eg[k] || 0)), r.totEg, r.liq, r.sinLab ? 'SIN LABORES EN LA SEMANA' : r.liq < 0 ? 'LIQUIDO NEGATIVO' : '']),
     ['TOTAL', '', '', '', rows.length + ' personas', '', '', '', '', '', r2(sum(rows, r => r.labores)), r2(sum(rows, r => r.ganados)), r2(sum(rows, r => r.ingreso)), r2(sum(rows, r => r.basico)), r2(sum(rows, r => r.subsidio)), r2(sum(rows, r => r.d13)), r2(sum(rows, r => r.d14)), ...ik.map(k => r2(sum(rows, r => N(r.ingX[k])))), r2(sum(rows, r => r.totIng)), ...ek.map(k => r2(sum(rows, r => N(r.eg[k])))), r2(sum(rows, r => r.totEg)), r2(sum(rows, r => r.liq)), '']], widths: [12, 16, 22, 12, 34, 10] }]);
 }
+const calcEnXl = (anio, s, ced) => !!rolX(wkKey(anio, s))?.filas.some(f => f.ced === ced);
 const RSN = { q: '', cia: '' };
 /* ===== Formato CUADRE SEMANA (hoja «CUADRE» del archivo CUADRE SEMANA xx-2026) ===== */
 const CUA_EG = [['quiro', 'PRE. QUIROGRAFARIO', /QUIRO/], ['extc', 'EXT. CONYUGUE', /CONYU/], ['prest', 'DESC. PRESTAMO', /PRESTAMO|PRÉSTAMO|HIPOTEC/], ['multas', 'MULTAS', /MULTA|FALTA/], ['epp', 'EPPS - UNIFORMES', /EPP|UNIFORME/], ['desay', 'DESAYUNOS Y MERIENDAS', /DESAYUNO|COMEDOR|MERIENDA/], ['pmas', 'PAGO DE MAS O DUPLICADOS', /PAGO DE MAS|DUPLICAD/]];
@@ -212,7 +214,7 @@ function verNominaSemana(anio, s, q = RSN.q, cia = RSN.cia) {
   const c = corteDeSemana(anio, s), m = c ? c.m : +R.ini.slice(5, 7), neg = FA.filter(f => f.liq < 0), S = k => sum(FA, f => N(f[k])), RS = resumenCuadre(F);
   const C = CUA_COLS().filter(cc => !cc[2] || typeof cc[1] === 'function' || Math.abs(sum(FA, f => N(f[cc[1]]))) > 0.004 || ['ing', 'liq', 'red', 'tap', 'iess'].includes(cc[1]));
   const cols = C.map(cc => cc[1] === 'nom' ? { h: cc[0], html: f => `<a href="#" data-nsr="${esc(f.key)}">${esc(f.nom)}</a>${f.sinLab ? ' <span class="pill wa">sin labores</span>' : ''}` } : { h: cc[0], ...(typeof cc[1] === 'function' ? { f: cc[1] } : { k: cc[1] }), ...(cc[2] ? { n: 1 } : {}) });
-  modal(`<div class="rsM raM"><div class="rsH" style="--mc:${MES_COLOR[m - 1]}"><div><div class="rsT">Cuadre semana ${s}-${anio} <small>${fmtDate(R.ini)} – ${fmtDate(R.fin)}</small></div><div class="small muted">Rol semanal de Campo, Cosecha y Empaque calculado por el sistema con el formato de la hoja CUADRE · ${st.e === 'CERRADA' ? '<span class="pill ok">🔒 CERRADA</span>' : st.e === 'REABIERTA' ? '<span class="pill wa">↺ REABIERTA</span>' : '<span class="pill nd">● EN CURSO</span>'}</div></div><button class="btn" id="nsX">✕</button></div>
+  modal(`<div class="rsM raM"><div class="rsH" style="--mc:${MES_COLOR[m - 1]}"><div><div class="rsT">Cuadre semana ${s}-${anio} <small>${fmtDate(R.ini)} – ${fmtDate(R.fin)}</small></div><div class="small muted">${(X => X ? `<b>📥 Cargado desde Excel</b>: ${esc(X.archivo)} · ${esc(nombreUsr(X.u))} ${new Date(X.ts).toLocaleString('es-EC')}` : 'Rol semanal de Campo, Cosecha y Empaque calculado por el sistema con el formato de la hoja CUADRE')(rolX(wkKey(anio, s)))} · ${st.e === 'CERRADA' ? '<span class="pill ok">🔒 CERRADA</span>' : st.e === 'REABIERTA' ? '<span class="pill wa">↺ REABIERTA</span>' : '<span class="pill nd">● EN CURSO</span>'}</div></div><button class="btn" id="nsX">✕</button></div>
    <div class="kpis"><div class="kpi"><div class="l">Trabajadores</div><div class="v">${fmt0(FA.length)}</div><div class="d">${FA.filter(f => f.est === 'AFILIADO').length} afiliados · ${FA.filter(f => f.area === 'EMPAQUE').length} empaque</div></div>
     <div class="kpi"><div class="l">Ingreso semana</div><div class="v">${money(S('ing'))}</div><div class="d">labores ${money(S('total'))} + ganados ${money(S('vg'))}</div></div>
     <div class="kpi"><div class="l">Total a pagar sin BL</div><div class="v">${money(S('tap'))}</div><div class="d">IESS ${money(S('iess'))}</div></div>

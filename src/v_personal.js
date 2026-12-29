@@ -568,10 +568,11 @@ function diasUtilidades(anio) {
   const ini = `${anio}-01-01`, fin = `${anio}-12-31`, out = new Map();
   // por labores: semanas operativas, días trabajados + días ganados (máx. 7 por semana)
   const L = DB.labores.filter(l => l.f >= ini && l.f <= fin && !esContratista(l.col) && (l.ced || l.nom));
-  const byW = new Map();
-  for (const l of L) { const o = opInfo(l.f), k = (l.ced || 'N:' + l.nom) + '|' + o.anio + '-' + o.semana; let s = byW.get(k); if (!s) { s = new Set(); byW.set(k, s); } s.add(l.f); }
+  const byW = new Map(), xl = Object.keys(DB).filter(k => k.startsWith('rolExcel_') && rolX(k.slice(9))).map(k => [k.slice(9), rolX(k.slice(9))]), xS = new Set(xl.map(x => { const [a, b] = x[0].split('-'); return a + '-' + (+b); }));
+  for (const l of L) { const o = opInfo(l.f); if (xS.has(o.anio + '-' + (+o.semana))) continue; const k = (l.ced || 'N:' + l.nom) + '|' + o.anio + '-' + o.semana; let s = byW.get(k); if (!s) { s = new Set(); byW.set(k, s); } s.add(l.f); }
   const C = DB.config;
   for (const [k, s] of byW) { const w = k.split('|')[0], nd = s.size, gan = nd >= 5 ? C.ganados5 : nd === 4 ? C.ganados4 : 0; out.set(w, Math.min(360, (out.get(w) || 0) + Math.min(7, nd + gan))); }
+  for (const [k, X] of xl) { const w = weekRange(+k.slice(0, 4), +k.slice(5)); if (!w || w.ini < ini || w.ini > fin) continue; for (const f of X.filas) out.set(f.ced, Math.min(360, (out.get(f.ced) || 0) + Math.min(7, f.d.filter(v => Math.abs(v) > 0.001).length + N(f.gan)))); }
   return out;
 }
 function diasContrato(p, anio) {

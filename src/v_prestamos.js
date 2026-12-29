@@ -46,6 +46,7 @@ function saldoFinal(anio, sem) {
   const key = wkKey(anio, sem), no = () => null; if (key < SALDO_DESDE || DB.cierres?.[key] || DB.semOficial?.[key]) return no;
   const w = weekRange(anio, sem), nk = sigSem(key), nx = weekRange(...keySem(nk)), abierta = nx && todayIso() >= nx.ini, con = new Set(), uni = new Set(), U = (a, h) => a + '|' + hacBase(h || '');
   if (abierta) for (const l of DB.labores) if (l.f >= nx.ini && l.f <= nx.fin) { if (l.ced) con.add(l.ced); if (l._a !== 'NOVEDAD') uni.add(U(l._a, l.hac)); }
+  if (abierta) for (const f of rolX(nk)?.filas || []) { con.add(f.ced); uni.add(U(f.area, f.hac)); }
   if (abierta) for (const v of DB.vacDesc || []) if (v.ced && v.ini <= nx.fin && v.fin >= nx.ini) con.add(v.ced);
   return (ced, p, ls) => {
     if (!ced || p?.nomina === 'ADMINISTRATIVA') return null;
