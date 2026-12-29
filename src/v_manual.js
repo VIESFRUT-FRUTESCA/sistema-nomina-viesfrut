@@ -61,6 +61,7 @@ El supervisor del sector revisa y aprueba cada día por hacienda/empaque; lo obs
 **Descuentos**: Registro del mes, Por persona, Fijos y cuotas, Préstamos, y EPPs y uniformes.
 **Cargar por Excel** (horas extras y demás): en Registro del mes pulse **Plantilla del mes**, llene los valores **en dólares** y use **Cargar Excel**. Revise la vista previa y pulse **Aplicar**. Puede repetir la carga: el valor nuevo reemplaza al anterior, no se suma. El mismo archivo sirve para las dos nóminas: cada persona entra en su rol.
 **Préstamos del BIESS**: en Descuentos › Registro del mes use **BIESS quirografarios** o **BIESS hipotecarios** y elija el archivo tal como se baja (planillaBiess….xls). Las dos planillas son iguales por dentro: el botón define en qué rubro se descuenta. Se busca a cada persona por su cédula y se suman todos sus préstamos. Cargue la planilla de cada empresa por separado.
+**Extensión de cónyuge y pensión alimenticia**: si alguien las tuvo en la última nómina guardada y no las tiene este mes, sale un aviso con cuántos son en cada nómina. Pulse **Revisar y traer** para registrarlas con el mismo valor o corregirlo.
 **Resumen por rubro**: pulse una cuenta para ver a la derecha su detalle; **Todos los descuentos** vuelve a la lista completa.
 **Por persona**: muestra todas las columnas; pulse una celda para registrar o corregir el valor.
 - Los fijos, las cuotas y la movilización se llevan al mes con **Incorporar ahora**.
