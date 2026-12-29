@@ -8,13 +8,15 @@ const keyOfDate = iso => { const o = opInfo(iso); return wkKey(o.anio, o.semana)
 function prestBase(p) { return N(p.saldoAnt) > 0 ? N(p.saldoAnt) : N(p.valor); }
 function prestPagado(p, hastaKey) { return sum(Object.entries(p.pagos || {}).filter(([k]) => !hastaKey || k <= hastaKey), ([, v]) => v); }
 function prestSaldo(p, hastaKey) { return r2(prestBase(p) - prestPagado(p, hastaKey)); }
-function prestCuota(p, key) {
+function prestCuota(p, key) { const c = prestCuota0(p, key); return c.reg || !(c.v > 0) || prestAprob(p, key) ? c : { v: 0, reg: false, pend: c.v }; } // la cuota entra al rol cuando se aprueba en el mes
+function prestCuota0(p, key) {
   if (p.pagos && p.pagos[key] != null) return { v: N(p.pagos[key]), reg: true };
   if (p.estado === 'LIQUIDADO' || !(N(p.cuota) > 0)) return { v: 0, reg: false };
   if (p.inicio && key < p.inicio) return { v: 0, reg: false };
+  if (p.ctl && key < p.ctl) return { v: 0, reg: false }; // semanas que ya trae el archivo de control: en blanco = no se descontó
   if (p.frec === 'MENSUAL' && !esSemMes(key)) return { v: 0, reg: false }; // administrativa: una cuota por mes, en la última semana del corte
   const prevKeys = Object.keys(p.pagos || {}).filter(k => k < key); const saldo = r2(prestBase(p) - sum(prevKeys, k => p.pagos[k]));
-  return { v: Math.max(0, Math.min(N(p.cuota), saldo)), reg: false };
+  return { v: Math.max(0, Math.min(N(p.cuota), saldo, prestSaldo(p))), reg: false };
 }
 function eppSaldo(e) { return r2(N(e.valor) - sum(Object.values(e.pagos || {}))); }
 function eppCuota(e, key) {
@@ -47,11 +49,11 @@ function calcRolSemanal(anio, sem) {
     const directivo = esDirectivo(p);
     const iess = afil ? basico * (directivo ? C.iessDirectivo : C.iess) : 0;
     const subsidio = ingreso - basico - d13 - d14, totalPagar = ingreso - iess;
-    const prs = (prestByCed.get(ced) || []).filter(x => x.frec !== 'MENSUAL' || p?.nomina !== 'ADMINISTRATIVA'); let pr = prs.map(x => ({ x, c: prestCuota(x, key) })).filter(o => o.c.v > 0);
+    const prs = (prestByCed.get(ced) || []).filter(x => x.frec !== 'MENSUAL' || p?.nomina !== 'ADMINISTRATIVA'); let prT = prs.map(x => ({ x, c: prestCuota(x, key) })), pr = prT.filter(o => o.c.v > 0), prPend = so ? 0 : sum(prT, o => N(o.c.pend));
     const ep = (eppByCed.get(ced) || []).map(x => ({ x, c: eppCuota(x, key) })).filter(o => o.c.v > 0);
     const mv = {}; for (const m of (movs.get(ced || k) || movs.get(k) || [])) mv[m.tipo] = (mv[m.tipo] || 0) + N(m.valor) * (m.clase === 'ingreso' ? 1 : 1);
     const movEg = sum(TIPOS_MOV.egreso, t => mv[t] || 0), movIn = sum(TIPOS_MOV.ingreso, t => mv[t] || 0);
-    let sf = null; if (!so && prs.length && saldoTras(prs, [], key) > 0.009) { sf = saldoDe(ced, p, ls); if (sf && !sf.solo && !sf.espera) pr = cobrarSaldo(prs, pr, key, totalPagar - sum(ep, o => o.c.v) - movEg + movIn); }
+    let sf = null; if (!so && prs.length && saldoTras(prs, [], key) > 0.009) { sf = saldoDe(ced, p, ls); if (sf && !sf.solo && !sf.espera) { pr = cobrarSaldo(prs, pr, key, totalPagar - sum(ep, o => o.c.v) - movEg + movIn); prPend = 0; } }
     const prSaldo = prs.length ? saldoTras(prs, pr, key) : 0;
     const prest = sum(pr, o => o.c.v), epp = sum(ep, o => o.c.v), desc = prest + epp + movEg;
     let liquido = totalPagar - desc + movIn;
@@ -59,7 +61,7 @@ function calcRolSemanal(anio, sem) {
       const mvO = {}; egO.forEach(([t, v]) => mvO[t] = v); const descO = sum(outO, x => x[1]), inc = sum(inO, x => x[1]);
       rows.push({ key: k, ced, nom: p?.nombre || l0.nom, p, cia: so.cia || cia, pago: so.pago || p?.tipoPago || '', cuenta: p?.cuenta || '', hac: cnt(ls, l => hacBase(l.hac)), area: cnt(ls, l => l._a), estatus: so.est === 'AFILIADO' ? 'AFILIADO' : 'EVENTUAL', dias, total, nd, gan, valGan, ingreso, horas, ...ofi, totalPagar: ingreso - ofi.iess, pr: [], ep: [], prest: N(so.eg?.['DESC. PRESTAMO']), epp: N(so.eg?.['EPPS - UNIFORMES']), mv: mvO, movEg: descO, movIn: inc, desc: descO, liquido: N(so.liq), redondeado: N(so.red) || r2(N(so.liq)), oficial: true });
       continue; }
-    rows.push({ key: k, ced, nom: p?.nombre || l0.nom, p, cia, pago: p?.tipoPago || '', cuenta: p?.cuenta || '', hac: cnt(ls, l => hacBase(l.hac)), area: cnt(ls, l => l._a), estatus: afil ? 'AFILIADO' : 'EVENTUAL', dias, total, nd, gan, valGan, ingreso, horas, basico, subsidio, d13, d14, fr, iess, totalPagar, pr, ep, prest, epp, mv, movEg, movIn, desc, liquido, redondeado: r2(liquido), sf, prSaldo });
+    rows.push({ key: k, ced, nom: p?.nombre || l0.nom, p, cia, pago: p?.tipoPago || '', cuenta: p?.cuenta || '', hac: cnt(ls, l => hacBase(l.hac)), area: cnt(ls, l => l._a), estatus: afil ? 'AFILIADO' : 'EVENTUAL', dias, total, nd, gan, valGan, ingreso, horas, basico, subsidio, d13, d14, fr, iess, totalPagar, pr, ep, prest, epp, mv, movEg, movIn, desc, liquido, redondeado: r2(liquido), sf, prSaldo, prPend });
   }
   return rows.sort((a, b) => String(a.cia).localeCompare(String(b.cia)) || String(a.nom).localeCompare(String(b.nom)));
 }
@@ -194,7 +196,7 @@ function renderRolSemanal() {
    ${aprobada ? '' : cerrada ? (verAdmin() ? '<button class="btn dan" id="rsOpen">Reabrir semana</button>' : '<span class="pill ok">🔒 Cerrada · solo el administrador la reabre</span>') : '<button class="btn pri" id="rsClose">Cerrar semana y aplicar cuotas</button>'}
    <span class="small muted">* cuota sugerida (aún no aplicada). Días ganados: ≥5 días = ${DB.config.ganados5}, 4 días = ${DB.config.ganados4}; valor día ${fmt(DB.config.valorDiaGanado, 3)}. Básico = SBU ${DB.config.sbu}/28 × (días + ganados) × horas.</span></div>
   ${negs.length ? `<div class="errbox">${negs.length} trabajador(es) con líquido negativo: ${negs.slice(0, 6).map(r => esc(r.nom)).join(', ')}${negs.length > 6 ? '…' : ''}. Ajuste las cuotas antes de cerrar.</div>` : ''}
-  ${avisoSaldos(rows, NM.anio, NM.sem)}${tableHTML(cols, rows, {foot, h: 600})}</div>`;
+  ${avisoPorAprobar(rows, NM.anio, NM.sem)}${avisoSaldos(rows, NM.anio, NM.sem)}${tableHTML(cols, rows, {foot, h: 600})}</div>`;
   $('#nmBody').innerHTML = h; bindSaldos($('#nmBody'), NM.anio, NM.sem, renderNomina);
   $('#rsXls').onclick = () => XL.write(`ROL SEMANA ${NM.sem} ${NM.anio}.xlsx`, [{ name: 'SEMANA ' + NM.sem, rows: [['CEDULA', 'CIA', 'PAGO', 'CUENTA', 'SEMANA', 'Hacienda', 'Nombre Trabajador', 'ESTATUS', ...DIAS, 'Total', 'DIAS', 'I.GANADO', 'VALOR GANADO', 'INGRESO SEMANA', 'SUELDO BASICO', 'SUBSIDIO', 'TERCERO', 'CUARTO', 'F RESERVA', 'IESS', 'TOTAL A PAGAR SIN BL', 'PRE. QUIROGRAFARIO', 'EXT. CONYUGUE', 'DESC. PRESTAMO', 'MULTAS', 'EPPS', 'DESCUENTO DESAYUNO Y MERIENDA', 'PAGO DE MAS O DUPLICADOS', 'OTROS DESCUENTOS', 'AJUSTES / OTROS INGRESOS', 'LIQUIDO A RECIBIR', 'REDONDEADO'],
     ...rows.map(r => [r.ced, r.cia, r.pago, r.cuenta, 'SEMANA ' + NM.sem, r.hac, r.nom, r.estatus, ...r.dias.map(v => v ? r2(v) : ''), r2(r.total), r.nd, r.gan, r2(r.valGan), r2(r.ingreso), r2(r.basico), r2(r.subsidio), r2(r.d13), r2(r.d14), r2(r.fr), r2(r.iess), r2(r.totalPagar), r2(N(r.mv['PREST. QUIROGRAFARIO'])), r2(N(r.mv['EXT. CONYUGE'])), r2(r.prest), r2(N(r.mv['MULTAS'])), r2(r.epp), r2(N(r.mv['COMEDOR (DESAYUNOS/MERIENDAS)'])), r2(N(r.mv['PAGO DE MAS / DUPLICADO'])), r2(r.movEg - N(r.mv['PREST. QUIROGRAFARIO']) - N(r.mv['EXT. CONYUGE']) - N(r.mv['MULTAS']) - N(r.mv['COMEDOR (DESAYUNOS/MERIENDAS)']) - N(r.mv['PAGO DE MAS / DUPLICADO'])), r2(r.movIn), r2(r.liquido), r.redondeado])], widths: [12, 10, 13, 13, 11, 16, 36] }]);
@@ -204,7 +206,7 @@ function renderRolSemanal() {
   if ($('#rsClose')) $('#rsClose').onclick = async () => {
     if (negs.length && !await confirmar('Hay trabajadores con líquido negativo. ¿Cerrar de todos modos?')) return;
     { const ab = diasCampoAbiertos(R.ini, R.fin); if (ab.length && !await confirmar(`${ab.length} día(s) de campo tienen programa sin «Cierre de labores» (${ab.slice(0, 6).map(([f, h]) => fmtDate(f) + ' ' + h).join(', ')}${ab.length > 6 ? '…' : ''}). Esas labores NO se pagan hasta cerrarlos. ¿Cerrar la semana de todos modos?`)) return; }
-    if (!await confirmar(`Se registrarán como pagadas las cuotas de préstamos y EPPs de la semana ${NM.sem} para todos los trabajadores (${all.length}). ¿Continuar?`)) return;
+    if (!await confirmar(`Se registrarán como pagadas las cuotas de préstamos y EPPs de la semana ${NM.sem} para todos los trabajadores (${all.length}).${txtPorAprobar(all)}\n\n¿Continuar?`)) return;
     const ap = [];
     for (const r of all) { r.pr.filter(o => !o.c.reg).forEach(o => { o.x.pagos = o.x.pagos || {}; o.x.pagos[key] = r2(o.c.v); ap.push({ t: 'P', id: o.x.id, v: o.c.v }); if (prestSaldo(o.x) <= 0.009) o.x.estado = 'LIQUIDADO'; }); r.ep.filter(o => !o.c.reg).forEach(o => { o.x.pagos = o.x.pagos || {}; o.x.pagos[key] = r2(o.c.v); ap.push({ t: 'E', id: o.x.id, v: o.c.v }); }); }
     DB.cierres[key] = { condLab: Object.fromEntries(laboresCampoList().map(t => [t.cod, condLabor(t.cod, R.ini)])), frecuencias: Object.fromEntries(CARGOS.map(c => [c, N(progCfg(c, R.ini).ciclo)])), fecha: new Date().toISOString(), aplicados: ap, liquido: r2(sum(all, r => r.liquido)), trabajadores: all.length, u: USR.usuario }; if (DB.aprobNomina['SEM|' + key]?.estado === 'DEVUELTA') delete DB.aprobNomina['SEM|' + key]; audit('Cierre de semana', `${key} · ${ap.length} cuotas · ${money(DB.cierres[key].liquido)}`); const rsp = crearRespaldo('SEMANAL', NM.anio, String(NM.sem), `Semana ${NM.sem} ${NM.anio}`, all.map(CAMPOS_RSP), { fechaPago: addDays(R.fin, 5) }); DB.cierres[key].respaldo = rsp.cod; save(); toast(`Semana ${NM.sem} cerrada · ${ap.length} cuotas aplicadas`); renderNomina();
