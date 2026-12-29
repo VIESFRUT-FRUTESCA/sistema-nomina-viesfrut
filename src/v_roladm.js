@@ -30,7 +30,7 @@ function calcRolesAdminSis(anio, m) {
     const sale = p.fSalida && p.fSalida <= fin ? p.fSalida : '', entra = inicioServicio(p, p.fIngreso);
     if (ini >= PROP_DESDE) dias = diasMes30(p, anio, m);
     dias = Math.max(0, Math.min(30, o.dias ?? dias));
-    const mv = {}, mvL = DB.movimientos.filter(x => x.ced === p.cedula && x.fecha >= ini && x.fecha <= fin && !esAntBenef(x)); mvL.forEach(x => mv[x.tipo] = (mv[x.tipo] || 0) + N(x.valor));
+    const mv = {}, mvL = DB.movimientos.filter(x => x.ced === p.cedula && x.fecha >= ini && x.fecha <= fin && !esAntBenef(x)).map(x => { const q = valorRol(x, p, anio, m, dias); return q.dias < 30 || Math.abs(q.v - N(x.valor)) > 0.004 ? { ...x, valor: q.v, obs: [obsRol(x), `$${fmt(q.mes)} mensual: ${q.dias} de 30 días del mes`].filter(Boolean).join(' · ') } : x; }); mvL.forEach(x => mv[x.tipo] = (mv[x.tipo] || 0) + N(x.valor)); // subsidio de vivienda y movilización fija: proporcional a los días
     const sueldo = N(p.sueldo) || C.sbu, basico = sueldo / 30 * dias * horas, he = N(mv['HORAS EXTRAS']), bon = N(mv['BONIFICACION']), aport = basico + he + bon;
     const d13 = decEnRol(p, 'd13') ? aport / 12 : 0, d14 = decEnRol(p, 'd14') ? C.sbu / 12 * horas / 30 * dias : 0, fr = afil && p.fr === 'SI' ? aport / 12 : 0;
     const ing = { 'SUELDO': basico, 'HORAS EXTRAS': he, 'BONIFICACION': bon, 'SUBSIDIOS': N(mv[TIPO_SUBS]), 'MOVILIZACION': N(mv['MOVILIZACION']), 'ALIMENTACION': N(mv['ALIMENTACION']), 'REEMBOLSOS': N(mv['REEMBOLSOS']), 'DECIMO TERCERO MENSUAL': d13, 'DECIMO CUARTO MENSUAL': d14, 'FONDOS DE RESERVA': fr, 'AJUSTES DE SUELDOS': N(mv['AJUSTES DE SUELDOS PENDIENTES']), 'OTROS INGRESOS': N(mv['OTROS INGRESOS']) };

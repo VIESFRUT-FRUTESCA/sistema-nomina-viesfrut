@@ -109,7 +109,7 @@ function calcNominaMensualSis(anio, sIni, sFin, opt = {}) {
     const epp = sum(weeks, s => sum(DB.epps.filter(x => x.cedula === p.cedula), x => eppCuota(x, wkKey(anio, s)).v));
     acc.set(p.cedula, { key: p.cedula, ced: p.cedula, nom: p.nombre, p, cia: p.empresa, hac: p.cc, estatus: esAfiliado(condEn(p, fin)) ? 'AFILIADO' : 'EVENTUAL', nd: 30, gan: 0, rep: 0, prest, epp, liqSem: 0, mv, semanas: 0, admin: true });
   }
-  const out = [];
+  const out = [], mK = mesDeCorte(anio, sIni, sFin);
   for (const a of acc.values()) {
     const p = condEn(IX.pByCed.get(a.ced) || a.p, fin) || a.p, horas = N(p?.horas) || 1, afil = a.admin ? esAfiliado(p) : a.estatus === 'AFILIADO', diasNoPag = diasNoPagados(IX.pByCed.get(a.ced), ini, fin), admin = a.admin || (opt.nominaDe && opt.nominaDe(a.ced) ? opt.nominaDe(a.ced) === 'ADMINISTRATIVA' : p?.nomina === 'ADMINISTRATIVA');
     let dias = admin ? 30 : (a.nd >= C.diasMesCompleto ? 30 : Math.min(30, a.nd + a.gan));
@@ -118,6 +118,7 @@ function calcNominaMensualSis(anio, sIni, sFin, opt = {}) {
     const rep = admin ? basico : a.rep, he = N(a.mv['HORAS EXTRAS']), bon = N(a.mv['BONIFICACION']);
     const aport = basico + he + bon;
     const d13 = (a.admin ? decEnRol(p, 'd13') : decSem(p, 'd13', afil, fin)) ? aport / 12 : 0, d14 = (a.admin ? decEnRol(p, 'd14') : decSem(p, 'd14', afil, fin)) ? C.sbu / 12 * horas / 30 * dias : 0, fr = afil && p?.fr === 'SI' ? aport / 12 : 0;
+    if (admin && mK && fin >= PROP_DESDE && p) for (const t of [TIPO_SUBS, 'MOVILIZACION']) if (a.mv[t]) a.mv[t] = sum(DB.movimientos.filter(x => x.ced === a.ced && x.tipo === t && x.fecha >= ini && x.fecha <= fin), x => valorRol(x, p, +mK.slice(0, 4), +mK.slice(5)).v); // el mismo proporcional del rol administrativo
     const subsidio = admin ? N(a.mv[TIPO_SUBS]) : rep - basico - (he - N(a.heSuma)) - d13 - d14; // heSuma: horas extras que se suman a lo reportado (antes salían del subsidio y no aumentaban el total)
     const mov = N(a.mv['MOVILIZACION']), ali = N(a.mv['ALIMENTACION']), reem = N(a.mv['REEMBOLSOS']), aj = N(a.mv['AJUSTES DE SUELDOS PENDIENTES']), otrosI = N(a.mv['OTROS INGRESOS']);
     const totIng = aport + subsidio + mov + ali + reem + d13 + d14 + fr + aj + otrosI;
