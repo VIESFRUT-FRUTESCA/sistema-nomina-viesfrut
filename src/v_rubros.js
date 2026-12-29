@@ -44,7 +44,7 @@ function estadoRub(anio, m, area = AREA_T) {
   if (area === 'OPERATIVA') { const s = semElegida(anio, m), W = semanasRub(anio, m), ce = W.filter(w => w.cerrada).map(w => 'S' + w.s), ab = W.filter(w => !w.cerrada).map(w => 'S' + w.s); if (!W.length) return { bloq: `No hay corte de pago configurado para ${MESES[m - 1]} ${anio}.` };
     if (s) return ce.includes('S' + s) ? { bloq: `La semana ${s} está cerrada: reábrala o elija otra semana del corte.` } : {}; if (!ab.length) return { bloq: 'Todas las semanas del corte están cerradas: reabra una para registrar valores de este mes.' }; return ce.length ? { nota: `${ce.join(', ')} ya ${ce.length > 1 ? 'están cerradas' : 'está cerrada'}: ${ab.length > 1 ? `las demás llevan su parte y la ${ab[ab.length - 1]}, como última, completa` : `la ${ab[0]}, como última, lleva`} lo pendiente del valor mensual.` } : {}; }
   if (DB.nomHist?.[mesK(anio, m)]) return { bloq: 'Este mes ya tiene la nómina entregada: los valores no se modifican.' };
-  return respVig('ADMINISTRATIVA', anio, String(m)) ? { aviso: 'El mes está cerrado. Para que el cambio conste en el pago debe volver a cerrarlo.' } : {};
+  return respVig('ADMINISTRATIVA', anio, String(m)) ? { bloq: 'El mes administrativo está cerrado: sus valores están guardados. Para registrar cambios, primero deben reabrirlo el superadministrador o la Gerencia de Talento Humano.' } : {};
 }
 async function puedeRub(anio, m, area = AREA_T) { const e = estadoRub(anio, m, area); if (e.bloq) { avisar(e.bloq); return false; } return !e.aviso || confirmar(e.aviso + '\n\n¿Continuar?'); }
 
