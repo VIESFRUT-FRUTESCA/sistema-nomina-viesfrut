@@ -512,7 +512,7 @@ const CU = { tab: 'cargas', q: '', tipo: '', anio: 0, emp: '' };
 function renderCargas() {
   if (!CU.anio) CU.anio = new Date().getFullYear() - 1;
   $('#v-cargas').innerHTML = `<h1 class="vt">Cargas familiares y utilidades</h1><p class="vs">Registro de cargas familiares del personal y cálculo de la participación de utilidades (15%: 10% por días trabajados y 5% por días × cargas familiares).</p>${dlPersonal()}
-  <div class="tabs2">${[['cargas', 'Cargas familiares'], ['util', 'Cálculo de utilidades']].map(([k, l]) => `<button data-t="${k}" class="${CU.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div><div id="cuBody"></div>`;
+  <div class="tabs2">${[['cargas', 'Cargas familiares'], ['util', 'Utilidades: cálculo y cierre']].map(([k, l]) => `<button data-t="${k}" class="${CU.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div><div id="cuBody"></div>`;
   $$('#v-cargas [data-t]').forEach(b => b.onclick = () => { CU.tab = b.dataset.t; renderCargas(); });
   if (CU.tab === 'cargas') renderCargasLista(); else renderUtilidades();
 }
@@ -578,7 +578,7 @@ function diasContrato(p, anio) {
   const [y1, m1, dd1] = d1.split('-').map(Number), [y2, m2, dd2] = d2.split('-').map(Number);
   return Math.max(0, Math.min(360, (y2 - y1) * 360 + (m2 - m1) * 30 + (Math.min(30, dd2) - Math.min(30, dd1)) + 1));
 }
-function calcUtilidades(anio, emp) {
+function calcUtilSis(anio, emp) {
   const U = (DB.util[anio] = DB.util[anio] || { monto: 0, dias: {} }); U.montos = U.montos || {}; const corte = `${anio}-12-31`;
   const dl = diasUtilidades(anio), rows = new Map();
   const add = (key, p, nom) => { if (!rows.has(key)) rows.set(key, { key, ced: p?.cedula || (key.startsWith('N:') ? '' : key), nom: p?.nombre || nom, p }); return rows.get(key); };
@@ -599,26 +599,6 @@ function calcUtilidades(anio, emp) {
   const T = N(emp ? U.montos[emp] : U.monto), p10 = T * 10 / 15, p5 = T * 5 / 15, part = out.filter(r => !r.repL), sd = sum(part, r => r.dias), sdc = sum(part, r => r.dc);
   out.forEach(r => { r.u10 = !r.repL && sd ? p10 * r.dias / sd : 0; r.u5 = !r.repL && sdc ? p5 * r.dc / sdc : 0; r.total = r.u10 + r.u5; }); // representante legal / presidente: no participa (solo referencia)
   return { rows: out.sort((a, b) => a.nom.localeCompare(b.nom)), repL: out.filter(r => r.repL), U, T, p10, p5, sd, sdc, vDia: sd ? p10 / sd : 0, vCarga: sdc ? p5 / sdc : 0 };
-}
-function renderUtilidades() {
-  DB.util = DB.util || {};
-  const R = calcUtilidades(CU.anio, CU.emp), rows = R.rows.filter(r => !r.p || verPersona(r.p)).filter(r => !CU.q || norm(r.nom + ' ' + r.ced).includes(norm(CU.q)));
-  const anios = uniq([2025, ...DB.calendario.map(c => c.anio), new Date().getFullYear()]).sort();
-  $('#cuBody').innerHTML = `<div class="card"><div class="row"><label class="f">Año fiscal<select id="utA">${opts(anios, CU.anio)}</select></label>
-   <label class="f">Empresa<select id="utE">${opts(uniq(DB.personal.map(p => p.empresa)).filter(Boolean).sort(), CU.emp, 'TODAS')}</select></label><label class="f">Valor del 15% a distribuir ($)<input type="number" id="utM" step="0.01" value="${R.T || ''}" style="width:150px"></label>
-   <label class="f w2">Buscar<input type="search" id="utQ" value="${esc(CU.q)}"></label><button class="btn" id="utXls">Exportar cálculo (Excel)</button><button class="btn" id="utClr">Quitar días manuales</button></div>
-   <div class="note">10% (${money(R.p10)}) se reparte por días trabajados: <b>${money(R.vDia)}</b> por día · 5% (${money(R.p5)}) por días × cargas familiares: <b>${money(R.vCarga)}</b> por día-carga. Días: operativos = días con labores + días ganados (máx. 7 por semana); administrativos y afiliados sin labores = días de contrato (año comercial 360). Puede corregir los días de cada persona en la columna “Días” (queda como MANUAL). Cargas válidas al 31/12/${CU.anio}.</div></div>
-  <div class="kpis"><div class="kpi"><div class="l">Trabajadores</div><div class="v">${fmt0(R.rows.length - R.repL.length)}</div>${R.repL.length ? `<div class="d">${R.repL.length} rep. legal / presidente no participa</div>` : ''}</div><div class="kpi"><div class="l">Total días</div><div class="v">${fmt0(R.sd)}</div></div><div class="kpi"><div class="l">Total días × cargas</div><div class="v">${fmt0(R.sdc)}</div><div class="d">${fmt0(R.rows.filter(r => r.cargas).length)} trabajadores con cargas</div></div><div class="kpi"><div class="l">Total a distribuir</div><div class="v">${money(sum(R.rows, r => r.total))}</div></div></div>
-  <div class="card">${tableHTML([{h: 'Cédula', k: 'ced'}, {h: 'Nombre', html: r => esc(r.nom) + (r.repL ? ' <span class="pill" title="Representante legal / presidente: por ley no participa de utilidades; valor 0">no participa</span>' : '')}, {h: 'Género', k: 'genero'}, {h: 'Empresa', k: 'empresa'}, {h: 'C. costo', k: 'cc'}, {h: 'Cargo', k: 'cargo'}, {h: 'Días labores', k: 'dLab', n: 1, d: 0}, {h: 'Días contrato', k: 'dCon', n: 1, d: 0}, {h: 'Días', html: r => `<input type="number" class="utD" data-k="${esc(r.key)}" value="${r.dias}" style="width:70px">`}, {h: 'Fuente', k: 'fuente'}, {h: 'Cargas', html: r => r.ced ? `<a href="#" data-uc="${esc(r.ced)}">${r.cargas}</a>` : '0'}, {h: 'Días × cargas', k: 'dc', n: 1, d: 0}, {h: '10%', k: 'u10', n: 1}, {h: '5%', k: 'u5', n: 1}, {h: 'Total utilidades', k: 'total', n: 1}], rows, {h: 560, foot: ['TOTAL', rows.length + ' trabajadores', '', '', '', '', '', '', fmt0(sum(rows, r => r.dias)), '', fmt0(sum(rows, r => r.cargas)), fmt0(sum(rows, r => r.dc)), fmt(sum(rows, r => r.u10)), fmt(sum(rows, r => r.u5)), fmt(sum(rows, r => r.total))]})}</div>`;
-  $('#utA').onchange = e => { CU.anio = +e.target.value; renderCargas(); };
-  $('#utE').onchange = e => { CU.emp = e.target.value; renderCargas(); };
-  $('#utM').onchange = e => { if (CU.emp) R.U.montos[CU.emp] = N(e.target.value); else R.U.monto = N(e.target.value); save(); renderCargas(); };
-  $('#utQ').onchange = e => { CU.q = e.target.value; renderCargas(); };
-  $$('.utD').forEach(i => i.onchange = () => { R.U.dias[i.dataset.k] = Math.min(360, N(i.value)); save(); renderCargas(); });
-  $$('#cuBody [data-uc]').forEach(a => a.onclick = e => { e.preventDefault(); if (IX.pByCed.get(a.dataset.uc)) editPersona(a.dataset.uc, 'cargas'); });
-  $('#utClr').onclick = async () => { if (!await confirmar('¿Quitar todos los días ingresados manualmente para ' + CU.anio + '?')) return; R.U.dias = {}; save(); renderCargas(); };
-  $('#utXls').onclick = () => XL.write(`UTILIDADES ${CU.anio}.xlsx`, [{ name: 'UTILIDADES', rows: [['CEDULA', 'APELLIDOS Y NOMBRES', 'GENERO', 'EMPRESA', 'CENTRO DE COSTO', 'CARGO', 'DIAS LABORADOS', 'FUENTE', 'CARGAS FAMILIARES', 'DIAS x CARGAS', 'VALOR 10%', 'VALOR 5%', 'TOTAL UTILIDADES'], ...R.rows.map(r => [r.ced, r.nom, r.genero, r.empresa, r.cc, r.cargo, r.dias, r.fuente, r.cargas, r.dc, r2(r.u10), r2(r.u5), r2(r.total)]), [], ['', 'Valor 15%', '', '', '', '', R.sd, '', '', R.sdc, r2(R.p10), r2(R.p5), r2(R.T)]], widths: [12, 36, 7, 11, 16, 22, 9, 10, 9, 10, 11, 11, 12] },
-    { name: 'CARGAS', rows: [['CEDULA TRABAJADOR', 'TRABAJADOR', 'TIPO', 'NOMBRE CARGA', 'FECHA NACIMIENTO', `EDAD AL 31/12/${CU.anio}`, 'DISCAPACIDAD', 'CUENTA'], ...DB.cargas.filter(c => R.rows.some(r => r.ced === c.ced)).map(c => [c.ced, IX.pByCed.get(c.ced)?.nombre || c.trabajador, c.tipo, c.nombre, fmtDate(c.fNac), edadA(c.fNac, `${CU.anio}-12-31`), c.discapacidad, esCargaUtil(c, `${CU.anio}-12-31`) ? 'SI' : 'NO'])], widths: [14, 36, 12, 36, 12, 8] }]);
 }
 /* Registra en el maestro a los colaboradores de contratistas que aparecen en las labores recientes (código único CT-xxxxxx si no tienen cédula) */
 function sincronizarContratistas(semanas = 4) {
