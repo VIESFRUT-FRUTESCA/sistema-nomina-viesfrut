@@ -63,6 +63,7 @@ function hojaRolAdmin(L, anio, m) {
     const cuadra = Math.abs(ap - N(r.aport)) < 0.02 && Math.abs(ti - r.totIng) < 0.02 && Math.abs(te - r.totEg) < 0.02, s = XS.num, F = (fx, v) => cuadra ? { f: fx, v, s } : { v, s }; // si la nómina entregada no suma igual, se respeta su total
     return RA_COLS.map(([h, , , g, st]) => { if (g) { const v = g(r); return { v: v ?? '', s: XS[st || 'texto'] }; }
       if (h === 'DIAS REPORTADOS IESS') return { f: `${col('DIAS LABORADOS')}${f}*${col('HORAS')}${f}`, v: r6(r.dias * r.horas), s: XS.ent };
+      if (h === 'SUELDO BASICO' && Math.abs(N(r.sueldo) / 30 * N(r.dias) * N(r.horas) - N(V[h])) < 0.01) return { f: `${col('SUELDO')}${f}/30*${col('DIAS LABORADOS')}${f}*${col('HORAS')}${f}`, v: N(V[h]), s }; // sueldo ÷ 30 × días × jornada
       if (h === 'SUBTOTAL APORTABLE') return F(`${col('BONIFICACION')}${f}+${col('HORAS EXTRAS')}${f}+${col('SUELDO BASICO')}${f}`, cuadra ? ap : N(r.aport));
       if (h === 'TOTAL DE INGRESOS') return F(ING.map(x => col(x) + f).join('+'), cuadra ? ti : r.totIng);
       if (h === 'TOTAL EGRESOS') return F(EGR.map(x => col(x) + f).join('+'), cuadra ? te : r.totEg);

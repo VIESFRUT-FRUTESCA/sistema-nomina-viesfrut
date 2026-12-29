@@ -31,6 +31,7 @@ function nomAdmExcel(rows0, anio, m, filtrado, area = 'ADMINISTRATIVA') {
     return CO.map(([h, , , g, st], j) => { if (!j) return c(q + 1, 'e'); if (h === 'NOMINA') return c(area, 't'); if (h === 'CARGO') return c(r.p?.cargo || r.cargo || '', 't');
       if (h === 'SUELDO') return c(v2(r.sueldo), 'v'); if (h === 'HORAS') return c(N(r.horas), 'v'); if (h === 'DIAS LABORADOS') return c(N(r.dias), 'e'); if (g) { const v = g(r); return c(v ?? '', st === 'fecha' ? 'f' : 't'); }
       if (h === 'DIAS REPORTADOS IESS') return c(v2(r.dias * r.horas), 'e', `${ch('DIAS LABORADOS')}${f}*${ch('HORAS')}${f}`); if (h === 'EMPAQUE') return c('', 't');
+      if (h === 'SUELDO BASICO') return c(v2(V[h]), 'v', Math.abs(N(r.sueldo) / 30 * N(r.dias) * N(r.horas) - N(V[h])) < 0.01 ? `${ch('SUELDO')}${f}/30*${ch('DIAS LABORADOS')}${f}*${ch('HORAS')}${f}` : ''); // sueldo ÷ 30 × días × jornada
       if (h === 'DIFERENCA') return c(v2(r.dif), 'v'); if (h === 'SUELDO REPORTEADO') return c(v2(r.rep), 'v'); if (h === 'SUBTOTAL APORTABLE') return c(v2(okA ? ap : r.aport), 'vI', okA ? mas(APO) : '');
       if (h === 'TOTAL DE INGRESOS') return c(v2(okI ? ti : r.totIng), 'vI', okI ? mas(['SUBTOTAL APORTABLE', ...hI.filter(x => !APO.includes(x))]) : ''); if (h === 'TOTAL EGRESOS') return c(v2(okE ? te : r.totEg), 'vE', okE ? mas(hE) : '');
       if (h === 'LIQUIDO A RECIBIR') return c(v2(okI && okE ? ti - te : r.liq), 'vL', okL ? `${col(iT)}${f}-${col(eT)}${f}` : ''); return c(v2(V[h]), 'v'); }); });
