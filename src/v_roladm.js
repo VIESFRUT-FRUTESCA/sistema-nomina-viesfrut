@@ -16,6 +16,8 @@ function calcRolesAdmin(anio, m, opt = {}) {
     return { ced: h.ced, nom: h.nombre, p, cia: h.emp || 'VIESFRUT', cc: h.cc, cargo: h.cargo || p.cargo || '', depto: h.depto || '', estatus: esAfiliado(p) ? 'AFILIADO' : 'EVENTUAL', sueldo: N(h.sueldo), horas: N(h.horas) || 1, dias: N(h.dias), aport: N(h.aport), ing, eg, totIng: N(h.totIng), totEg: N(h.totEg), liq: N(h.liq), quinOrigen: 'nómina entregada', mvL: s?.mvL || [], banco: h.tipoPago || p.tipoPago || '', cta: h.cuenta || p.cuenta || '', obs: '', oficial: true, sis: s || null };
   }).sort((a, b) => EMPRESAS_ADM.indexOf(a.cia) - EMPRESAS_ADM.indexOf(b.cia) || String(a.cia).localeCompare(String(b.cia)) || a.nom.localeCompare(b.nom));
 }
+/* mes de 30 días: del día de ingreso al día de salida, ambos incluidos (sueldo y subsidio de vivienda) */
+function diasMes30(p, anio, m) { const ini = ymd(anio, m, 1), fin = ymd(anio, m, diasMes(anio, m)), s = inicioServicio(p, p.fIngreso), x = p.fSalida || ''; if (s > fin || (x && x < ini)) return 0; const d1 = s > ini ? +s.slice(8) : 1, d2 = x && x < fin ? Math.min(30, +x.slice(8)) : 30; return Math.max(1, d2 - d1 + 1); }
 function calcRolesAdminSis(anio, m) {
   const C = DB.config, ini = ymd(anio, m, 1), fin = ymd(anio, m, diasMes(anio, m)), ov = DB.rolesAdm?.[mesKeyRA(anio, m)] || {};
   const corte = cortesDe(anio).find(c => c.m === m), weeks = []; if (corte) for (let s = corte.sIni; s <= corte.sFin; s++) weeks.push(s);
@@ -26,7 +28,7 @@ function calcRolesAdminSis(anio, m) {
     const o = ov[p.cedula] || {}, horas = N(p.horas) || 1, afil = esAfiliado(p);
     let dias = 30; if (p.fIngreso && p.fIngreso > ini) dias -= Math.round((isoToT(p.fIngreso) - isoToT(ini)) / DAY); if (p.fSalida && p.fSalida < fin) dias -= Math.round((isoToT(fin) - isoToT(p.fSalida)) / DAY);
     const sale = p.fSalida && p.fSalida <= fin ? p.fSalida : '', entra = inicioServicio(p, p.fIngreso);
-    if (ini >= PROP_DESDE) { const d1 = entra > ini ? +entra.slice(8) : 1, d2 = sale && sale < fin ? Math.min(30, +sale.slice(8)) : 30; dias = Math.max(1, d2 - d1 + 1); } // mes de 30 días: del día de ingreso al día de salida, ambos incluidos
+    if (ini >= PROP_DESDE) dias = diasMes30(p, anio, m);
     dias = Math.max(0, Math.min(30, o.dias ?? dias));
     const mv = {}, mvL = DB.movimientos.filter(x => x.ced === p.cedula && x.fecha >= ini && x.fecha <= fin && !esAntBenef(x)); mvL.forEach(x => mv[x.tipo] = (mv[x.tipo] || 0) + N(x.valor));
     const sueldo = N(p.sueldo) || C.sbu, basico = sueldo / 30 * dias * horas, he = N(mv['HORAS EXTRAS']), bon = N(mv['BONIFICACION']), aport = basico + he + bon;
