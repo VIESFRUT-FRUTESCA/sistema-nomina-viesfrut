@@ -130,7 +130,7 @@ function renderProcesoCosecha(p) {
     audit(ok ? 'Adicional de cosecha autorizado' : 'Adicional de cosecha rechazado', `${p.fecha} ${p.emp1} · ${a.nom} · ${a.motivo}`); toast(ok ? 'Adicional autorizado' : 'Adicional rechazado'); rr(); };
   $$('[data-ado]').forEach(b => b.onclick = () => autor(+b.dataset.ado, true));
   $$('[data-adr]').forEach(b => b.onclick = () => autor(+b.dataset.adr, false));
-  if (cerr) { if ($('#cxReab')) $('#cxReab').onclick = async () => { if (!await confirmar('¿Reabrir la cosecha de este proceso? Se eliminarán los registros de pago generados para volver a cerrarla.')) return; DB.labores = DB.labores.filter(l => l.grp !== 'COS-' + p.id); c.estado = 'EN CURSO'; audit('Cosecha reabierta', `${p.fecha} ${p.cuad} ${p.emp1}`); rr(); }; return; }
+  if (cerr) { if ($('#cxReab')) $('#cxReab').onclick = async () => { if (semanaGuardada(p.fecha)) return; if (!await confirmar('¿Reabrir la cosecha de este proceso? Se eliminarán los registros de pago generados para volver a cerrarla.')) return; DB.labores = DB.labores.filter(l => l.grp !== 'COS-' + p.id); c.estado = 'EN CURSO'; audit('Cosecha reabierta', `${p.fecha} ${p.cuad} ${p.emp1}`); rr(); }; return; }
   if (!edit) return;
   $('#cxC').onchange = e => { const old = c.contr; c.contr = e.target.value; c.palancas.forEach(pl => pl.filas.forEach(f => { if (!f.orig || f.orig === old) f.orig = c.contr; })); if (!c.palancas.length && c.contr) sugerirPalancas(p); c.estado = 'EN CURSO'; if (!c.inicio) c.inicio = new Date().toISOString(); rr(); };
   $('#cxRP').onchange = e => { c.ratioPlan = N(e.target.value); c.ratioFuente = 'ajustado manualmente'; rr(); };

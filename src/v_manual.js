@@ -42,7 +42,7 @@ Datos que conviene tener completos: fecha de nacimiento, género, código de ocu
   { id: 'cosecha', t: 'Cosecha', v: 'cosecha', x: `Menú **Operativa › Cosecha**.
 - El proceso lo abre el jefe de empaque. El recibidor de fruta (anotadora de cinta) lo toma, elige el contratista, arma las palancas y al terminar registra el **ratio real** y los racimos del día.
 - Registro manual (sin proceso de empaque): racimos cosechados por cuadrilla; se reparten en partes iguales y el autorizado se calcula con los racimos por persona/día de Parámetros.
-- «Reabrir cosecha» elimina los pagos generados para volver a cerrarla.` },
+- «Reabrir cosecha» elimina los pagos generados para volver a cerrarla. No se puede si la semana ya está cerrada en nómina; lo mismo en Campo y Empaque.` },
   { id: 'novedades', t: 'Novedades (permisos, feriados, faltas)', v: 'novedades', x: `Menú **Operativa › Novedades**. Permisos médicos, calamidad doméstica, paternidad, feriados y faltas injustificadas. Se registran como labores administrativas y entran a la nómina del periodo. Las solicitudes pueden requerir aprobación.
 **Fondos de reserva** (Nómina › Otros ingresos y descuentos › Ingresos): cargue cada mes el archivo del IESS «Nómina de Solicitud de Acumulación». Con derecho y sin fecha de solicitud se paga en el rol; con fecha, en la planilla del IESS. Revise la vista previa y pulse **Aplicar**.` },
   { id: 'aprob', t: 'Aprobaciones', v: 'aprob', x: `Menú **Control › Aprobaciones** (el número rojo indica pendientes).

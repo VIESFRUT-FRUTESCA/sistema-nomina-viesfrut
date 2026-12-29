@@ -388,7 +388,7 @@ function renderCampo() {
   if ($('#icSave')) $('#icSave').onclick = () => guardarProg(false);
   if ($('#icCierre')) $('#icCierre').onclick = async () => { if (!await confirmar(`¿Cerrar las labores del ${fmtDate(IC.fecha)} en ${IC.hac}? Lo que está en pantalla es lo que se reporta y se PAGA del día. Después el administrador ya no podrá modificarlo (solo el Asistente o el Analista de nómina pueden reabrirlo para ajustes).`)) return; guardarProg(true); };
   if ($('#icReab')) $('#icReab').onclick = async () => { if (!reabreCampo()) return toast('Sin permiso para reabrir'); if (!await confirmar(`¿Reabrir las labores del ${fmtDate(IC.fecha)} en ${IC.hac}? El administrador podrá modificarlas de nuevo hasta un nuevo cierre.`)) return;
-    { const o = opInfo(IC.fecha); if (DB.cierres?.[wkKey(o.anio, o.semana)]) return toast(`La semana ${o.semana} está cerrada en nómina: reabra primero la semana`); }
+    if (semanaGuardada(IC.fecha)) return;
     const L = DB.labores.filter(l => l.f === IC.fecha && hacBase(l.hac) === IC.hac && l.cierreDia), Lp = L.filter(l => l.grp && l.grp.startsWith('CAM-'));
     DB.progDia = DB.progDia || {}; DB.progDia[pdKey(IC.fecha, IC.hac)] = { u: USR?.usuario || '', ts: new Date().toISOString(), reabierto: true, rows: Lp.map(l => ({ cargo: CARGOS.includes(l.cargoProg) ? l.cargoProg : (cargoNorm(personaDe(l)?.subcargo) || 'LOTERO'), ced: l.ced, nom: l.nom, cod: l.cod, cant: l.cant, lote: l.lote, pres: true, extra: !!l.extra, obsExtra: l.obsExtra || '', obsAl: l.obsAl || '' })) };
     const ids = new Set(Lp.map(l => l.id)); DB.labores = DB.labores.filter(l => !ids.has(l.id)); L.forEach(l => { delete l.cierreDia; });

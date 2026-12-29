@@ -191,7 +191,7 @@ function renderEmpaque() {
       pr.adic = pr.adic || []; pr.adic.push({ id: 'A' + Date.now(), ced, nom: w.p ? w.p.nombre : norm(w.nom), cod: $('#eadL').value, motivo: mot, estado: 'PENDIENTE', u: USR.usuario, ts: new Date().toISOString() });
       audit('Adicional de empaque registrado', `${pr.fecha} ${pr.cuad} · ${w.nom} · ${mot}`); save(); toast('Adicional registrado: pendiente de autorización'); rr(); };
   } }
-  if ($('#epCorr')) $('#epCorr').onclick = async () => { if (!await confirmar('¿Habilitar la corrección de este proceso cerrado? Quedará registrado en la auditoría.')) return; EP.corr = EP.pid; audit('Corrección de proceso cerrado habilitada', `${EP.fecha} ${EP.cuad}`); rr(); };
+  if ($('#epCorr')) $('#epCorr').onclick = async () => { if (semanaGuardada(EP.fecha)) return; if (!await confirmar('¿Habilitar la corrección de este proceso cerrado? Quedará registrado en la auditoría.')) return; EP.corr = EP.pid; audit('Corrección de proceso cerrado habilitada', `${EP.fecha} ${EP.cuad}`); rr(); };
   $('#epF').onchange = e => { EP.fecha = e.target.value; EP.grp = ''; rr(); };
   $('#epQ').onchange = e => { EP.cuad = e.target.value; EP.grp = ''; rr(); };
   $('#epE1').onchange = e => { EP.emp1 = e.target.value; rr(); };
@@ -275,7 +275,7 @@ function renderEmpaque() {
     EP.grp = grp; audit('Empaque registrado', `${EP.fecha} ${EP.cuad} ${EP.emp1}${proc.emp2 ? '→' + proc.emp2 : ''} · ${fmt0(T2.fis)} cajas (${fmt(T2.eq, 1)} eq. 43 lb) · ${n} personas · ${money(K2.total)}`); save(); toast(`Empaque registrado: ${n} personas · ${money(K2.total)}`); rr();
   };
   $$('[data-edg]').forEach(b => b.onclick = () => { cargarGrupo(b.dataset.edg); EP.auto = true; rr(); });
-  $$('[data-delg]').forEach(b => b.onclick = async () => {
+  $$('[data-delg]').forEach(b => b.onclick = async () => { if (semanaGuardada(EP.fecha)) return;
     if (!await confirmar('¿Eliminar todos los registros de empaque de este grupo?')) return; const k = b.dataset.delg;
     audit('Empaque eliminado', `${EP.fecha} ${EP.cuad} · ${k}`); DB.labores = DB.labores.filter(l => l.grp !== k); (DB.procesos || []).filter(x => x.grpEmp === k).forEach(x => { x.estado = 'ABIERTO'; x.grpEmp = ''; }); if (EP.grp === k) { EP.grp = ''; EP.asign = {}; EP.auto = false; } save(); rr();
   });

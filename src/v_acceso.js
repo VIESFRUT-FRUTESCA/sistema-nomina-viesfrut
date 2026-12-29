@@ -107,7 +107,10 @@ const areaAprob = l => (l._a === 'CAMPO' || l.cod === 'CO05A') ? 'CAMPO' : (l._a
 const unidadAprob = l => areaAprob(l) === 'EMPAQUE' ? (l.cc || hacBase(l.hac)) : hacBase(l.hac);
 const aprobKey = (area, fecha, unidad) => `${area}|${fecha}|${unidad}`;
 function estadoDia(area, fecha, unidad) { const r = (DB.aprob || {})[aprobKey(area, fecha, unidad)]; if (r) return r; if (DB.config.inicioAprob && fecha < DB.config.inicioAprob) return { estado: 'APROBADO', nombre: 'Carga histórica (antes del ' + fmtDate(DB.config.inicioAprob) + ')', u: 'sistema', ts: DB.config.inicioAprob + 'T00:00:00', hist: true }; return { estado: 'PENDIENTE' }; }
+/* lo guardado en una semana cerrada no se abre desde Campo, Cosecha ni Empaque: primero el superadministrador reabre la semana (pedido del usuario, 29/12/2026) */
+function semanaGuardada(fecha, silencioso) { if (!fecha || !semCerrada(fecha)) return false; if (!silencioso) toast(`La semana ${opInfo(fecha).semana} está cerrada en nómina y no se puede modificar. Solo el superadministrador puede reabrirla.`, 4500); return true; }
 async function puedeModificarDia(area, fecha, unidad, silencioso) {
+  if (semanaGuardada(fecha, silencioso)) return false;
   const st = estadoDia(area, fecha, unidad);
   if (st.estado !== 'APROBADO') return true;
   if (esPriv()) { if (silencioso || await confirmar(`El día ${fmtDate(fecha)} de ${unidad} (${area}) ya fue APROBADO por ${st.nombre || st.u}. Si continúa, el día vuelve a revisión del supervisor. ¿Continuar con la corrección?`)) { DB.aprob[aprobKey(area, fecha, unidad)] = { ...st, estado: 'REABIERTO', reab: USR.usuario, reabTs: new Date().toISOString() }; audit('Corrección en día aprobado', `${area} ${fecha} ${unidad}`); return true; } return false; }
