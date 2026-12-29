@@ -66,6 +66,7 @@ const PERF = () => perfilDe(USR);
 const PERF_EDITA_PERSONAL = ['ADMIN', 'ANALISTA', 'GRRHH'];
 const editaPersonal = () => !!USR?.superusuario || PERF_EDITA_PERSONAL.includes(PERF()?.id);
 function can(mod, act = 'ver') { const p = PERF(); if (!p) return false; if (mod === 'personal' && act === 'editar') return editaPersonal(); if (mod === 'prestamos') return verPrestamosMod(); if (mod === 'bancos') return can('cierres') && !oculto('cierres'); if (mod === 'bi') mod = 'registro'; if (mod === 'operativa' || mod === 'beneficios') return (p.permisos.nomina || []).includes({ ver: 'ver', editar: 'calcular', crear: 'calcular', cerrar: 'cerrar' }[act] || act); if (mod === 'administrativo') return !!p.verAdmin && (p.permisos.nomina || []).includes({ ver: 'ver', editar: 'calcular', crear: 'calcular', cerrar: 'cerrar' }[act] || act); return !!(p.permisos[mod] || []).includes(act) || !!(restrPerfil().permisos?.[mod] || []).includes(act); }
+const reabreProc = () => !!USR?.superusuario; // reabrir o anular semanas, quincenas, meses, décimos y bonificaciones cerradas: solo el superusuario (pedido del usuario, 29/12/2026)
 const esPriv = () => !!PERF()?.privilegiado;
 const verAdmin = () => !!PERF()?.verAdmin;
 function personaUsuario(u) { return IX.pByCed.get(u.cedula); }
