@@ -266,7 +266,7 @@ function editPersona(ced, tab) {
   const nuevo = !ced, p0 = ced ? IX.pByCed.get(ced) : null;
   const p = p0 ? { ...p0 } : { nacionalidad: 'ECUATORIANA', empresa: 'VIESFRUT', nomina: 'OPERATIVA', horas: 1, sueldo: DB.config.sbu, d13: 'NO', d14: 'NO', fr: 'NO', estado: 'A', contrato: 'CONTRATO EVENTUAL', fIngresoReal: todayIso() };
   if (p0 && !p.fIngresoReal && p.fIngreso) p.fIngresoReal = p.fIngreso; // fichas antiguas sin fecha de ingreso real: se toma la del sistema
-  if (esEvAdm(p)) p.d13 = p.d14 = 'SI'; // eventual o facturación: décimos en el rol
+  if (esEvDec(p)) p.d13 = p.d14 = 'SI'; // eventual o facturación: décimos en el rol
   const [ape, nom] = partirNombre(p);
   const fromData = k => uniq(DB.personal.map(x => x[k]).filter(Boolean)).sort();
   const ccEmpresa = uniq([...IX.haciendas, ...EMP_CC, ...fromData('cc').filter(c => !esContrCC(c))]).filter(c => verAdmin() || c !== 'ADMINISTRATIVO');
@@ -399,7 +399,7 @@ function editPersona(ced, tab) {
         if (fd.nomina === 'ADMINISTRATIVA' && !verAdmin()) return err('Su perfil no puede registrar personal administrativo.', 'p2');
         fd.fIngreso = fd.fIngreso || p.fIngreso || fd.fIngresoReal || fd.fIess; if (conContrato(fd.contrato) && fd.fIngreso) fd.fIess = fd.fIngreso; if (!fd.fIngresoReal) fd.fIngresoReal = fd.fIngreso; // F. ingreso al sistema = F. IESS; la F. real solo cambia si es distinta
         if (conContrato(fd.contrato)) { fd.horas = N(fd.horas) || 1; fd.sueldo = N(fd.sueldo); fd.vacTomados = fd.vacTomados === '' ? '' : N(fd.vacTomados); fd.vacSaldoIni = fd.vacSaldoIni === '' ? '' : N(fd.vacSaldoIni); if ((!(fd.sueldo > 0) || !fd.fIess) && falta('Paso 3: falta el sueldo o la fecha de aviso de entrada al IESS (los beneficios se calculan con esos datos).', 'p3')) return; }
-        else Object.assign(fd, { horas: N(p.horas) || 1, sueldo: N(fd.sueldo) || N(p.sueldo) || DB.config.sbu, d13: 'NO', d14: 'NO', fr: 'NO', fIess: '' }, esEvAdm(fd) ? { d13: 'SI', d14: 'SI', decExc: null } : {});
+        else Object.assign(fd, { horas: N(p.horas) || 1, sueldo: N(fd.sueldo) || N(p.sueldo) || DB.config.sbu, d13: 'NO', d14: 'NO', fr: 'NO', fIess: '' }, esEvDec(fd) ? { d13: 'SI', d14: 'SI', decExc: null } : {});
         fd.fIngreso = fd.fIngreso || p.fIngreso || fd.fIngresoReal;
         fd.pctDiscap = fd.pctDiscap === '' || fd.pctDiscap == null ? '' : N(fd.pctDiscap);
         ['estadoCivil', 'nivelEstudios', 'tipoVivienda', 'provincia', 'canton', 'parroquia', 'lugarNac', 'subcargo'].forEach(k => { if (fd[k]) fd[k] = norm(fd[k]); });
@@ -417,7 +417,7 @@ function editPersona(ced, tab) {
         const desde = (conContrato(fd.contrato) ? fd.fIess : '') || todayIso(), ini0 = p0.contDesde || p0.fIngreso || p0.fIngresoReal || desde;
         if (desde <= ini0) return err(`El nuevo contrato debe iniciar después del ${fmtDate(ini0)} (inicio del contrato anterior).`, 'p3');
         if (!await confirmar(`Cambio de contrato de ${fd.nombre}:\n\n${p0.contrato} del ${fmtDate(ini0)} al ${fmtDate(addDays(desde, -1))}\n${fd.contrato} desde el ${fmtDate(desde)}\n\nEl histórico se mantiene: los pagos y roles hasta el ${fmtDate(addDays(desde, -1))} se calculan como ${p0.contrato.toLowerCase()}.`)) return;
-        const h = { desde: ini0, hasta: addDays(desde, -1), u: USR?.usuario || '', ts: new Date().toISOString() }; for (const k of COND_KEYS) h[k] = p0[k] ?? ''; if (esEvAdm(p0)) h.d13 = h.d14 = 'SI'; if (!conContrato(p0.contrato) && !esEvAdm(p0)) Object.assign(h, { d13: 'NO', d14: 'NO', fr: 'NO' });
+        const h = { desde: ini0, hasta: addDays(desde, -1), u: USR?.usuario || '', ts: new Date().toISOString() }; for (const k of COND_KEYS) h[k] = p0[k] ?? ''; if (esEvDec(p0)) h.d13 = h.d14 = 'SI'; /* décimos en el rol */ if (!conContrato(p0.contrato) && !esEvDec(p0)) Object.assign(h, { d13: 'NO', d14: 'NO', fr: 'NO' });
         fd.histCont = [...(p0.histCont || []), h]; fd.contDesde = desde; audit('Cambio de contrato', `${fd.cedula || ced} ${fd.nombre}: ${p0.contrato} → ${fd.contrato} desde ${desde}`); }
       fd._mod = true;
       const salida = !nuevo && fd.fSalida && !p0.fSalida;
@@ -457,7 +457,7 @@ function llenarCausas(sel, contrato, actual) {
 function histContHTML(p, contAct, fIess) {
   const H = p.histCont || [], ini = p.contDesde || p.fIngreso || p.fIngresoReal, cambia = p.contrato && contAct && norm(contAct) !== norm(p.contrato);
   if (!H.length && !cambia) return '';
-  const fila = (h, act) => `<tr${act ? ' class="sel"' : ''}><td>${fmtDate(h.desde)}</td><td>${h.hasta ? fmtDate(h.hasta) : 'vigente'}</td><td><b>${esc(h.contrato)}</b></td><td>${esc(h.nomina || '')}</td><td class="n">${fmt(N(h.sueldo))}</td><td class="n">${N(h.horas) || 1}</td><td>${esc(decTxt(h, 'd13'))}/${esc(decTxt(h, 'd14'))}/${esc(h.fr || '')}</td></tr>`;
+  const fila = (h, act) => `<tr${act ? ' class="sel"' : ''}><td>${fmtDate(h.desde)}</td><td>${h.hasta ? fmtDate(h.hasta) : 'vigente'}</td><td><b>${esc(h.contrato)}</b></td><td>${esc(h.nomina || '')}</td><td class="n">${fmt(N(h.sueldo))}</td><td class="n">${N(h.horas) || 1}</td><td>${esc(h.hasta ? h.d13 || '' : decTxt(h, 'd13'))}/${esc(h.hasta ? h.d14 || '' : decTxt(h, 'd14'))}/${esc(h.fr || '')}</td></tr>`;
   return `<div class="small" style="font-weight:700;margin:12px 0 4px">Historial de contratos</div><table class="t hcT"><thead><tr><th>Desde</th><th>Hasta</th><th>Contrato</th><th>Nómina</th><th class="n">Sueldo</th><th class="n">Jornada</th><th>13 / 14 / FR</th></tr></thead><tbody>${H.map(h => fila(h)).join('')}${fila({ ...p, desde: ini, hasta: cambia ? addDays(fIess || todayIso(), -1) : '' }, !cambia)}${cambia ? fila({ contrato: contAct, nomina: p.nomina, sueldo: p.sueldo, horas: p.horas, desde: fIess || todayIso(), hasta: '' }, true) : ''}</tbody></table>
    <p class="small muted">${cambia ? '⚠ Al guardar se registra el cambio de contrato: el tramo anterior se conserva con sus condiciones y los pagos desde la fecha de aviso al IESS se calculan con el nuevo contrato.' : 'Los pagos de cada periodo usan las condiciones del contrato vigente en esas fechas.'}</p>`;
 }

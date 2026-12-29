@@ -45,7 +45,7 @@ function calcRolSemanal(anio, sem) {
     const so = DB.semOficial?.[key]?.[ced || k];
     const horas = N(p?.horas) || 1, afil = so ? so.est === 'AFILIADO' : esAfiliado(p, cnt(ls, l => l.est));
     const basico = C.sbu / 28 * Math.min(7, nd + gan) * horas;
-    const d13 = afil && p?.d13 === 'SI' ? basico / 12 : 0, d14 = afil && p?.d14 === 'SI' ? C.sbu / 12 / 30 * Math.min(7, nd + gan) * horas : 0, fr = afil && p?.fr === 'SI' ? basico / 12 : 0;
+    const d13 = decSem(p, 'd13', afil, R.fin) ? basico / 12 : 0, d14 = decSem(p, 'd14', afil, R.fin) ? C.sbu / 12 / 30 * Math.min(7, nd + gan) * horas : 0, fr = afil && p?.fr === 'SI' ? basico / 12 : 0;
     const directivo = esDirectivo(p);
     const iess = afil ? basico * (directivo ? C.iessDirectivo : C.iess) : 0;
     const subsidio = ingreso - basico - d13 - d14, totalPagar = ingreso - iess;
@@ -72,7 +72,7 @@ const EG_OF = [['APORTE PERSONAL IESS', 'iess'], ['EXT. CONYUGE', 'extC'], ['PEN
 function mesDeCorte(anio, sIni, sFin) { const c = cortesDe(anio).find(x => x.sIni === sIni && x.sFin === sFin); return c ? `${anio}-${String(c.m).padStart(2, '0')}` : null; }
 function filaOficial(h, base) {
   const p = base?.p || IX.pByCed.get(h.ced), eg = {}; EG_OF.forEach(([l, k]) => { if (N(h[k])) eg[l] = N(h[k]); });
-  return { ...(base || {}), key: base?.key || h.ced, ced: h.ced, nom: h.nombre || base?.nom, p, cia: h.emp || base?.cia, hac: h.cc || base?.hac, nomina: h.nomina, estatus: base?.estatus || (esAfiliado(p) ? 'AFILIADO' : 'EVENTUAL'), horas: N(h.horas) || 1, sueldo: N(h.sueldo), dias: N(h.dias), basico: N(h.basico), dif: N(h.dif), rep: N(h.rep), he: N(h.he), bon: N(h.bon), aport: N(h.aport), subsidio: N(h.subsidio) + N(h.subsidio2), mov: N(h.mov), ali: N(h.ali), reem: N(h.reem), d13: N(h.v13), d14: N(h.v14), fr: N(h.vfr), aj: N(h.aj), otrosI: N(h.otrosI), totIng: N(h.totIng), eg, totEg: N(h.totEg), liquido: N(h.liq), oficial: true, sis: base || null };
+  return { ...(base || {}), key: base?.key || h.ced, ced: h.ced, nom: h.nombre || base?.nom, p, cia: h.emp || base?.cia, hac: h.cc || base?.hac, nomina: h.nomina, estatus: base?.estatus || (esAfiliado(p) ? 'AFILIADO' : 'EVENTUAL'), horas: N(h.horas) || 1, sueldo: N(h.sueldo), dias: N(h.dias), basico: N(h.basico), dif: N(h.dif), rep: N(h.rep), he: N(h.he), bon: N(h.bon), aport: N(h.aport), subsidio: N(h.subsidio) + N(h.subsidio2), mov: N(h.mov), ali: N(h.ali), reem: N(h.reem), d13: N(h.v13), d14: N(h.v14), fr: N(h.vfr), aj: N(h.aj), otrosI: N(h.otrosI), totIng: N(h.totIng), eg, totEg: N(h.totEg), liquido: N(h.liq), oficial: true, dRol: { d13: h.d13, d14: h.d14 }, sis: base || null };
 }
 function calcNominaMensual(anio, sIni, sFin, opt = {}) {
   const k = opt.oficial === false ? null : mesDeCorte(anio, sIni, sFin), H = k && DB.nomHist?.[k] ? histRows(k) : null;
@@ -117,7 +117,7 @@ function calcNominaMensualSis(anio, sIni, sFin, opt = {}) {
     const sueldo = N(p?.sueldo) || C.sbu, basico = sueldo / 30 * dias * horas;
     const rep = admin ? basico : a.rep, he = N(a.mv['HORAS EXTRAS']), bon = N(a.mv['BONIFICACION']);
     const aport = basico + he + bon;
-    const d13 = (a.admin ? decEnRol(p, 'd13') : afil && p?.d13 === 'SI') ? aport / 12 : 0, d14 = (a.admin ? decEnRol(p, 'd14') : afil && p?.d14 === 'SI') ? C.sbu / 12 * horas / 30 * dias : 0, fr = afil && p?.fr === 'SI' ? aport / 12 : 0;
+    const d13 = (a.admin ? decEnRol(p, 'd13') : decSem(p, 'd13', afil, fin)) ? aport / 12 : 0, d14 = (a.admin ? decEnRol(p, 'd14') : decSem(p, 'd14', afil, fin)) ? C.sbu / 12 * horas / 30 * dias : 0, fr = afil && p?.fr === 'SI' ? aport / 12 : 0;
     const subsidio = admin ? N(a.mv[TIPO_SUBS]) : rep - basico - (he - N(a.heSuma)) - d13 - d14; // heSuma: horas extras que se suman a lo reportado (antes salían del subsidio y no aumentaban el total)
     const mov = N(a.mv['MOVILIZACION']), ali = N(a.mv['ALIMENTACION']), reem = N(a.mv['REEMBOLSOS']), aj = N(a.mv['AJUSTES DE SUELDOS PENDIENTES']), otrosI = N(a.mv['OTROS INGRESOS']);
     const totIng = aport + subsidio + mov + ali + reem + d13 + d14 + fr + aj + otrosI;
@@ -246,7 +246,7 @@ function renderMensual() {
   ${tableHTML(cols, rows, {foot, h: 600})}</div>`;
   $('#nmAnt').onchange = e => { NM.anticipos = e.target.checked; renderNomina(); };
   $('#nmXls').onclick = () => XL.write(`NOMINA SEM ${NM.sIni}-${NM.sFin} ${NM.anio}.xlsx`, [{ name: 'NOMINA', rows: [['EMPRESA', 'NOMINA', 'CENTRO DE COSTO', 'CARGO', 'SUB CARGO', 'TIPO CONTRATO', 'HORAS', 'CEDULA', 'NOMBRES', 'SUELDO', 'F. INGRESO', '13 ER', '14 TO', 'FR EN ROL', 'TIPO PAGO', '# CUENTA', 'DIAS LABORADOS', 'SUELDO BASICO', 'DIFERENCIA', 'SUELDO REPORTEADO', 'HORAS EXTRAS', 'BONIFICACION', 'SUB TOTAL APORTABLE', 'SUBSIDIOS VIVIENDA CS', 'MOVILIZACION', 'ALIMENTACION', 'REEMBOLSOS', '13', '14', 'FR', 'AJUSTES DE SUELDOS PENDIENTES', 'OTROS INGRESOS', 'TOTAL DE INGRESOS', ...egK, 'TOTAL EGRESOS', 'LIQUIDO A RECIBIR'],
-    ...rows.map(r => [r.cia, r.nomina, r.hac, r.p?.cargo || '', r.p?.subcargo || '', r.p?.contrato || '', r.horas, r.ced, r.nom, r.sueldo, fmtDate(r.p?.fIngreso), decTxt(r.p, 'd13'), decTxt(r.p, 'd14'), r.p?.fr || '', r.p?.tipoPago || '', r.p?.cuenta || '', r.dias, r2(r.basico), r2(r.dif), r2(r.rep), r2(r.he), r2(r.bon), r2(r.aport), r2(r.subsidio), r2(r.mov), r2(r.ali), r2(r.reem), r2(r.d13), r2(r.d14), r2(r.fr), r2(r.aj), r2(r.otrosI), r2(r.totIng), ...egK.map(k => r2(r.eg[k] || 0)), r2(r.totEg), r2(r.liquido)])], widths: [11, 13, 18, 22, 20, 20, 6, 12, 36] }]);
+    ...rows.map(r => [r.cia, r.nomina, r.hac, r.p?.cargo || '', r.p?.subcargo || '', r.p?.contrato || '', r.horas, r.ced, r.nom, r.sueldo, fmtDate(r.p?.fIngreso), decFila(r, 'd13'), decFila(r, 'd14'), r.p?.fr || '', r.p?.tipoPago || '', r.p?.cuenta || '', r.dias, r2(r.basico), r2(r.dif), r2(r.rep), r2(r.he), r2(r.bon), r2(r.aport), r2(r.subsidio), r2(r.mov), r2(r.ali), r2(r.reem), r2(r.d13), r2(r.d14), r2(r.fr), r2(r.aj), r2(r.otrosI), r2(r.totIng), ...egK.map(k => r2(r.eg[k] || 0)), r2(r.totEg), r2(r.liquido)])], widths: [11, 13, 18, 22, 20, 20, 6, 12, 36] }]);
   $('#nmIess').onclick = () => XL.write(`PLANILLA IESS SEM ${NM.sIni}-${NM.sFin}.xlsx`, [{ name: 'IESS', rows: [['N°', 'Cédula', 'Nombre', 'Empresa', 'Sueldo aportable', 'Días', 'Aporte personal', 'Aporte patronal (11,15%)', 'Total'], ...rows.filter(r => r.estatus === 'AFILIADO').map((r, i) => [i + 1, r.ced, r.nom, r.cia, r2(r.aport), r.dias, r2(r.eg['APORTE PERSONAL IESS']), r2(r.aport * 0.1115), r2(r.eg['APORTE PERSONAL IESS'] + r.aport * 0.1115)])], widths: [5, 12, 36, 12] }]);
 }
 function renderContratistas() {

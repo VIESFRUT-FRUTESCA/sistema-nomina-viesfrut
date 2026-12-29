@@ -279,9 +279,11 @@ function esAfiliado(p, est) {
   if (c.includes('INDEFINIDO') || c.includes('PARCIAL') || c.includes('FIJO') || c.includes('PRUEBA')) return true;
   return norm(est) === 'AFILIADO';
 }
-/* Décimos pagados en el rol. Administrativo con contrato eventual o de facturación: siempre, sin excepción (RRHH, 29/12/2026). Afiliado: según ficha (SI) */
-const decEnRol = (p, k) => esEvAdm(p) || (p?.[k] === 'SI' && (esAfiliado(p) || norm(p?.nomina) === 'ADMINISTRATIVA'));
-const decTxt = (p, k) => esEvAdm(p) ? 'SI' : p?.[k] || ''; // lo que se muestra en nóminas, listados y fichas
+/* Décimos pagados en el rol. Contrato eventual o de facturación, en las dos nóminas: siempre, sin excepción (RRHH, 29/12/2026). Afiliado: según ficha (SI) */
+const decEnRol = (p, k) => esEvDec(p) || (p?.[k] === 'SI' && (esAfiliado(p) || norm(p?.nomina) === 'ADMINISTRATIVA'));
+const decSem = (p, k, afil, fin) => afil ? p?.[k] === 'SI' : fin >= heOperDesde() && esEvDec(p); // operativa: a eventuales y facturación desde el corte de diciembre 2026; los anteriores no cambian
+const decFila = (r, k) => r.dRol ? (r.dRol[k] || 'NO') : decTxt(r.p, k); // mes entregado: la condición con la que se pagó
+const decTxt = (p, k) => esEvDec(p) ? 'SI' : p?.[k] || ''; // lo que se muestra en nóminas, listados y fichas
 const TIPO_SUBS = 'SUBSIDIOS VIVIENDA CS'; // ingreso no aportable, solo nómina administrativa
 const TIPOS_ADM_EG = ['PRESTAMOS EMPRESARIALES', 'EPPs Y UNIFORMES', 'DIAS NO LABORADOS', 'SUBSIDIO IESS']; // descuentos que se registran como rubro solo en la nómina administrativa
 let _ultId = 0;
