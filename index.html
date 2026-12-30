@@ -3945,9 +3945,9 @@ function exportPersonalNomina() {
   exportListado(L, `PERSONAL NOMINA${mes ? ' ' + mes : ''}.xlsx`, [['CONDICION EN LA NOMINA', p => M.get(p.cedula)]]); audit('Personal de nómina exportado', `${mes} · ${L.length - pas} activos · ${pas} pasivos`); toast(`Personal de nómina ${mes}: ${fmt0(L.length - pas)} activos y ${fmt0(pas)} pasivos`, 6000);
 }
 const VISTAS_P = [['lista', 'Lista de personal'], ['empleado', 'Datos del empleado'], ['empresa', 'Datos de empresa e IESS']];
-/* Tipo de pago / banco (pedido del usuario, 29/12/2026): solo COOPERCO, BCO MACHALA y BCO PICHINCHA; el banco ya no se registra aparte.
+/* Tipo de pago / banco (pedido del usuario, 29/12/2026): solo COOPERCO, BCO MACHALA, BCO PICHINCHA y CHEQUE; el banco ya no se registra aparte.
    Se guarda como antes («MACHALA AHO», «PICHINCHA CTE»), porque de ahí leen los roles y las cargas bancarias. */
-const TIPOS_PAGO = [{ v: 'COOPERCO', l: 'COOPERCO' }, { v: 'MACHALA', l: 'BCO MACHALA' }, { v: 'PICHINCHA', l: 'BCO PICHINCHA' }];
+const TIPOS_PAGO = [{ v: 'COOPERCO', l: 'COOPERCO' }, { v: 'MACHALA', l: 'BCO MACHALA' }, { v: 'PICHINCHA', l: 'BCO PICHINCHA' }, { v: 'CHEQUE', l: 'CHEQUE' }];
 const tpBase = v => TIPOS_PAGO.find(x => norm(v).includes(x.v))?.v || norm(v);
 const tpGuarda = (v, cta) => { const b = tpBase(v); return b === 'MACHALA' || b === 'PICHINCHA' ? `${b} ${/CTE|CORRIENTE/.test(norm(cta || v)) ? 'CTE' : 'AHO'}` : b; };
 const bancoDe = p => /CHEQUE|EFECTIVO/.test(norm(p.tipoPago)) ? '' : tpBase(p.tipoPago);
@@ -4284,7 +4284,7 @@ function editPersona(ced, tab) {
       if (!fd.apellidos || !fd.nombres) return err('Registre apellidos y nombres.', 'p1');
       if ((!fd.genero || !fd.cargo || !fd.cc) && falta('Paso 1: falta género, cargo o centro de costo.', 'p1')) return;
       fd.cargo = norm(fd.cargo);
-      if (fd.tipoPago !== undefined) { fd.tipoPago = tpGuarda(fd.tipoPago, fd.tipoCuenta || 'AHORROS'); fd.tipoCuenta = /CTE$/.test(fd.tipoPago) ? 'CORRIENTE' : /AHO$/.test(fd.tipoPago) ? 'AHORROS' : fd.tipoCuenta; fd.banco = ''; }
+      if (fd.tipoPago !== undefined) { fd.tipoPago = tpGuarda(fd.tipoPago, fd.tipoCuenta || 'AHORROS'); fd.tipoCuenta = /CTE$/.test(fd.tipoPago) ? 'CORRIENTE' : /AHO$/.test(fd.tipoPago) ? 'AHORROS' : fd.tipoPago === 'CHEQUE' ? '' : fd.tipoCuenta; fd.banco = ''; }
       const contr = fd.condicion === 'CONTRATISTA', contrN = fd.contratista; delete fd.condicion; delete fd.contratista;
       const mzF = mzSel(); if (!mzF) return err('Elija el sub cargo de la lista (matriz de cargos): con él se definen el cargo y la nómina.', 'p1'); fd.cargo = mzF.c; fd.subcargo = mzF.s; if (!contr) fd.nomina = mzF.n;
       if (contr) { if (!contrN) return err('Seleccione el contratista con el que se registran sus pagos.', 'p1'); if (nuevo && !fd.cedula) fd.cedula = codigoContr();
