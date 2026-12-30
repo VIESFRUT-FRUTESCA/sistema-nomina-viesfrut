@@ -4109,7 +4109,7 @@ async function importListado(f) {
     const { rows } = await XL.read(f); const hi = rows.findIndex(r => r && r.some(c => norm(c) === 'CEDULA'));
     if (hi < 0) throw new Error('No se encontró la columna CEDULA');
     const H = rows[hi].map(norm), map = {}; LISTADO_COLS.forEach(([k, h]) => { if (k) { const i = H.indexOf(norm(h)); if (i >= 0) map[k] = i; } });
-    [['estado', 'ESTADO'], ['motivoSalida', 'MOTIVO DE SALIDA']].forEach(([k, h]) => { const i = H.indexOf(norm(h)); if (i >= 0) map[k] = i; });
+    [['estado', 'ESTADO'], ['motivoSalida', 'MOTIVO DE SALIDA'], ['obsSalida', 'OBSERVACION SALIDA']].forEach(([k, h]) => { const i = H.indexOf(norm(h)); if (i >= 0) map[k] = i; });
     let nuevos = 0, act = 0, nomFix = 0; const ixM = mzIndice(); // la nómina la define el sub cargo (matriz de cargos)
     for (const r of rows.slice(hi + 1)) {
       let ced = String(r[map.cedula] ?? '').trim(); if (!ced) continue; if (/^\d{9}$/.test(ced)) ced = '0' + ced;
@@ -4121,7 +4121,7 @@ async function importListado(f) {
         rec[k] = v;
       }
       rec.cedula = ced; if (rec.estado) rec.estado = /^(A|ACTIVO)$/i.test(rec.estado) ? 'A' : 'I'; if (rec.estado === 'A') { rec.fSalida = ''; rec.motivoSalida = ''; } if (rec.fSalida) rec.estado = 'I'; if (rec.fIngreso && !rec.fIngresoReal) rec.fIngresoReal = rec.fIngreso; { const q = { ...(IX.pByCed.get(ced) || {}), ...rec }; if (esContrP(q)) { const mz = matrizDe(rec.subcargo, q.nomina) || matrizDe(rec.cargo, rec.nomina); if (mz) { rec.cargo = mz.c; rec.subcargo = mz.s; } } else { const R = mzResolver(q, ixM); if (R.mz) { rec.cargo = R.mz.c; rec.subcargo = R.mz.s; } if (R.n && !esPasivo(q)) { if (R.n !== norm(q.nomina)) nomFix++; rec.nomina = R.n; } } }
-      const ex = IX.pByCed.get(ced); if (ex) { Object.assign(ex, rec); act++; } else { DB.personal.push({ estado: 'A', horas: 1, sueldo: DB.config.sbu, d13: 'NO', d14: 'NO', fr: 'NO', ...rec }); nuevos++; }
+      const ex = IX.pByCed.get(ced); if (ex && rec.fSalida && !ex.fSalida) audit('Salida procesada', `${ced} ${ex.nombre} · ${rec.fSalida} ${rec.motivoSalida || ''}${rec.obsSalida ? ' · obs: ' + rec.obsSalida : ''}`); if (ex) { Object.assign(ex, rec); act++; } else { DB.personal.push({ estado: 'A', horas: 1, sueldo: DB.config.sbu, d13: 'NO', d14: 'NO', fr: 'NO', ...rec }); nuevos++; }
     }
     let fx = 0; for (const p of DB.personal) { let c = false; if (p.fIngreso && conContrato(p.contrato) && p.fIess !== p.fIngreso) { p.fIess = p.fIngreso; c = true; } if (p.fIngreso && !p.fIngresoReal) { p.fIngresoReal = p.fIngreso; c = true; } if (c) fx++; } // F. IESS = F. ingreso al sistema; F. real igual si no tiene otra
     audit('Listado de personal importado', `${f.name}: ${nuevos} nuevos, ${act} actualizados, ${fx} fechas de ingreso unificadas, ${nomFix} nóminas ajustadas a la matriz`);
