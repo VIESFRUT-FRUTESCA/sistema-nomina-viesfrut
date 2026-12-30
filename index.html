@@ -5164,6 +5164,12 @@ function eppCuota(e, key) {
 }
 
 /* ---------------- ROL SEMANAL ---------------- */
+/* Quien tiene ficha administrativa y además pago por labores en la semana sale en las DOS nóminas (desde el corte de diciembre 2026).
+   La operativa lleva solo sus labores; los rubros, préstamos, EPPs y la quincena quedan en la administrativa, para no descontar dos veces. */
+const esMixta = (ced, ini, ing) => Math.abs(N(ing)) > 0.004 && IX.pByCed.get(ced)?.nomina === 'ADMINISTRATIVA' && ini >= heOperDesde();
+const soloAdm = r => !r.mixta && (r.p?.nomina === 'ADMINISTRATIVA' || r.nomina === 'ADMINISTRATIVA');
+function mixtosMes(anio, m) { const c = cortesDe(anio).find(x => x.m === m), M = new Map(); if (c && weekRange(anio, c.sFin)?.fin >= heOperDesde()) for (let s = c.sIni; s <= c.sFin; s++) for (const r of calcRolSemanal(anio, s)) if (r.mixta) { const o = M.get(r.ced) || { ced: r.ced, nom: r.nom, sem: [], v: 0 }; o.sem.push(s); o.v = r2(o.v + r.ingreso); M.set(r.ced, o); } return [...M.values()]; }
+const avisoMixtos = L => L.length ? `<div class="note small"><b>En las dos nóminas este mes (${L.length}):</b> ${L.map(x => `${esc(nomP(x.nom))} · labores sem. ${x.sem.join(', ')} · ${money(x.v)}`).join('; ')}. En la operativa se pagan sus labores; el sueldo, los rubros y los préstamos van en la administrativa. Si no trabajó el mes completo en la administrativa, corrija allí sus días.</div>` : '';
 function calcRolSemanal(anio, sem) {
   const R = weekRange(anio, sem); if (!R) return [];
   const key = wkKey(anio, sem), C = DB.config; { const X = rolX(key); if (X) return rolDesdeExcel(X, R, key); } // semana cargada desde Excel
@@ -5180,15 +5186,15 @@ function calcRolSemanal(anio, sem) {
     const total = sum(dias), nd = dias.filter(v => Math.abs(v) > 0.001).length;
     const ganOf = DB.ganOficial?.[key]?.[ced || k], gan = ganOf != null ? N(ganOf) : nd >= 5 ? C.ganados5 : nd === 4 ? C.ganados4 : 0, valGan = gan * C.valorDiaGanado, ingreso = total + valGan;
     const so = DB.semOficial?.[key]?.[ced || k];
-    const horas = N(p?.horas) || 1, afil = so ? so.est === 'AFILIADO' : esAfiliado(p, cnt(ls, l => l.est));
+    const mixta = !so && esMixta(ced, R.ini, ingreso), horas = N(p?.horas) || 1, afil = so ? so.est === 'AFILIADO' : esAfiliado(p, cnt(ls, l => l.est));
     const basico = C.sbu / 28 * Math.min(7, nd + gan) * horas;
     const d13 = decSem(p, 'd13', afil, R.fin) ? basico / 12 : 0, d14 = decSem(p, 'd14', afil, R.fin) ? C.sbu / 12 / 30 * Math.min(7, nd + gan) * horas : 0, fr = afil && p?.fr === 'SI' ? basico / 12 : 0;
     const directivo = esDirectivo(p);
     const iess = afil ? basico * (directivo ? C.iessDirectivo : C.iess) : 0;
     const subsidio = ingreso - basico - d13 - d14, totalPagar = ingreso - iess;
-    const prs = (prestByCed.get(ced) || []).filter(x => x.frec !== 'MENSUAL' || p?.nomina !== 'ADMINISTRATIVA'); let prT = prs.map(x => ({ x, c: prestCuota(x, key) })), pr = prT.filter(o => o.c.v > 0), prPend = so ? 0 : sum(prT, o => N(o.c.pend));
-    const ep = (eppByCed.get(ced) || []).map(x => ({ x, c: eppCuota(x, key) })).filter(o => o.c.v > 0);
-    const mv = {}; for (const m of (movs.get(ced || k) || movs.get(k) || [])) mv[m.tipo] = (mv[m.tipo] || 0) + N(m.valor) * (m.clase === 'ingreso' ? 1 : 1);
+    const prs = (mixta ? [] : prestByCed.get(ced) || []).filter(x => x.frec !== 'MENSUAL' || p?.nomina !== 'ADMINISTRATIVA'); let prT = prs.map(x => ({ x, c: prestCuota(x, key) })), pr = prT.filter(o => o.c.v > 0), prPend = so ? 0 : sum(prT, o => N(o.c.pend));
+    const ep = (mixta ? [] : eppByCed.get(ced) || []).map(x => ({ x, c: eppCuota(x, key) })).filter(o => o.c.v > 0);
+    const mv = {}; for (const m of mixta ? [] : (movs.get(ced || k) || movs.get(k) || [])) mv[m.tipo] = (mv[m.tipo] || 0) + N(m.valor) * (m.clase === 'ingreso' ? 1 : 1);
     const movEg = sum(TIPOS_MOV.egreso, t => mv[t] || 0), movIn = sum(TIPOS_MOV.ingreso, t => mv[t] || 0);
     let sf = null; if (!so && prs.length && saldoTras(prs, [], key) > 0.009) { sf = saldoDe(ced, p, ls); if (sf && !sf.solo && !sf.espera) { pr = cobrarSaldo(prs, pr, key, totalPagar - sum(ep, o => o.c.v) - movEg + movIn); prPend = 0; } }
     const prSaldo = prs.length ? saldoTras(prs, pr, key) : 0;
@@ -5198,7 +5204,7 @@ function calcRolSemanal(anio, sem) {
       const mvO = {}; egO.forEach(([t, v]) => mvO[t] = v); const descO = sum(outO, x => x[1]), inc = sum(inO, x => x[1]);
       rows.push({ key: k, ced, nom: p?.nombre || l0.nom, p, cia: so.cia || cia, pago: so.pago || p?.tipoPago || '', cuenta: p?.cuenta || '', hac: cnt(ls, l => hacBase(l.hac)), area: cnt(ls, l => l._a), estatus: so.est === 'AFILIADO' ? 'AFILIADO' : 'EVENTUAL', dias, total, nd, gan, valGan, ingreso, horas, ...ofi, totalPagar: ingreso - ofi.iess, pr: [], ep: [], prest: N(so.eg?.['DESC. PRESTAMO']), epp: N(so.eg?.['EPPS - UNIFORMES']), mv: mvO, movEg: descO, movIn: inc, desc: descO, liquido: N(so.liq), redondeado: N(so.red) || r2(N(so.liq)), oficial: true });
       continue; }
-    rows.push({ key: k, ced, nom: p?.nombre || l0.nom, p, cia, pago: p?.tipoPago || '', cuenta: p?.cuenta || '', hac: cnt(ls, l => hacBase(l.hac)), area: cnt(ls, l => l._a), estatus: afil ? 'AFILIADO' : 'EVENTUAL', dias, total, nd, gan, valGan, ingreso, horas, basico, subsidio, d13, d14, fr, iess, totalPagar, pr, ep, prest, epp, mv, movEg, movIn, desc, liquido, redondeado: r2(liquido), sf, prSaldo, prPend });
+    rows.push({ key: k, ced, nom: p?.nombre || l0.nom, p, cia, pago: p?.tipoPago || '', cuenta: p?.cuenta || '', hac: cnt(ls, l => hacBase(l.hac)), area: cnt(ls, l => l._a), estatus: afil ? 'AFILIADO' : 'EVENTUAL', dias, total, nd, gan, valGan, ingreso, horas, basico, subsidio, d13, d14, fr, iess, totalPagar, pr, ep, prest, epp, mv, movEg, movIn, desc, liquido, redondeado: r2(liquido), sf, prSaldo, prPend, ...(mixta ? { mixta, nomina: 'OPERATIVA' } : {}) });
   }
   return rows.sort((a, b) => String(a.cia).localeCompare(String(b.cia)) || String(a.nom).localeCompare(String(b.nom)));
 }
@@ -5215,8 +5221,8 @@ function calcNominaMensual(anio, sIni, sFin, opt = {}) {
   const k = opt.oficial === false ? null : mesDeCorte(anio, sIni, sFin), H = k && DB.nomHist?.[k] ? histRows(k) : null;
   if (!H) return calcNominaMensualSis(anio, sIni, sFin, opt);
   const hm = new Map(H.map(r => [r.ced, r])), S = calcNominaMensualSis(anio, sIni, sFin, { ...opt, nominaDe: ced => hm.get(ced)?.nomina }), out = [], usados = new Set();
-  const sm = new Map(S.map(r => [r.ced, r]));
-  for (const h of H) { const r = usados.has(h.ced) ? null : sm.get(h.ced); usados.add(h.ced); out.push(filaOficial(h, r)); }
+  const sm = new Map(S.filter(r => !r.mixta).map(r => [r.ced, r])), mx = new Map(S.filter(r => r.mixta).map(r => [r.ced, r]));
+  for (const h of H) { if (h.nomina === 'OPERATIVA' && mx.has(h.ced)) { out.push(filaOficial(h, mx.get(h.ced))); mx.delete(h.ced); continue; } const r = usados.has(h.ced) ? null : sm.get(h.ced); usados.add(h.ced); out.push(filaOficial(h, r)); }
   return out.sort((a, b) => a.nomina.localeCompare(b.nomina) || String(a.cia).localeCompare(String(b.cia)) || String(a.nom).localeCompare(String(b.nom)));
 }
 /* Horas extras de la operativa: desde el corte de diciembre 2026 suman en el mes igual que en la semana; los cortes anteriores no cambian */
@@ -5226,7 +5232,7 @@ function calcNominaMensualSis(anio, sIni, sFin, opt = {}) {
   const W = weeks.map(s => calcRolSemanal(anio, s));
   const acc = new Map();
   W.forEach((rows, wi) => rows.forEach(r => {
-    let a = acc.get(r.key); if (!a) { a = { key: r.key, ced: r.ced, nom: r.nom, p: r.p, cia: r.cia, hac: r.hac, estatus: r.estatus, nd: 0, gan: 0, rep: 0, prest: 0, epp: 0, liqSem: 0, mv: {}, semanas: 0 }; acc.set(r.key, a); }
+    const k = r.mixta ? r.key + '|OP' : r.key; let a = acc.get(k); if (!a) { a = { key: k, mixta: !!r.mixta, ced: r.ced, nom: r.nom, p: r.p, cia: r.cia, hac: r.hac, estatus: r.estatus, nd: 0, gan: 0, rep: 0, prest: 0, epp: 0, liqSem: 0, mv: {}, semanas: 0 }; acc.set(k, a); }
     a.nd += r.nd; a.gan += r.gan; a.rep += r.ingreso; a.prest += r.prest; a.epp += r.epp; a.liqSem += r.liquido; if (wi === W.length - 1) a.liqUlt = (a.liqUlt || 0) + r.liquido; a.semanas++;
     for (const [t, v] of Object.entries(r.mv)) a.mv[t] = (a.mv[t] || 0) + v;
     if (weekRange(anio, weeks[wi]).ini >= heDesde) a.heSuma = (a.heSuma || 0) + N(r.mv['HORAS EXTRAS']);
@@ -5248,10 +5254,10 @@ function calcNominaMensualSis(anio, sIni, sFin, opt = {}) {
   }
   const out = [], mK = mesDeCorte(anio, sIni, sFin);
   for (const a of acc.values()) {
-    const p = condEn(IX.pByCed.get(a.ced) || a.p, fin) || a.p, horas = N(p?.horas) || 1, afil = a.admin ? esAfiliado(p) : a.estatus === 'AFILIADO', diasNoPag = diasNoPagados(IX.pByCed.get(a.ced), ini, fin), admin = a.admin || (opt.nominaDe && opt.nominaDe(a.ced) ? opt.nominaDe(a.ced) === 'ADMINISTRATIVA' : p?.nomina === 'ADMINISTRATIVA');
+    const p = condEn(IX.pByCed.get(a.ced) || a.p, fin) || a.p, horas = N(p?.horas) || 1, afil = a.admin ? esAfiliado(p) : a.estatus === 'AFILIADO', diasNoPag = diasNoPagados(IX.pByCed.get(a.ced), ini, fin), admin = a.mixta ? false : a.admin || (opt.nominaDe && opt.nominaDe(a.ced) ? opt.nominaDe(a.ced) === 'ADMINISTRATIVA' : p?.nomina === 'ADMINISTRATIVA');
     let dias = admin ? 30 : (a.nd >= C.diasMesCompleto ? 30 : Math.min(30, a.nd + a.gan));
     if (admin && p) { let d = 30; if (p.fIngreso && p.fIngreso > ini) d -= Math.round((isoToT(p.fIngreso) - isoToT(ini)) / DAY); if (p.fSalida && p.fSalida < fin) d -= Math.round((isoToT(fin) - isoToT(p.fSalida)) / DAY); dias = Math.max(0, Math.min(30, d)); }
-    const sueldo = N(p?.sueldo) || C.sbu, basico = sueldo / 30 * dias * horas;
+    const sueldo = a.mixta ? C.sbu : N(p?.sueldo) || C.sbu, basico = sueldo / 30 * dias * horas;
     const rep = admin ? basico : a.rep, he = N(a.mv['HORAS EXTRAS']), bon = N(a.mv['BONIFICACION']);
     const aport = basico + he + bon;
     const d13 = (a.admin ? decEnRol(p, 'd13') : decSem(p, 'd13', afil, fin)) ? aport / 12 : 0, d14 = (a.admin ? decEnRol(p, 'd14') : decSem(p, 'd14', afil, fin)) ? C.sbu / 12 * horas / 30 * dias : 0, fr = afil && p?.fr === 'SI' ? aport / 12 : 0;
@@ -5262,7 +5268,7 @@ function calcNominaMensualSis(anio, sIni, sFin, opt = {}) {
     const directivo = esDirectivo(p);
     const iess = afil ? aport * (directivo ? C.iessDirectivo : C.iess) : 0;
     const eg = { 'APORTE PERSONAL IESS': iess, 'EXT. CONYUGE': N(a.mv['EXT. CONYUGE']), 'PENSION ALIMENTICIA': N(a.mv['PENSION ALIMENTICIA']), 'IMP. A LA RENTA': N(a.mv['IMP. A LA RENTA']), 'PREST. QUIROGRAFARIO': N(a.mv['PREST. QUIROGRAFARIO']), 'PREST. HIPOTECARIO': N(a.mv['PREST. HIPOTECARIO']), 'PRESTAMOS EMPRESARIALES': a.prest + N(a.mv['PRESTAMOS EMPRESARIALES']), 'EPPs Y UNIFORMES': a.epp + N(a.mv['EPPs Y UNIFORMES']), 'MULTAS': N(a.mv['MULTAS']), ...(admin ? { 'DIAS NO LABORADOS': N(a.mv['DIAS NO LABORADOS']), 'SUBSIDIO IESS': N(a.mv['SUBSIDIO IESS']) } : {}), 'FALTA INJUSTIFICADA': N(a.mv['FALTA INJUSTIFICADA']), 'ANTICIPOS': N(a.mv['ANTICIPOS']) + (opt.anticipos && !admin ? a.liqSem - (opt.ultimaEnRol ? N(a.liqUlt) : 0) : 0), 'COMEDOR': N(a.mv['COMEDOR (DESAYUNOS/MERIENDAS)']), 'OTROS DESCUENTOS': N(a.mv['OTROS DESCUENTOS']), 'PAGO DE MAS': N(a.mv['PAGO DE MAS / DUPLICADO']) };
-    if (opt.anticipos) { const aq = anticipoQuincena(anio, sIni, sFin, a.ced); if (aq) eg['ANTICIPO QUINCENA'] = aq; }
+    if (opt.anticipos && !a.mixta) { const aq = anticipoQuincena(anio, sIni, sFin, a.ced); if (aq) eg['ANTICIPO QUINCENA'] = aq; }
     const totEg = r2(sum(Object.values(eg)));
     out.push({ ...a, estatus: afil ? 'AFILIADO' : a.estatus === 'CONTRATISTA' ? 'CONTRATISTA' : 'EVENTUAL', contrato: p?.contrato || '', diasNoPag, nomina: admin ? 'ADMINISTRATIVA' : 'OPERATIVA', horas, sueldo, dias, basico, rep, dif: rep - basico, he, bon, aport, subsidio, mov, ali, reem, d13, d14, fr, aj, otrosI, totIng, eg, totEg, liquido: totIng - totEg });
   }
@@ -5315,11 +5321,11 @@ function filtrarNom(rows) {
   if ($('#nmE')) $('#nmE').onchange = e => { NM.est = e.target.value; renderNomina(); };
   if ($('#nmN')) $('#nmN').onchange = e => { NM.nomina = e.target.value; renderNomina(); };
   if ($('#nmQ')) $('#nmQ').oninput = e => { NM.q = e.target.value; clearTimeout(NM._t); NM._t = setTimeout(() => { renderNomina(); const q = $('#nmQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 300); };
-  return rows.filter(r => verAdmin() || (r.p?.nomina !== 'ADMINISTRATIVA' && r.nomina !== 'ADMINISTRATIVA')).filter(r => (!NM.cia || r.cia === NM.cia) && (!NM.hac || r.hac === NM.hac) && (!NM.est || r.estatus === NM.est) && (!NM.nomina || r.nomina === NM.nomina) && (!NM.q || norm(r.nom + ' ' + r.ced).includes(norm(NM.q))));
+  return rows.filter(r => verAdmin() || !soloAdm(r)).filter(r => (!NM.cia || r.cia === NM.cia) && (!NM.hac || r.hac === NM.hac) && (!NM.est || r.estatus === NM.est) && (!NM.nomina || r.nomina === NM.nomina) && (!NM.q || norm(r.nom + ' ' + r.ced).includes(norm(NM.q))));
 }
 function renderRolSemanal() {
   const all = calcRolSemanal(NM.anio, NM.sem), rows = filtrarNom(all), R = weekRange(NM.anio, NM.sem), key = wkKey(NM.anio, NM.sem), cerrada = DB.cierres[key], aprobada = (DB.aprobNomina || {})['SEM|' + key]?.estado === 'APROBADA';
-  const allVis = all.filter(r => verAdmin() || r.p?.nomina !== 'ADMINISTRATIVA');
+  const allVis = all.filter(r => verAdmin() || !soloAdm(r));
   const T = k => sum(rows, r => r[k]);
   const negs = rows.filter(r => r.liquido < 0);
   const cols = [{h: 'CIA', k: 'cia'}, {h: 'Hacienda', k: 'hac'}, {h: 'C.I.', k: 'ced'}, {h: 'Nombre trabajador', k: 'nom'}, {h: 'Estatus', k: 'estatus'}, ...DIAS3.map((d, i) => ({h: d, f: r => r.dias[i] || null, n: 1})), {h: 'Total', k: 'total', n: 1}, {h: 'Días', k: 'nd', n: 1, d: 0}, {h: 'I. ganado', k: 'gan', n: 1, d: 0}, {h: 'Valor ganado', k: 'valGan', n: 1}, {h: 'Ingreso semana', k: 'ingreso', n: 1}, {h: 'Sueldo básico', k: 'basico', n: 1}, {h: 'Subsidio', k: 'subsidio', n: 1}, {h: '13ro', k: 'd13', n: 1}, {h: '14to', k: 'd14', n: 1}, {h: 'F. reserva', k: 'fr', n: 1}, {h: 'IESS', k: 'iess', n: 1}, {h: 'Total a pagar', k: 'totalPagar', n: 1}, {h: 'Préstamo', html: r => r.prest ? `<a href="#" data-pr="${esc(r.ced)}">${fmt(r.prest)}</a>${r.pr.some(o => !o.c.reg) ? '*' : ''}` : '', n: 1}, {h: 'Saldo préstamo', html: r => r.prSaldo > 0.009 ? fmt(r.prSaldo) : '', n: 1}, {h: 'EPPs', html: r => r.epp ? fmt(r.epp) + (r.ep.some(o => !o.c.reg) ? '*' : '') : '', n: 1}, {h: 'Otros desc.', k: 'movEg', n: 1}, {h: 'Otros ing.', k: 'movIn', n: 1}, {h: 'Líquido a recibir', html: r => `<b class="${r.liquido < 0 ? 'c-cr' : ''}">${fmt(r.liquido)}</b>`, n: 1}, {h: '', html: r => `<button class="btn sm" data-rol="${esc(r.key)}">Rol</button>`}];
@@ -5456,12 +5462,12 @@ function rolDesdeExcel(X, R, key) {
   const C = DB.config, prD = groupBy(DB.prestamos, p => p.cedula), epD = groupBy(DB.epps, e => e.cedula), movs = groupBy(DB.movimientos.filter(m => m.fecha >= R.ini && m.fecha <= R.fin && !esAntBenef(m) && m.ced && !rxCubre(m.tipo)), m => m.ced);
   return X.filas.map(f => {
     const p0 = IX.pByCed.get(f.ced) || null, p = condEn(p0, R.fin), dias = f.d.map(N), total = sum(dias), nd = dias.filter(v => Math.abs(v) > 0.001).length, gan = N(f.gan), valGan = N(f.vg), ingreso = total + valGan, horas = N(p?.horas) || 1, afil = esAfiliado(p, f.est);
-    const cia = ['VIESFRUT', 'FRUTESCA'].includes(p?.empresa) ? p.empresa : f.cia, u = Math.min(7, nd + gan), basico = C.sbu / 28 * u * horas, d13 = decSem(p, 'd13', afil, R.fin) ? basico / 12 : 0, d14 = decSem(p, 'd14', afil, R.fin) ? C.sbu / 12 / 30 * u * horas : 0, fr = afil && p?.fr === 'SI' ? basico / 12 : 0;
-    const iess = afil ? basico * (esDirectivo(p) ? C.iessDirectivo : C.iess) : 0, prs = p?.nomina === 'ADMINISTRATIVA' ? [] : prD.get(f.ced) || [], P = rxReparto(N(f.v.PR), prs, key, prestBase), E = rxReparto(N(f.v.EP), p?.nomina === 'ADMINISTRATIVA' ? [] : epD.get(f.ced) || [], key, e => N(e.valor)), mv = {};
+    const mixta = esMixta(f.ced, R.ini, ingreso), cia = ['VIESFRUT', 'FRUTESCA'].includes(p?.empresa) ? p.empresa : f.cia, u = Math.min(7, nd + gan), basico = C.sbu / 28 * u * horas, d13 = decSem(p, 'd13', afil, R.fin) ? basico / 12 : 0, d14 = decSem(p, 'd14', afil, R.fin) ? C.sbu / 12 / 30 * u * horas : 0, fr = afil && p?.fr === 'SI' ? basico / 12 : 0;
+    const iess = afil ? basico * (esDirectivo(p) ? C.iessDirectivo : C.iess) : 0, prs = mixta || p?.nomina === 'ADMINISTRATIVA' ? [] : prD.get(f.ced) || [], P = rxReparto(N(f.v.PR), prs, key, prestBase), E = rxReparto(N(f.v.EP), mixta || p?.nomina === 'ADMINISTRATIVA' ? [] : epD.get(f.ced) || [], key, e => N(e.valor)), mv = {};
     RX_EG.forEach(([k, t]) => { if (k !== 'PR' && k !== 'EP' && Math.abs(N(f.v[k])) > 0.004) mv[t] = N(f.v[k]); }); RX_IN.forEach(([k, t]) => { if (Math.abs(N(f.v[k])) > 0.004) mv[t] = (mv[t] || 0) + N(f.v[k]); });
-    if (P.resto) mv['PRESTAMOS EMPRESARIALES'] = P.resto; if (E.resto) mv['EPPs Y UNIFORMES'] = E.resto; for (const m of movs.get(f.ced) || []) mv[m.tipo] = (mv[m.tipo] || 0) + N(m.valor);
+    if (P.resto) mv['PRESTAMOS EMPRESARIALES'] = P.resto; if (E.resto) mv['EPPs Y UNIFORMES'] = E.resto; for (const m of mixta ? [] : movs.get(f.ced) || []) mv[m.tipo] = (mv[m.tipo] || 0) + N(m.valor);
     const inT = t => TIPOS_MOV.ingreso.includes(t), movIn = sum(Object.entries(mv).filter(([t]) => inT(t)), e => e[1]), movEg = sum(Object.entries(mv).filter(([t]) => !inT(t)), e => e[1]), prest = sum(P.pr, o => o.c.v), epp = sum(E.pr, o => o.c.v), desc = prest + epp + movEg, totalPagar = ingreso - iess, lq = totalPagar - desc + movIn, liquido = Math.abs(lq) < 0.005 ? 0 : lq;
-    return { key: f.ced, ced: f.ced, nom: p?.nombre || f.nom, p, cia, pago: p?.tipoPago || f.pago || '', cuenta: p?.cuenta || f.cta || '', hac: f.hac, area: f.area, estatus: afil ? 'AFILIADO' : 'EVENTUAL', dias, total, nd, gan, valGan, ingreso, horas, basico, subsidio: ingreso - basico - d13 - d14, d13, d14, fr, iess, totalPagar, pr: P.pr, ep: E.pr, prCero: P.cero, epCero: E.cero, prest, epp, mv, movEg, movIn, desc, liquido, redondeado: r2(liquido), sf: null, prSaldo: prs.length ? r2(Math.max(0, sum(prs, x => r2(prestBase(x) - sum(Object.entries(x.pagos || {}).filter(([k]) => k !== key), e => e[1]))) - prest)) : 0, prPend: 0, excel: true };
+    return { key: f.ced, ced: f.ced, nom: p?.nombre || f.nom, p, cia, pago: p?.tipoPago || f.pago || '', cuenta: p?.cuenta || f.cta || '', hac: f.hac, area: f.area, estatus: afil ? 'AFILIADO' : 'EVENTUAL', dias, total, nd, gan, valGan, ingreso, horas, basico, subsidio: ingreso - basico - d13 - d14, d13, d14, fr, iess, totalPagar, pr: P.pr, ep: E.pr, prCero: P.cero, epCero: E.cero, prest, epp, mv, movEg, movIn, desc, liquido, redondeado: r2(liquido), sf: null, prSaldo: prs.length ? r2(Math.max(0, sum(prs, x => r2(prestBase(x) - sum(Object.entries(x.pagos || {}).filter(([k]) => k !== key), e => e[1]))) - prest)) : 0, prPend: 0, excel: true, ...(mixta ? { mixta, nomina: 'OPERATIVA' } : {}) };
   }).sort((a, b) => String(a.cia).localeCompare(String(b.cia)) || String(a.nom).localeCompare(String(b.nom)));
 }
 /* ---------- lectura ---------- */
@@ -5523,7 +5529,7 @@ function vistaRolXl(anio, s0, archivo, O, listo) {
    <div class="tw"><table class="t"><thead><tr><th></th><th>Semana</th><th class="n">Personas</th><th class="n">Ingresos</th><th class="n">Descuentos</th><th class="n">Ajustes</th><th class="n">IESS sistema</th><th class="n">Líquido sistema</th><th class="n">Líquido archivo</th><th class="n">Diferencia</th><th></th></tr></thead><tbody>${W.map(w => `<tr><td><input type="checkbox" class="rxS" value="${w.s}" ${sel.has(w.s) ? 'checked' : 'disabled'} aria-label="Semana ${w.s}"></td><td><b>${w.s}</b></td><td class="n">${w.n}</td><td class="n">${fmt(w.ing)}</td><td class="n">${fmt(w.eg)}</td><td class="n">${fmt(w.aj)}</td><td class="n">${fmt(w.iess)}</td><td class="n"><b>${fmt(w.liqS)}</b></td><td class="n">${fmt(w.liqA)}</td><td class="n">${f0(w.liqS - w.liqA) ? `<span class="c-cr">${fmt(w.liqS - w.liqA)}</span>` : '—'}</td><td>${w.est === 'CERRADA' ? '<span class="pill cr">cerrada</span>' : w.est === 'REEMPLAZA' ? '<span class="pill wa">reemplaza lo cargado</span>' : w.est ? '<span class="pill cr">no existe</span>' : ''}</td></tr>`).join('')}</tbody></table></div>
    <p class="small muted">Del archivo se toman los valores de cada día, los días ganados y los descuentos. El IESS, los décimos, la empresa, el contrato y la cuenta los pone el sistema con la ficha de cada persona.${sems.some(x => corteDeSemana(anio, x)?.sFin === x) ? ` La semana ${sems.find(x => corteDeSemana(anio, x)?.sFin === x)} cierra el corte: se paga a fin de mes y allí el IESS se ajusta al del mes completo (30 días).` : ''}</p>
    ${Z.faltan.length ? `<div class="errbox" style="margin-top:8px"><b>${Z.faltan.length} persona(s) no están en Personal.</b> Se pueden cargar sus valores, pero la semana no se podrá cerrar hasta registrarlas. <button class="btn sm" id="rxFa">⬇ Excel para registrarlas</button><div class="tw" style="max-height:200px;margin-top:6px"><table class="t"><thead><tr><th>Cédula</th><th>Nombre</th><th>Empresa</th><th>Área · hacienda</th><th>Semanas</th><th>Observación</th></tr></thead><tbody>${Z.faltan.map(x => `<tr><td>${esc(x.ced)}</td><td>${esc(x.nom)}</td><td>${esc(x.u.cia)}</td><td>${esc(x.u.area)} · ${esc(x.u.hac)}</td><td>${x.F.map(f => f.s).join(', ')}</td><td class="small">${cedulaValida(x.ced) ? '' : '<b class="c-cr">cédula no válida</b> '}${x.par ? `¿Es ${esc(nomP(x.par.nombre))} · ${esc(x.par.cedula)}?` : ''}</td></tr>`).join('')}</tbody></table></div></div>` : '<div class="note" style="margin-top:8px">Todas las personas del archivo están en Personal.</div>'}
-   ${lista('Su ficha es de la nómina administrativa (no se pagan en el rol operativo)', Z.admin, per, 'errbox')}${lista('Su ficha es de contratista', Z.contr, per, 'errbox')}${lista('Constan como pasivos en su ficha', Z.pas, x => per(x) + (x.p.fSalida ? ' · salida ' + fmtDate(x.p.fSalida) : ''))}${lista('Contrato distinto entre el archivo y la ficha (se usa la ficha)', Z.cto, x => `${per(x)} · archivo ${x.u.est.toLowerCase()} · ficha ${esc(norm(x.p.contrato).toLowerCase() || 'sin contrato')}`)}${lista('Empresa distinta (se usa la ficha)', Z.cia, x => `${per(x)} · archivo ${esc(x.u.cia)} · ficha ${esc(x.p.empresa || '—')}`)}${lista('Banco o cuenta distinta (se usa la ficha)', Z.pago, x => `${per(x)} · archivo ${esc(x.u.pago)} ${esc(x.u.cta)} · ficha ${esc(x.p.tipoPago || '—')} ${esc(x.p.cuenta || '')}`)}
+   ${lista('Su ficha es de la nómina administrativa: salen en las dos nóminas (aquí se pagan solo sus labores)', Z.admin, per)}${lista('Su ficha es de contratista', Z.contr, per, 'errbox')}${lista('Constan como pasivos en su ficha', Z.pas, x => per(x) + (x.p.fSalida ? ' · salida ' + fmtDate(x.p.fSalida) : ''))}${lista('Contrato distinto entre el archivo y la ficha (se usa la ficha)', Z.cto, x => `${per(x)} · archivo ${x.u.est.toLowerCase()} · ficha ${esc(norm(x.p.contrato).toLowerCase() || 'sin contrato')}`)}${lista('Empresa distinta (se usa la ficha)', Z.cia, x => `${per(x)} · archivo ${esc(x.u.cia)} · ficha ${esc(x.p.empresa || '—')}`)}${lista('Banco o cuenta distinta (se usa la ficha)', Z.pago, x => `${per(x)} · archivo ${esc(x.u.pago)} ${esc(x.u.cta)} · ficha ${esc(x.p.tipoPago || '—')} ${esc(x.p.cuenta || '')}`)}
    ${lista('Descuento de préstamo mayor al saldo registrado, o sin préstamo', W.flatMap(w => w.suelto.map(r => ({ w, r }))), z => `Sem ${z.w.s} · ${esc(nomP(z.r.nom))} · ${fmt(z.r.mv['PRESTAMOS EMPRESARIALES'])} sin respaldo`)}${lista('Se suman rubros registrados en el sistema que el archivo no trae', W.flatMap(w => w.extra.map(r => ({ w, r }))), z => `Sem ${z.w.s} · ${esc(nomP(z.r.nom))} · ${Object.entries(z.r.mv).filter(([t]) => !rxCubre(t) && t !== 'OTROS INGRESOS').map(([t, v]) => esc(nomP(t)) + ' ' + fmt(v)).join(', ')}`)}${lista('Operativos activos en Personal que no constan en el archivo', sinPago, per, 'note')}
    <div class="row" style="margin-top:12px"><button class="btn pri" id="rxOk" ${O.mal.length || !sel.size ? 'disabled' : ''}>Cargar en el rol</button><button class="btn" id="rxRv">⬇ Revisión completa (Excel)</button><button class="btn" id="rxNo">Cancelar</button></div>`);
   $('#rxNo').onclick = closeModal; if ($('#rxFa')) $('#rxFa').onclick = () => { XL.write(`PERSONAL POR REGISTRAR SEM ${sems[0]}${sems.length > 1 ? '-' + sems[sems.length - 1] : ''} ${anio}.xlsx`, rxExcelFaltan(Z, anio)); audit('Rol desde Excel: personas por registrar', `${archivo} · ${Z.faltan.length}`); };
@@ -5848,7 +5854,7 @@ const LOGO_SOL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKoAAACnCAMAAAC2
 const RP = { anio: 0, sem: 0, sIni: 0, sFin: 0, cia: '', cc: '', q: '' };
 const EMPRESAS_NOM = ['VIESFRUT', 'FRUTESCA', 'XIMENA VITERI', 'RODRIGO VITERI', 'PRODUBAVI'];
 function rpFiltro(rows) {
-  return rows.filter(r => verAdmin() || (r.p?.nomina !== 'ADMINISTRATIVA' && r.nomina !== 'ADMINISTRATIVA'))
+  return rows.filter(r => verAdmin() || !soloAdm(r))
     .filter(r => (!RP.cia || r.cia === RP.cia) && (!RP.cc || r.hac === RP.cc) && (!RP.q || norm(r.nom + ' ' + r.ced).includes(norm(RP.q))));
 }
 const rpMes = () => { const a = weekRange(RP.anio, RP.sIni), b = weekRange(RP.anio, RP.sFin); return { ini: a.ini, fin: b.fin, txt: `semanas ${RP.sIni} a ${RP.sFin} (${fmtDate(a.ini)} al ${fmtDate(b.fin)})`, mes: MESES[+b.fin.slice(5, 7) - 1] + ' ' + b.fin.slice(0, 4) }; };
@@ -5886,7 +5892,7 @@ function hojaRolSemanal(rows, R, sem) {
 function renderReportes() {
   if (!RP.anio) { const d = defaultPeriodo(); RP.anio = d.anio; RP.sem = d.desde; RP.sIni = Math.max(1, d.desde - 3); RP.sFin = d.desde; }
   const anios = DB.calendario.map(c => c.anio), semList = Array.from({ length: weeksOfYear(RP.anio) }, (_, i) => ({ v: i + 1, l: 'Sem ' + (i + 1) + ' · ' + fmtDate(weekRange(RP.anio, i + 1).ini).slice(0, 5) }));
-  const M = rpMes(), mens = rpFiltro(calcNominaMensual(RP.anio, RP.sIni, RP.sFin, { anticipos: true })), Rs = weekRange(RP.anio, RP.sem), sema = rpFiltro(calcRolSemanal(RP.anio, RP.sem).map(r => ({ ...r, nomina: r.p?.nomina || 'OPERATIVA' })));
+  const M = rpMes(), mens = rpFiltro(calcNominaMensual(RP.anio, RP.sIni, RP.sFin, { anticipos: true })), Rs = weekRange(RP.anio, RP.sem), sema = rpFiltro(calcRolSemanal(RP.anio, RP.sem).map(r => ({ ...r, nomina: r.nomina || r.p?.nomina || 'OPERATIVA' })));
   const op = mens.filter(r => r.nomina === 'OPERATIVA'), ad = mens.filter(r => r.nomina === 'ADMINISTRATIVA'), ccs = uniq([...mens, ...sema].map(r => r.hac)).filter(Boolean).sort(), puedeX = can('reportes', 'exportar') || esPriv();
   const tit = (t, per) => `${t} · ${RP.cia || 'TODAS LAS EMPRESAS'}${RP.cc ? ' · ' + RP.cc : ''} · ${per}`;
   const card = (ic, t, d, n, btns) => `<div class="card" style="margin:0;display:flex;flex-direction:column"><div style="font-size:22px">${ic}</div><h3 style="margin:4px 0">${t}</h3><p class="small muted" style="flex:1">${d}</p><div class="small" style="margin:4px 0 8px"><b>${n}</b></div><div class="row" style="gap:6px">${puedeX ? btns : '<span class="small muted">Sin permiso de descarga</span>'}</div></div>`;
@@ -5973,7 +5979,7 @@ function pagosSemana(anio, sem, L) {
   const w = weekRange(anio, sem), P = [], add = o => { if (N(o.valor) > 0.004 && (!RP.cia || o.cia === RP.cia)) P.push({ ...o, valor: r2(o.valor), ...medioPago(o.banco) }); };
   let rol = []; try { rol = calcRolSemanal(anio, sem); } catch (e) {}
   const kCom = 'COMEDOR (DESAYUNOS/MERIENDAS)', com = {};
-  rol.filter(r => verAdmin() || r.p?.nomina !== 'ADMINISTRATIVA').forEach(r => { const cia = r.cia || r.p?.empresa || 'VIESFRUT', cat = r.area === 'EMPAQUE' ? 'EMPAQUE' : 'CAMPO', vIn = N(r.movIn);
+  rol.filter(r => verAdmin() || !soloAdm(r)).forEach(r => { const cia = r.cia || r.p?.empresa || 'VIESFRUT', cat = r.area === 'EMPAQUE' ? 'EMPAQUE' : 'CAMPO', vIn = N(r.movIn);
     add({ cat, cia, ced: r.ced, nom: r.nom, cc: r.hac, est: r.estatus, valor: N(r.liquido) - vIn, banco: r.pago, cuenta: r.cuenta, origen: 'ROL SEMANAL' });
     if (vIn > 0) add({ cat: 'VARIOS', cia, ced: r.ced, nom: r.nom, cc: r.hac, valor: vIn, banco: r.pago, cuenta: r.cuenta, origen: 'INGRESOS ADICIONALES' });
     const cm = N(r.mv?.[kCom]); if (cm > 0) com[cia] = (com[cia] || 0) + cm; });
@@ -6921,7 +6927,7 @@ function renderRolesAdmin(cont) {
   <div class="card"><h3>Resumen por empresa</h3><div id="raRes"></div>
    <p class="small muted">Ximena Viteri y Rodrigo Viteri se registran contablemente en VIESFRUT como servicios prestados de personal eventual.</p></div>
   ${all.some(r => r.oficial) ? '<div class="note">Mes ya pagado: se muestran los valores de la nómina administrativa entregada (Compensación y Remuneraciones). Las novedades nuevas se registran en el mes abierto.</div>' : ''}
-  ${avisoRubros(RAD.anio, RAD.m, 'ADMINISTRATIVA')}${avisoNuevos(RAD.anio, RAD.m)}
+  ${avisoRubros(RAD.anio, RAD.m, 'ADMINISTRATIVA')}${avisoNuevos(RAD.anio, RAD.m)}${avisoMixtos(mixtosMes(RAD.anio, RAD.m))}
   <div class="card"><div class="row noprint" style="margin-bottom:10px"><button class="btn pri" id="raPrint">Imprimir roles</button><button class="btn" id="raPdf">Nómina en PDF con firmas</button><button class="btn" id="raAna">Nómina para análisis (Excel)</button><button class="btn" id="raXls">Formato Compensación (Excel)</button>
    ${R ? `<span class="pill ok">🔒 MES CERRADO · ${esc(R.cod)}</span>${puedeReabrir(R) ? '<button class="btn dan" id="raOpen">Reabrir mes</button>' : ''}` : '<button class="btn pri" id="raClose">Cerrar mes y guardar respaldo</button>'}<button class="btn" id="raBan">🏦 Cargas bancarias</button></div>
    <div class="note">Mes calendario: sueldo ÷ 30 × días × jornada. La quincena se descuenta como anticipo (la cerrada en Cierres; si no está cerrada se usa la calculada al ${fmt0((DB.config.quincenaPct ?? 0.5) * 100)}%). Las novedades del mes (horas extras, bonos, multas, etc.) se registran con «＋» en cada colaborador y quedan en Otros ingresos y descuentos, donde también se cargan por Excel.</div>
@@ -6985,7 +6991,7 @@ function naEstado(anio, m, area) { const R = respVig(area, anio, String(m)); ret
 function filasOper(rows, anio, m) {
   const c = corteMes(anio, m), M = new Map(); if (c) for (const x of DB.movimientos) if (x.ced && x.fecha >= c.ini && x.fecha <= c.fin && !esAntBenef(x)) { if (!M.has(x.ced)) M.set(x.ced, []); M.get(x.ced).push(x); }
   return rows.map(r => { const eg = { ...r.eg }; if (eg.ANTICIPOS) eg['ANTICIPO SEMANAL'] = eg.ANTICIPOS; delete eg.ANTICIPOS; const p = r.p || IX.pByCed.get(r.ced) || {};
-    return { ced: r.ced, nom: r.nom, p, cia: r.cia || '', cc: r.hac || '', cargo: p.subcargo || p.cargo || '', sueldo: r.sueldo, horas: r.horas, dias: r.dias, ing: { SUELDO: r.basico, 'HORAS EXTRAS': r.he, BONIFICACION: r.bon, 'SUBSIDIO PRODUCCION': r.subsidio, MOVILIZACION: r.mov, ALIMENTACION: r.ali, REEMBOLSOS: r.reem, 'DECIMO TERCERO MENSUAL': r.d13, 'DECIMO CUARTO MENSUAL': r.d14, 'FONDOS DE RESERVA': r.fr, 'AJUSTES DE SUELDOS': r.aj, 'OTROS INGRESOS': r.otrosI }, eg, totIng: r.totIng, totEg: r.totEg, liq: r.liquido, mvL: agrupaPartes(M.get(r.ced) || []), banco: p.tipoPago || '', cta: p.cuenta || '', aport: r.aport, dif: r.dif, rep: r.rep, estatus: r.estatus, dRol: r.dRol }; });
+    return { ced: r.ced, nom: r.nom, p, cia: r.cia || '', cc: r.hac || '', cargo: p.subcargo || p.cargo || '', sueldo: r.sueldo, horas: r.horas, dias: r.dias, ing: { SUELDO: r.basico, 'HORAS EXTRAS': r.he, BONIFICACION: r.bon, 'SUBSIDIO PRODUCCION': r.subsidio, MOVILIZACION: r.mov, ALIMENTACION: r.ali, REEMBOLSOS: r.reem, 'DECIMO TERCERO MENSUAL': r.d13, 'DECIMO CUARTO MENSUAL': r.d14, 'FONDOS DE RESERVA': r.fr, 'AJUSTES DE SUELDOS': r.aj, 'OTROS INGRESOS': r.otrosI }, eg, totIng: r.totIng, totEg: r.totEg, liq: r.liquido, mvL: agrupaPartes(r.mixta ? [] : M.get(r.ced) || []), banco: p.tipoPago || '', cta: p.cuenta || '', aport: r.aport, dif: r.dif, rep: r.rep, estatus: r.estatus, dRol: r.dRol }; });
 }
 function nominaDelMes(area, a, m) { if (area === 'ADMINISTRATIVA') return calcRolesAdmin(a, m); const c = corteMes(a, m); if (!c) return []; const h = new Map(histRows(mesK(a, m)).map(r => [r.ced, r.nomina])); return filasOper(calcNominaMensual(a, c.sIni, c.sFin, { anticipos: true, ultimaEnRol: true, nominaDe: h.size ? ced => h.get(ced) : null }).filter(r => r.nomina === 'OPERATIVA'), a, m); }
 function nomAdmExcel(rows0, anio, m, filtrado, area = 'ADMINISTRATIVA') {
@@ -7217,7 +7223,7 @@ function opMes(B) {
   const porCC = [...groupBy(rows, r => r.hac || '?')].map(([k, ls]) => ({ k, n: ls.length, rep: sum(ls, r => r.rep), liq: sum(ls, r => r.liquido) })).sort((a, b) => b.rep - a.rep);
   const hTot = conH ? sum([...H.values()].filter(h => (!AO.cia || h.emp === AO.cia)), h => N(h.liq)) : 0;
   B.innerHTML = `<div class="card noprint"><div class="row">${adMesSel('om')}<label class="f">Empresa<select id="omC">${opts(uniq(all.map(r => r.cia)).sort(), AO.cia, 'TODAS')}</select></label><label class="f">Centro de costo<select id="omH">${opts(uniq(all.map(r => r.hac)).filter(Boolean).sort(), AO.cc, 'TODOS')}</select></label><label class="f w2">Buscar<input type="search" id="omQ" value="${esc(AO.q)}"></label></div>
-   <p class="small muted" style="margin-top:8px">Mes de pago ${MESES[m - 1]} ${anio}: semanas ${c.sIni} a ${c.sFin} (${fmtDate(c.ini)} al ${fmtDate(c.fin)}). ${wkAb.length ? `<b>Semanas abiertas: ${wkAb.join(', ')}</b> — los valores pueden cambiar hasta cerrarlas.` : 'Todas las semanas del mes están cerradas.'} Los pagos de las semanas ${c.sIni} a ${c.sFin - 1} se descuentan como anticipos; la última semana (${c.sFin}) se paga en el líquido de fin de mes, igual que en el archivo de Compensación.</p></div>
+   <p class="small muted" style="margin-top:8px">Mes de pago ${MESES[m - 1]} ${anio}: semanas ${c.sIni} a ${c.sFin} (${fmtDate(c.ini)} al ${fmtDate(c.fin)}). ${wkAb.length ? `<b>Semanas abiertas: ${wkAb.join(', ')}</b> — los valores pueden cambiar hasta cerrarlas.` : 'Todas las semanas del mes están cerradas.'} Los pagos de las semanas ${c.sIni} a ${c.sFin - 1} se descuentan como anticipos; la última semana (${c.sFin}) se paga en el líquido de fin de mes, igual que en el archivo de Compensación.</p>${avisoMixtos(mixtosMes(anio, m))}</div>
   <div class="kpis"><div class="kpi"><div class="l">Colaboradores</div><div class="v">${fmt0(rows.length)}</div><div class="d">${rows.filter(r => r.estatus === 'AFILIADO').length} afiliados · ${rows.filter(r => r.estatus !== 'AFILIADO').length} eventuales</div></div>
    <div class="kpi"><div class="l">Sueldo reporteado</div><div class="v">${money(S('rep'))}</div><div class="d">labores de campo, empaque y cosecha</div></div>
    <div class="kpi"><div class="l">Total ingresos</div><div class="v">${money(S('totIng'))}</div><div class="d">IESS ${money(sum(rows, r => r.eg['APORTE PERSONAL IESS']))} · anticipos ${money(sum(rows, r => r.eg.ANTICIPOS))}</div></div>
@@ -7245,8 +7251,8 @@ function opMes(B) {
 function opSemanas(B) {
   adMesSel('os'); const anio = RAD.anio, m = RAD.m, c = corteMes(anio, m);
   if (!c) { B.innerHTML = `<div class="card"><div class="row">${adMesSel('os')}</div><div class="note">No hay corte de pago para ese mes.</div></div>`; adMesBind('os'); return; }
-  const W = []; for (let s = c.sIni; s <= c.sFin; s++) { const R = calcRolSemanal(anio, s).filter(r => r.p?.nomina !== 'ADMINISTRATIVA'), wr = weekRange(anio, s), lab = DB.labores.filter(l => l.f >= wr.ini && l.f <= wr.fin);
-    const X = rolX(wkKey(anio, s)), dA = a => X ? sum(X.filas.filter(f => f.area === a && IX.pByCed.get(f.ced)?.nomina !== 'ADMINISTRATIVA'), f => sum(f.d)) : null;
+  const W = []; for (let s = c.sIni; s <= c.sFin; s++) { const R = rolesOper(anio, s), wr = weekRange(anio, s), lab = DB.labores.filter(l => l.f >= wr.ini && l.f <= wr.fin);
+    const X = rolX(wkKey(anio, s)), dA = a => X ? sum(X.filas.filter(f => f.area === a), f => sum(f.d)) : null;
     W.push({ s, X, rango: fmtDate(wr.ini).slice(0, 5) + ' al ' + fmtDate(wr.fin).slice(0, 5), cer: estadoSemana(anio, s).e === 'CERRADA', n: R.length, campo: X ? dA('CAMPO') : sum(lab.filter(l => l._a === 'CAMPO' && !esContratista(l.col)), l => l.tot), cos: X ? dA('COSECHA') : sum(lab.filter(l => l._a === 'COSECHA' && !esContratista(l.col)), l => l.tot), emp: X ? dA('EMPAQUE') : sum(lab.filter(l => l._a === 'EMPAQUE'), l => l.tot), ing: sum(R, r => r.ingreso), iess: sum(R, r => r.iess), desc: sum(R, r => r.desc), liq: sum(R, r => r.liquido) }); }
   const S = k => sum(W, w => w[k]);
   B.innerHTML = `<div class="card noprint"><div class="row">${adMesSel('os')}</div><p class="small muted" style="margin-top:8px">Roles semanales del mes de pago ${MESES[m - 1]} ${anio} (semanas ${c.sIni}–${c.sFin}): lo registrado en Campo, Cosecha y Empaque (sin contratistas) en formato de nómina, con los haberes y descuentos cargados en cada semana. Pulse «Ver rol semanal» para revisar la nómina de la semana. Con 📥 se carga el rol desde un Excel: si el archivo trae varias semanas, puede cargarlas todas a la vez.</p></div>
@@ -7587,7 +7593,7 @@ function rubrosNomina(anio, m, area, cl) {
   const H = histDelMes(anio, m, area); if (H.length) { const F = cl === 'ingreso' ? RUB_HIST.ingreso : EG_OF; for (const h of H) for (const [t, c, adm] of F) if (area !== 'OPERATIVA' || !(adm || c === 'anticipos')) pon(h.ced, h.nombre, t, h[c], 'NOMINA'); return out; } // operativa: el subsidio de producción y el pago semanal no son rubros de esta pantalla
   const reg = new Map(), q = rangoRub(anio, m, area); for (const x of DB.movimientos) { if (x.clase === cl && x.fecha >= q.ini && x.fecha <= q.fin) reg.set(x.ced + '|' + x.tipo, N(reg.get(x.ced + '|' + x.tipo)) + N(x.valor)); }
   const c = cortesDe(anio).find(x => x.m === m), R = area === 'ADMINISTRATIVA' ? calcRolesAdminSis(anio, m) : c ? calcNominaMensualSis(anio, c.sIni, c.sFin, { anticipos: true, ultimaEnRol: true }).filter(r => r.nomina === 'OPERATIVA') : [];
-  for (const r of R) for (const t of RUB_CALC[cl]) { const v = cl === 'egreso' ? N(r.eg?.[t]) : r.ing ? N(r.ing[t]) : N(r[{ 'DECIMO TERCERO MENSUAL': 'd13', 'DECIMO CUARTO MENSUAL': 'd14', 'FONDOS DE RESERVA': 'fr' }[t]]); if (v) pon(r.ced, r.nom, t, v - N(reg.get(r.ced + '|' + t)), 'CALC'); }
+  for (const r of R) for (const t of RUB_CALC[cl]) { const v = cl === 'egreso' ? N(r.eg?.[t]) : r.ing ? N(r.ing[t]) : N(r[{ 'DECIMO TERCERO MENSUAL': 'd13', 'DECIMO CUARTO MENSUAL': 'd14', 'FONDOS DE RESERVA': 'fr' }[t]]); if (v) pon(r.ced, r.nom, t, v - (r.mixta ? 0 : N(reg.get(r.ced + '|' + t))), 'CALC'); }
   return out;
 }
 function rubMes(B) {
@@ -7801,7 +7807,7 @@ async function cargarFondos(file, done) {
 const verFondos = () => verAdmin() || can('personal', 'editar'); // muestra valores del sueldo: no la ven jefes de área ni supervisores
 function fondoMes(a, m) { // fondo del mes = aportable / 12, se pague en el rol o en la planilla
   const o = new Map(); try { const c = cortesDe(a).find(x => x.m === m); if (c) for (const r of calcNominaMensualSis(a, c.sIni, c.sFin)) if (r.nomina === 'OPERATIVA') o.set(r.ced, r.aport / 12); } catch (e) { console.warn('fondos', e); }
-  if (verAdmin()) for (const r of calcRolesAdminSis(a, m)) o.set(r.ced, r.aport / 12); return o;
+  if (verAdmin()) for (const r of calcRolesAdminSis(a, m)) o.set(r.ced, N(o.get(r.ced)) + r.aport / 12); return o;
 }
 function renderFondos(B) {
   const g = DB.config.frIess, ed = can('personal', 'editar'), val = fondoMes(RAD.anio, RAD.m), mes = MESES[RAD.m - 1];
@@ -7935,9 +7941,9 @@ function calcDecimo(tipo, anio, opt = {}) {
     const rl = !!esRepLegal(IX.pByCed.get(r.ced) || { cedula: r.ced, cargo: r.cargo }, r.cargo, r.emp);
     let a = acc.get(r.ced); if (a && !!a.repL !== rl) { if (rl) return; acc.delete(r.ced); a = null; } // en el periodo estuvo en dos empresas: cuentan solo los meses donde no es representante legal
     if (!a) { a = { ced: r.ced, nom: r.nombre, cia: r.emp, nomina: r.nomina, base: 0, dias: 0, pagRol: 0, meses: 0, m: {}, proy: {}, pension: 0 }; acc.set(r.ced, a); }
-    const v = tipo === 'd13' ? N(r.aport) : Math.min(30, N(r.dias)); a.m[k] = r2((a.m[k] || 0) + v); if (proy) a.proy[k] = true;
+    const dd = Math.max(0, Math.min(30 - (k >= '2026-12' ? N(a.dm?.[k]) : 0), N(r.dias))), v = tipo === 'd13' ? N(r.aport) : dd; (a.dm = a.dm || {})[k] = N(a.dm[k]) + dd; a.m[k] = r2((a.m[k] || 0) + v); if (proy) a.proy[k] = true;
     if (rl) a.repL = true;
-    a.fi = fiDe(r.ced); a.base += N(r.aport); a.dias += Math.min(30, N(r.dias)); a.pagRol += N(tipo === 'd13' ? r.v13 : r.v14); a.meses++; a.pension += N(r.pension);
+    a.fi = fiDe(r.ced); a.base += N(r.aport); a.dias += dd; a.pagRol += N(tipo === 'd13' ? r.v13 : r.v14); a.meses++; a.pension += N(r.pension);
     a.nom = r.nombre; a.cia = r.emp; a.nomina = r.nomina; a.contrato = r.contrato; a.genero = r.genero || a.genero; a.cc = r.cc; a.cargo = r.cargo; a.horas = N(r.horas) || 1;
   };
   for (const k of conH) { const H = DB.nomHist?.[k] ? histRows(k) : []; H.forEach(r => add(k, r, false)); }
@@ -8372,7 +8378,7 @@ function estadoSemana(anio, s) {
   if (DB.semOficial?.[k]) return { e: 'CERRADA', oficial: true };
   return { e: 'ABIERTA' };
 }
-const rolesOper = (anio, s) => calcRolSemanal(anio, s).filter(r => r.p?.nomina !== 'ADMINISTRATIVA' && r.nomina !== 'ADMINISTRATIVA');
+const rolesOper = (anio, s) => calcRolSemanal(anio, s).filter(r => !soloAdm(r));
 let RS_HOST = null;
 function refrescarRolesSem() { if (RS_HOST && document.body.contains(RS_HOST)) renderRolesSemanales(RS_HOST); }
 function renderRolesSemanales(B) {
@@ -9607,7 +9613,7 @@ function verManual(id) {
 const IA = { on: false, sample: undefined, msgs: [], busy: false, ctrl: null };
 const iaPuede = () => !!USR;
 const iaAdm = () => !!(USR && (USR.propietario || verAdmin())); // ve datos de la nómina administrativa
-const iaSinAdm = r => iaAdm() || (r.nomina !== 'ADMINISTRATIVA' && r.p?.nomina !== 'ADMINISTRATIVA');
+const iaSinAdm = r => iaAdm() || !soloAdm(r);
 const r2n = v => Math.round(N(v) * 100) / 100;
 function iaTop(arr, n = 40) { return arr.length > n ? { filas: arr.slice(0, n), nota: `mostrando ${n} de ${arr.length}` } : { filas: arr }; }
 function iaRangoLab(a) {
@@ -9988,7 +9994,7 @@ function renderPagos() {
   const semIni = Math.max(1, PG.fin - PG.n + 1), W = [];
   for (let s = semIni; s <= PG.fin; s++) {
     const R = weekRange(PG.anio, s), L = DB.labores.filter(l => l.f >= R.ini && l.f <= R.fin);
-    const rows = calcRolSemanal(PG.anio, s).filter(r => verAdmin() || r.p?.nomina !== 'ADMINISTRATIVA');
+    const rows = calcRolSemanal(PG.anio, s).filter(r => verAdmin() || !soloAdm(r));
     const o = { s, ini: R.ini, trab: rows.length, ingreso: sum(rows, r => r.ingreso), iess: sum(rows, r => r.iess), desc: sum(rows, r => r.desc), liq: sum(rows, r => r.liquido), contr: sum(L.filter(l => esContratista(l.col)), l => l.tot), est: (DB.aprobNomina || {})['SEM|' + wkKey(PG.anio, s)]?.estado || (DB.cierres[wkKey(PG.anio, s)] ? 'CERRADA' : 'ABIERTA') };
     ['CAMPO', 'COSECHA', 'EMPAQUE', 'NOVEDAD'].forEach(a => o[a] = sum(L.filter(l => l._a === a && !esContratista(l.col)), l => l.tot));
     o.costo = o.ingreso + o.contr; W.push(o);
