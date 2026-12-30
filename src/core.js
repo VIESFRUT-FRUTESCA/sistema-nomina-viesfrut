@@ -404,15 +404,15 @@ function modal(html, onReady) {
 }
 function closeModal() { $('#modal').classList.remove('on'); }
 /* diálogos propios (el marco de Claude bloquea confirm/prompt/alert) */
-function dialogo({ msg, input = false, def = '', ok = 'Aceptar', cancel = 'Cancelar', peligro = false }) {
+function dialogo({ msg, input = false, def = '', ok = 'Aceptar', cancel = 'Cancelar', peligro = false, alt = '' }) {
   return new Promise(res => {
     let bg = document.getElementById('dlg'); if (!bg) { bg = document.createElement('div'); bg.id = 'dlg'; document.body.appendChild(bg); }
-    bg.innerHTML = `<div class="dlgBox" role="dialog" aria-modal="true"><div class="dlgMsg"></div>${input ? '<textarea class="dlgIn" rows="2"></textarea>' : ''}<div class="dlgBtns">${cancel ? `<button class="btn" data-r="0">${esc(cancel)}</button>` : ''}<button class="btn ${peligro ? 'dan' : 'pri'}" data-r="1">${esc(ok)}</button></div></div>`;
+    bg.innerHTML = `<div class="dlgBox" role="dialog" aria-modal="true"><div class="dlgMsg"></div>${input ? '<textarea class="dlgIn" rows="2"></textarea>' : ''}<div class="dlgBtns">${cancel ? `<button class="btn" data-r="0">${esc(cancel)}</button>` : ''}${alt ? `<button class="btn" data-r="alt">${esc(alt)}</button>` : ''}<button class="btn ${peligro ? 'dan' : 'pri'}" data-r="1">${esc(ok)}</button></div></div>`;
     bg.querySelector('.dlgMsg').textContent = msg; const ti = bg.querySelector('.dlgIn'); if (ti) ti.value = def ?? '';
     bg.classList.add('on'); const fin = r => { bg.classList.remove('on'); bg.innerHTML = ''; document.removeEventListener('keydown', kd, true); res(r); };
     const kd = e => { if (e.key === 'Escape') { e.stopPropagation(); fin(input ? null : false); } else if (e.key === 'Enter' && !(ti && e.shiftKey)) { e.preventDefault(); e.stopPropagation(); fin(input ? ti.value : true); } };
     document.addEventListener('keydown', kd, true);
-    bg.querySelectorAll('[data-r]').forEach(b => b.onclick = () => fin(b.dataset.r === '1' ? (input ? ti.value : true) : (input ? null : false)));
+    bg.querySelectorAll('[data-r]').forEach(b => b.onclick = () => fin(b.dataset.r === 'alt' ? 'alt' : b.dataset.r === '1' ? (input ? ti.value : true) : (input ? null : false)));
     setTimeout(() => (ti || bg.querySelector('[data-r="1"]')).focus(), 30);
   });
 }

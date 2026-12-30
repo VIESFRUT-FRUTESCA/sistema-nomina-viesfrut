@@ -333,7 +333,7 @@ function editPersona(ced, tab) {
       ${FF('cargoFinca')}${FF('depto')}
       ${F('fIngresoReal', 'F. ingreso real (empezó a trabajar)', 'd')}${F('fIngreso', 'F. ingreso al sistema (pagos)', 'd')}
       ${F('contrato', 'Tipo de contrato', 'sel', ['CONTRATO EVENTUAL', 'CONTRATO INDEFINIDO', 'CONTRATO T PARCIAL', 'CONTRATO FACTURACIÓN', 'CONTRATO POR OBRA', 'CONTRATO DE TEMPORADA'])}
-      ${F('sueldo', 'Sueldo mensual $ (condición de pago)', 'n')}${F('horas', 'Jornada (1 = completa, 0,5 = medio tiempo)', 'n')}${(b => `<label class="f">Tipo de pago / banco<select name="tipoPago">${opts([...TIPOS_PAGO, ...(b && !TIPOS_PAGO.some(x => x.v === b) ? [{ v: b, l: b + ' (registro anterior)' }] : [])], b, '— seleccione —')}</select></label>`)(tpBase(p.tipoPago))}<label class="f">Tipo de cuenta<select name="tipoCuenta">${opts(['AHORROS', 'CORRIENTE'], /MACHALA|PICHINCHA/.test(norm(p.tipoPago)) ? tipoCtaDe(p) : p.tipoCuenta || '', '—')}</select></label>${FF('cuenta')}</div>`, 'p2')}
+      ${F('sueldo', 'Sueldo mensual $ (condición de pago)', 'n')}${F('horas', 'Jornada (1 = completa, 0,5 = medio tiempo)', 'n')}${(b => `<label class="f">Tipo de pago / banco<select name="tipoPago">${opts([...TIPOS_PAGO, ...(b && !TIPOS_PAGO.some(x => x.v === b) ? [{ v: b, l: b + ' (registro anterior)' }] : [])], b, '— seleccione —')}</select></label>`)(tpBase(p.tipoPago))}<label class="f">Tipo de cuenta<select name="tipoCuenta">${opts(['AHORROS', 'CORRIENTE'], /MACHALA|PICHINCHA/.test(norm(p.tipoPago)) ? tipoCtaDe(p) : p.tipoCuenta || '', '—')}</select></label>${FF('cuenta')}</div>${tramoMalHTML(p, nuevo)}`, 'p2')}
    ${paso(3, 'Datos del contrato', 'Se habilita para contrato indefinido o a tiempo parcial (afiliación IESS)', `<div class="fgrid">
       ${['regimen', 'nroContrato', 'fContrato', 'tipoRemun', 'relacionTrabajo', 'actSectorial', 'codSectorial'].map(FF).join('')}
       ${F('fIess', 'F. aviso de entrada IESS (inicio del contrato)', 'd')}
@@ -446,10 +446,11 @@ function editPersona(ced, tab) {
       if (avisos.length && !await confirmar('La ficha tiene datos incompletos:\n\n• ' + avisos.join('\n• ') + '\n\n¿Guardar los cambios de todos modos? Los cálculos usarán los datos que haya.')) return;
       if (!nuevo && !contr && p0.contrato && norm(p0.contrato) !== norm(fd.contrato)) { // cambio de contrato: se guarda el tramo anterior con sus condiciones
         const desde = (conContrato(fd.contrato) ? fd.fIess : '') || todayIso(), ini0 = p0.contDesde || p0.fIngreso || p0.fIngresoReal || desde;
-        if (desde <= ini0) return err(`El nuevo contrato debe iniciar después del ${fmtDate(ini0)} (inicio del contrato anterior).`, 'p3');
-        if (!await confirmar(`Cambio de contrato de ${fd.nombre}:\n\n${p0.contrato} del ${fmtDate(ini0)} al ${fmtDate(addDays(desde, -1))}\n${fd.contrato} desde el ${fmtDate(desde)}\n\nEl histórico se mantiene: los pagos y roles hasta el ${fmtDate(addDays(desde, -1))} se calculan como ${p0.contrato.toLowerCase()}.`)) return;
+        const real = desde > ini0, corr = `CORRECCIÓN, si estaba mal ingresado: queda ${fd.contrato} desde el ${fmtDate(ini0)}. No se registra cambio de contrato.`; // corrección: el tramo vigente completo pasa al contrato correcto, sin historial
+        const rsp = await dialogo(real ? { ok: 'Cambio real', alt: 'Corrección', msg: `${fd.nombre}: ¿cambió de contrato o estaba mal ingresado?\n\n${corr}\n\nCAMBIO REAL:\n${p0.contrato} del ${fmtDate(ini0)} al ${fmtDate(addDays(desde, -1))}\n${fd.contrato} desde el ${fmtDate(desde)}\n\nEl histórico se mantiene: los pagos y roles hasta el ${fmtDate(addDays(desde, -1))} se calculan como ${p0.contrato.toLowerCase()}.` } : { ok: 'Corrección', msg: `${fd.nombre}:\n\n${corr}\n\nSi es un cambio real, cancele: el nuevo contrato debe iniciar después del ${fmtDate(ini0)}.` }); if (!rsp) return;
+        if (rsp === 'alt' || !real) audit('Contrato corregido', `${fd.cedula || ced} ${fd.nombre}: ${p0.contrato} → ${fd.contrato} desde ${ini0} (estaba mal ingresado)`); else {
         const h = { desde: ini0, hasta: addDays(desde, -1), u: USR?.usuario || '', ts: new Date().toISOString() }; for (const k of COND_KEYS) h[k] = p0[k] ?? ''; if (esEvDec(p0)) h.d13 = h.d14 = 'SI'; /* décimos en el rol */ if (!conContrato(p0.contrato) && !esEvDec(p0)) Object.assign(h, { d13: 'NO', d14: 'NO', fr: 'NO' });
-        fd.histCont = [...(p0.histCont || []), h]; fd.contDesde = desde; audit('Cambio de contrato', `${fd.cedula || ced} ${fd.nombre}: ${p0.contrato} → ${fd.contrato} desde ${desde}`); }
+        fd.histCont = [...(p0.histCont || []), h]; fd.contDesde = desde; audit('Cambio de contrato', `${fd.cedula || ced} ${fd.nombre}: ${p0.contrato} → ${fd.contrato} desde ${desde}`); } }
       fd._mod = true;
       const salida = !nuevo && fd.fSalida && !p0.fSalida;
       audit(nuevo ? 'Colaborador creado' : (salida ? 'Salida procesada' : 'Colaborador modificado'), `${fd.cedula || ced} ${fd.nombre}${salida ? ' · ' + fd.fSalida + ' ' + (fd.motivoSalida || '') + (fd.obsSalida ? ' · obs: ' + fd.obsSalida : '') : ''}`);
@@ -485,6 +486,14 @@ function llenarCausas(sel, contrato, actual) {
   sel.innerHTML = `<option value="">— seleccione —</option>${L.map(([x, l]) => `<option value="${esc(x)}"${x === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}${extra}`;
   const t = document.getElementById('motTip'); if (t) t.textContent = afil ? 'Solo causales legales del MDT (contrato indefinido / tiempo parcial)' : 'Contrato eventual / facturación';
 }
+/* Cambio de contrato reciente que en realidad era una corrección: se quita el tramo y el contrato actual rige desde el inicio de ese tramo */
+function tramoMalHTML(p, nuevo) { const h = (p.histCont || []).slice(-1)[0]; return nuevo || !h || !h.ts || h.hasta < heOperDesde() || conContrato(p.contrato) || norm(h.contrato) === norm(p.contrato) || !can('personal', 'editar') || sinSueldo() ? '' : `<div class="note small" id="hcMal" style="margin-top:10px">Consta <b>${esc(h.contrato)}</b> del ${fmtDate(h.desde)} al ${fmtDate(h.hasta)} y <b>${esc(p.contrato)}</b> desde el ${fmtDate(p.contDesde || addDays(h.hasta, 1))}. <button type="button" class="btn sm" data-hcmal="${esc(p.cedula)}">Corregir: estaba mal ingresado</button></div>`; }
+document.addEventListener('click', async e => {
+  const b = e.target.closest?.('[data-hcmal]'); if (!b) return; const p = IX.pByCed.get(b.dataset.hcmal), h = p?.histCont?.slice(-1)[0]; if (!h) return;
+  if (!await confirmar(`${p.nombre}: queda ${p.contrato} desde el ${fmtDate(h.desde)} y se borra el tramo ${h.contrato}.\n\nSi cambió otros datos en la ficha, guárdelos antes. ¿Continuar?`)) return;
+  p.histCont = p.histCont.slice(0, -1); p.contDesde = h.desde; p._mod = true; audit('Contrato corregido', `${p.cedula} ${p.nombre}: ${h.contrato} → ${p.contrato} desde ${h.desde} (estaba mal ingresado)`);
+  reindex(); closeModal(); await saveNow(); toast(`${p.nombre}: ${p.contrato} desde el ${fmtDate(h.desde)}`, 5000); if (typeof go === 'function' && CUR) go(CUR);
+});
 function histContHTML(p, contAct, fIess) {
   const H = p.histCont || [], ini = p.contDesde || p.fIngreso || p.fIngresoReal, cambia = p.contrato && contAct && norm(contAct) !== norm(p.contrato);
   if (!H.length && !cambia) return '';
