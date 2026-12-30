@@ -8,8 +8,17 @@
 const rolX = key => { const X = DB['rolExcel_' + key]; return X && X.filas ? X : null; };
 const RX_EG = [['PQ', 'PREST. QUIROGRAFARIO', /QUIROGRAF/], ['EC', 'EXT. CONYUGE', /CONYU/], ['PR', 'PRÉSTAMO EMPRESA', /^DESC\.? PRESTAMO|^PRESTAMO/], ['MU', 'MULTAS', /^MULTA/], ['EP', 'EPPs Y UNIFORMES', /^EPP/], ['CO', 'COMEDOR (DESAYUNOS/MERIENDAS)', /DESAYUNO|MERIENDA|COMEDOR/], ['PM', 'PAGO DE MAS / DUPLICADO', /PAGO DE MAS|DUPLICAD/]];
 const RX_IN = [['AJ', 'AJUSTES DE SUELDOS PENDIENTES', /^AJUSTE/], ['FE', 'OTROS INGRESOS', /^FERIADO/]];
-/* rubros que trae el archivo: en una semana cargada no se suman los registrados aparte en el sistema */
-const rxCubre = t => /QUIROGRAF|CONYU|^PRESTAMOS? EMPRES|MULTA|EPP|COMEDOR|PAGO DE MAS/.test(norm(t || '')); // los AJUSTES DE SUELDOS PENDIENTES registrados en el sistema sí se suman (regla del usuario, 30/12/2026)
+/* rubros que trae el archivo. Lo registrado en el sistema se suma a lo del archivo (regla del usuario, 30/12/2026: todo ajuste manual afecta al rol) */
+const rxCubre = t => /QUIROGRAF|CONYU|^PRESTAMOS? EMPRES|MULTA|EPP|COMEDOR|PAGO DE MAS/.test(norm(t || ''));
+/* Quirografario y extensión de cónyuge: el descuento del mes es el valor registrado (planilla del BIESS o registro). Lo que falte o sobre frente a lo ya descontado
+   en las semanas pagadas va en la última semana del corte. Solo en cortes con semanas cargadas desde Excel. */
+const RX_PLAN = [['PQ', 'PREST. QUIROGRAFARIO'], ['EC', 'EXT. CONYUGE']], esRxPlan = t => RX_PLAN.some(x => x[1] === t);
+function rxPlanilla(anio, sIni, sFin) {
+  const M = new Map(), ini = weekRange(anio, sIni).ini, fin = weekRange(anio, sFin).fin, de = (c, t) => { const k = c + '|' + t; let o = M.get(k); if (!o) M.set(k, o = { ced: c, t, reg: 0, pagado: 0, arch: 0, hay: false }); return o; }; let hayX = false;
+  for (let s = sIni; s <= sFin; s++) { const k = wkKey(anio, s), X = rolX(k); if (!X) continue; hayX = true; const pg = semPagada(k); for (const f of X.filas) for (const [q, t] of RX_PLAN) { const v = N(f.v[q]); if (Math.abs(v) > 0.004) { const o = de(f.ced, t); o.arch += v; if (pg) o.pagado += v; } } }
+  if (!hayX) return null; for (const m of DB.movimientos) if (m.ced && m.clase === 'egreso' && esRxPlan(m.tipo) && m.fecha >= ini && m.fecha <= fin && areaDeCed(m.ced) === 'OPERATIVA') { const o = de(m.ced, m.tipo); o.reg += N(m.valor); o.hay = true; if (!rolX(wkKey(opInfo(m.fecha).anio, opInfo(m.fecha).semana))) { o.arch += N(m.valor); if (semPagada(wkKey(opInfo(m.fecha).anio, opInfo(m.fecha).semana))) o.pagado += N(m.valor); } }
+  for (const o of M.values()) for (const k of ['reg', 'pagado', 'arch']) o[k] = r2(o[k]); return M;
+}
 const puedeRolXl = () => can('nomina', 'calcular') || verAdmin();
 /* reparte lo descontado en el archivo entre los préstamos o EPPs de la persona; lo que no tiene respaldo queda como valor suelto */
 function rxReparto(v, L, key, baseDe) {
@@ -25,15 +34,16 @@ function rxReparto(v, L, key, baseDe) {
 const semPagada = key => { const [a, s] = String(key).split('-').map(Number); return !cortesDe(a).some(c => c.sFin === s); };
 function rolDesdeExcel(X, R, key) {
   const pagada = semPagada(key);
-  const C = DB.config, prD = groupBy(DB.prestamos, p => p.cedula), epD = groupBy(DB.epps, e => e.cedula), movs = groupBy(DB.movimientos.filter(m => m.fecha >= R.ini && m.fecha <= R.fin && !esAntBenef(m) && m.ced && !rxCubre(m.tipo)), m => m.ced);
+  const C = DB.config, prD = groupBy(DB.prestamos, p => p.cedula), epD = groupBy(DB.epps, e => e.cedula), movs = groupBy(DB.movimientos.filter(m => m.fecha >= R.ini && m.fecha <= R.fin && !esAntBenef(m) && m.ced && !esRxPlan(m.tipo)), m => m.ced), cP = pagada ? null : cortesDe(+key.slice(0, 4)).find(c => c.sFin === +key.slice(5)), PL = cP ? rxPlanilla(+key.slice(0, 4), cP.sIni, cP.sFin) : null;
   return X.filas.map(f => {
     const p0 = IX.pByCed.get(f.ced) || null, p = condEn(p0, R.fin), dias = f.d.map(N), total = sum(dias), nd = dias.filter(v => Math.abs(v) > 0.001).length, gan = N(f.gan), valGan = N(f.vg), ingreso = total + valGan, horas = N(p?.horas) || 1, afil = esAfiliado(p, f.est);
     const mixta = esMixta(f.ced, R.ini, ingreso), cia = ['VIESFRUT', 'FRUTESCA'].includes(p?.empresa) ? p.empresa : f.cia, u = Math.min(7, nd + gan), basico = C.sbu / 28 * u * horas, d13 = decSem(p, 'd13', afil, R.fin) ? basico / 12 : 0, d14 = decSem(p, 'd14', afil, R.fin) ? C.sbu / 12 / 30 * u * horas : 0, fr = afil && p?.fr === 'SI' ? basico / 12 : 0;
     const pag = pagada && f.pag != null, iess = pag ? N(f.ia) : afil ? basico * (esDirectivo(p) ? C.iessDirectivo : C.iess) : 0, prs = mixta || p?.nomina === 'ADMINISTRATIVA' ? [] : prD.get(f.ced) || [], P = rxReparto(N(f.v.PR), prs, key, prestBase), E = rxReparto(N(f.v.EP), mixta || p?.nomina === 'ADMINISTRATIVA' ? [] : epD.get(f.ced) || [], key, e => N(e.valor)), mv = {};
     RX_EG.forEach(([k, t]) => { if (k !== 'PR' && k !== 'EP' && Math.abs(N(f.v[k])) > 0.004) mv[t] = N(f.v[k]); }); RX_IN.forEach(([k, t]) => { if (Math.abs(N(f.v[k])) > 0.004) mv[t] = (mv[t] || 0) + N(f.v[k]); });
     if (P.resto) mv['PRESTAMOS EMPRESARIALES'] = P.resto; if (E.resto) mv['EPPs Y UNIFORMES'] = E.resto;
-    // lo registrado en el sistema: en una semana ya pagada no altera lo recibido, entra a la nómina del mes (mvMes). Un ajuste igual al del archivo es el mismo valor y no se repite.
-    const mvMes = {}, dest = pag ? mvMes : mv; for (const m of mixta ? [] : movs.get(f.ced) || []) if (!(m.tipo === RX_IN[0][1] && Math.abs(N(f.v.AJ)) > 0.004 && Math.abs(N(m.valor) - N(f.v.AJ)) < 0.011)) dest[m.tipo] = (dest[m.tipo] || 0) + N(m.valor);
+    // lo registrado en el sistema: en una semana ya pagada no altera lo recibido, entra a la nómina del mes (mvMes). Lo cargado por Excel con el mismo valor que ya trae el archivo no se repite.
+    const mvMes = {}, dest = pag ? mvMes : mv; for (const m of mixta ? [] : movs.get(f.ced) || []) if (!(m.src === 'EXCEL' && [...RX_EG, ...RX_IN].some(([k, t]) => t === m.tipo && Math.abs(N(f.v[k])) > 0.004 && Math.abs(N(m.valor) - N(f.v[k])) < 0.011))) dest[m.tipo] = (dest[m.tipo] || 0) + N(m.valor);
+    if (PL && !mixta) for (const [, t] of RX_PLAN) { const o = PL.get(f.ced + '|' + t); if (o?.hay) mv[t] = r2(o.reg - o.pagado); } // última semana: completa la planilla del mes
     const inT = t => TIPOS_MOV.ingreso.includes(t), movIn = sum(Object.entries(mv).filter(([t]) => inT(t)), e => e[1]), movEg = sum(Object.entries(mv).filter(([t]) => !inT(t)), e => e[1]), prest = sum(P.pr, o => o.c.v), epp = sum(E.pr, o => o.c.v), desc = prest + epp + movEg, totalPagar = ingreso - iess, lq = totalPagar - desc + movIn, liquido = pag ? N(f.pag) : Math.abs(lq) < 0.005 ? 0 : lq;
     return { key: f.ced, ced: f.ced, nom: p?.nombre || f.nom, p, cia, pago: p?.tipoPago || f.pago || '', cuenta: p?.cuenta || f.cta || '', hac: f.hac, area: f.area, estatus: afil ? 'AFILIADO' : 'EVENTUAL', dias, total, nd, gan, valGan, ingreso, horas, basico, subsidio: ingreso - basico - d13 - d14, d13, d14, fr, iess, totalPagar, pr: P.pr, ep: E.pr, prCero: P.cero, epCero: E.cero, prest, epp, mv, mvMes, movEg, movIn, desc, liquido, redondeado: r2(liquido), sf: null, prSaldo: prs.length ? r2(Math.max(0, sum(prs, x => r2(prestBase(x) - sum(Object.entries(x.pagos || {}).filter(([k]) => k !== key), e => e[1]))) - prest)) : 0, prPend: 0, excel: true, ...(pag ? { pagado: true, difPag: r2(liquido - lq) } : {}), ...(mixta ? { mixta, nomina: 'OPERATIVA' } : {}) };
   }).sort((a, b) => String(a.cia).localeCompare(String(b.cia)) || String(a.nom).localeCompare(String(b.nom)));

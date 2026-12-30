@@ -155,7 +155,7 @@ function nominaSemana(anio, s) {
     out.push({ ...r, cuadrilla: r.area === 'EMPAQUE' ? cuadDe(r.ced || r.key) || cuadDe(r.key) : '', labores: N(r.total), ganados: N(r.valGan), diasG: N(r.nd) + N(r.gan), ingX, eg, totIng, totEg, liq: N(r.liquido), sinLab: false });
   }
   // personas con descuentos o haberes cargados en la semana pero sin labores
-  const movs = groupBy(DB.movimientos.filter(m => m.fecha >= R.ini && m.fecha <= R.fin && !esAntBenef(m) && m.ced && !vistos.has(m.ced) && !(rolX(wkKey(anio, s)) && (rolX(wkKey(anio, s)).filas.some(f => f.pag != null) && semPagada(wkKey(anio, s)) || rxCubre(m.tipo) || calcEnXl(anio, s, m.ced)))), m => m.ced);
+  const movs = groupBy(DB.movimientos.filter(m => m.fecha >= R.ini && m.fecha <= R.fin && !esAntBenef(m) && m.ced && !vistos.has(m.ced) && !(rolX(wkKey(anio, s)) && (rolX(wkKey(anio, s)).filas.some(f => f.pag != null) && semPagada(wkKey(anio, s)) || esRxPlan(m.tipo) || calcEnXl(anio, s, m.ced)))), m => m.ced);
   for (const [ced, L] of movs) {
     const p = IX.pByCed.get(ced); if (p?.nomina === 'ADMINISTRATIVA' || (p && esContrP?.(p))) continue;
     const ingX = {}, egX = {}; L.forEach(m => { (TIPOS_MOV.ingreso.includes(m.tipo) ? ingX : egX)[m.tipo] = ((TIPOS_MOV.ingreso.includes(m.tipo) ? ingX : egX)[m.tipo] || 0) + N(m.valor); });

@@ -102,7 +102,7 @@ function calcNominaMensualSis(anio, sIni, sFin, opt = {}) {
   }));
   // desde el corte de diciembre 2026: lo registrado a operativos sin labores en la semana (que el rol semanal paga aparte) también entra al mes
   weeks.forEach((s, wi) => { const w = weekRange(anio, s); if (w.ini < heDesde) return; const en = new Set(W[wi].map(r => r.ced || r.key));
-    for (const m of DB.movimientos) { if (!m.ced || m.fecha < w.ini || m.fecha > w.fin || en.has(m.ced) || esAntBenef(m) || (rolX(wkKey(anio, s)) && rxCubre(m.tipo))) continue; const p = IX.pByCed.get(m.ced); if (!p || p.nomina === 'ADMINISTRATIVA' || esContrP(p)) continue;
+    for (const m of DB.movimientos) { if (!m.ced || m.fecha < w.ini || m.fecha > w.fin || en.has(m.ced) || esAntBenef(m)) continue; const p = IX.pByCed.get(m.ced); if (!p || p.nomina === 'ADMINISTRATIVA' || esContrP(p)) continue;
       let a = acc.get(m.ced); if (!a) { a = { key: m.ced, ced: m.ced, nom: p.nombre, p, cia: p.empresa, hac: p.cc, estatus: esAfiliado(p) ? 'AFILIADO' : 'EVENTUAL', nd: 0, gan: 0, rep: 0, prest: 0, epp: 0, liqSem: 0, mv: {}, semanas: 0 }; acc.set(m.ced, a); }
       const v = N(m.valor), liq = m.clase === 'ingreso' ? v : -v; a.mv[m.tipo] = (a.mv[m.tipo] || 0) + v; if (m.tipo === 'HORAS EXTRAS') a.heSuma = (a.heSuma || 0) + v; if (!(wi < W.length - 1 && rolX(wkKey(anio, s))?.filas.some(f => f.pag != null))) a.liqSem += liq; if (wi === W.length - 1) a.liqUlt = (a.liqUlt || 0) + liq; } });
   const R1 = weekRange(anio, sIni), R2 = weekRange(anio, sFin), ini = R1.ini, fin = R2.fin;
@@ -115,8 +115,9 @@ function calcNominaMensualSis(anio, sIni, sFin, opt = {}) {
     const epp = sum(weeks, s => sum(DB.epps.filter(x => x.cedula === p.cedula), x => eppCuota(x, wkKey(anio, s)).v));
     acc.set(p.cedula, { key: p.cedula, ced: p.cedula, nom: p.nombre, p, cia: p.empresa, hac: p.cc, estatus: esAfiliado(condEn(p, fin)) ? 'AFILIADO' : 'EVENTUAL', nd: 30, gan: 0, rep: 0, prest, epp, liqSem: 0, mv, semanas: 0, admin: true });
   }
-  const out = [], mK = mesDeCorte(anio, sIni, sFin), regBas = !!mK && fin >= heDesde && W[W.length - 1].length > 0;
+  const out = [], mK = mesDeCorte(anio, sIni, sFin), regBas = !!mK && fin >= heDesde && W[W.length - 1].length > 0, PL = mK && fin >= heDesde ? rxPlanilla(anio, sIni, sFin) : null;
   for (const a of acc.values()) {
+    if (PL && !a.mixta && !a.admin) for (const [, t] of RX_PLAN) { const o = PL.get(a.ced + '|' + t); if (o?.hay) a.mv[t] = o.reg; } // quirografario y cónyuge: el mes descuenta lo registrado
     const p = condEn(IX.pByCed.get(a.ced) || a.p, fin) || a.p, horas = N(p?.horas) || 1, afil = a.admin ? esAfiliado(p) : a.estatus === 'AFILIADO', diasNoPag = diasNoPagados(IX.pByCed.get(a.ced), ini, fin), admin = a.mixta ? false : a.admin || (opt.nominaDe && opt.nominaDe(a.ced) ? opt.nominaDe(a.ced) === 'ADMINISTRATIVA' : p?.nomina === 'ADMINISTRATIVA');
     let dias = admin ? 30 : (a.nd >= C.diasMesCompleto ? 30 : Math.min(30, a.nd + a.gan));
     if (admin && p) { let d = 30; if (p.fIngreso && p.fIngreso > ini) d -= Math.round((isoToT(p.fIngreso) - isoToT(ini)) / DAY); if (p.fSalida && p.fSalida < fin) d -= Math.round((isoToT(fin) - isoToT(p.fSalida)) / DAY); dias = Math.max(0, Math.min(30, d)); }
