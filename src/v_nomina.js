@@ -273,7 +273,7 @@ function renderMensual() {
 function renderContratistas() {
   const R1 = weekRange(NM.anio, NM.sIni || NM.sem), R2 = weekRange(NM.anio, NM.sFin || NM.sem);
   const ini = NM.modo === 'contr' && NM.sem ? weekRange(NM.anio, NM.sem).ini : R1.ini, fin = NM.modo === 'contr' && NM.sem ? weekRange(NM.anio, NM.sem).fin : R2.fin;
-  const L = DB.labores.filter(l => l.f >= ini && l.f <= fin && esContratista(l.col));
+  const L = laboresCosto(ini, fin).filter(l => esContratista(l.col));
   const G = [...groupBy(L, l => l.col + '|' + (l.ccPago || hacBase(l.hac)) + '|' + l.cod)].map(([k, ls]) => { const [col, hac, cod] = k.split('|'); return { col, hac, cod, lab: ls[0].lab, dias: uniq(ls.map(l => l.f)).length, pdias: uniq(ls.map(l => l.f + (l.ced || l.nom))).length, cant: sum(ls, l => l.cant), cajas: sum(ls, l => l.cajas), tot: sum(ls, l => l.tot) }; }).sort((a, b) => a.col.localeCompare(b.col) || a.hac.localeCompare(b.hac));
   const byC = [...groupBy(G, g => g.col)].map(([c, gs]) => ({ c, tot: sum(gs, g => g.tot), cant: sum(gs.filter(g => g.cod === 'CO02'), g => g.cant), cajas: sum(gs, g => g.cajas) }));
   $('#nmBody').innerHTML = `<div class="kpis">${byC.map(b => `<div class="kpi"><div class="l">${esc(b.c)}</div><div class="v">${money(b.tot)}</div><div class="d">${fmt0(b.cant)} racimos · ${fmt0(b.cajas)} cajas</div></div>`).join('') || '<div class="kpi"><div class="l">Sin labores de contratistas en la semana</div></div>'}</div>

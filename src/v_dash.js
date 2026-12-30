@@ -116,7 +116,7 @@ function renderDash() {
   list = list.filter(s => (PERF().alcance === 'TODO' || PERF().alcance === 'EMPAQUE' || SH.includes(s.hac)) && (!DS.sector || s.sector === DS.sector) && (!DS.hac || s.hac === DS.hac));
   const A = agreg(list);
   const sC = semaforo(A.campoR, A.campoA), sCo = semaforo(A.cosR, A.cosA), sE = semaforo(A.empR, A.empA), sT = semaforo(A.campoR + A.cosR + A.empR, A.campoA + A.cosA + A.empA);
-  const labs = DB.labores.filter(l => l.f >= ini && l.f <= fin && enScopeLabor(l) && (!DS.sector || sectorDe(hacBase(l.hac), l.f) === DS.sector) && (!DS.hac || hacBase(l.hac) === DS.hac));
+  const labs = laboresCosto(ini, fin).filter(l => enScopeLabor(l) && (!DS.sector || sectorDe(hacBase(l.hac), l.f) === DS.sector) && (!DS.hac || hacBase(l.hac) === DS.hac));
   const costo = sum(labs, l => l.tot), personas = new Set(labs.filter(l => !esContratista(l.col)).map(l => l.ced || l.nom)).size;
   const vista = `${DS.corte.toUpperCase()} ${DS.desde}${DS.hasta != DS.desde ? '–' + DS.hasta : ''} · ${DS.sector || 'TODAS LAS ZONAS'} · ${DS.hac || 'TODAS LAS HACIENDAS'}`;
   const k = (l, s, d, a, r) => `<div class="kpi ${s.cls === 'nd' ? '' : s.cls}"><div class="l">${l}</div><div class="v">${fmtP(s.p)}</div><div class="d">${pill(s)} · real ${fmt(r / (d || 1), 1)} vs aut ${fmt(a / (d || 1), 1)} pers/día</div></div>`;

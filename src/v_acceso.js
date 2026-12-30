@@ -67,7 +67,7 @@ const PERF = () => perfilDe(USR);
 // Modificar una ficha ya registrada: solo Analista de nómina, Administrador y Gerencia de RRHH (el resto de perfiles con acceso solo ingresa personal nuevo).
 const PERF_EDITA_PERSONAL = ['ADMIN', 'ANALISTA', 'GRRHH'];
 const editaPersonal = () => !!USR?.superusuario || PERF_EDITA_PERSONAL.includes(PERF()?.id);
-function can(mod, act = 'ver') { const p = PERF(); if (!p) return false; if (mod === 'personal' && act === 'editar') return editaPersonal(); if (mod === 'prestamos') return verPrestamosMod(); if (mod === 'bancos') return can('cierres') && !oculto('cierres'); if (mod === 'bi') mod = 'registro'; if (mod === 'operativa' || mod === 'beneficios') return (p.permisos.nomina || []).includes({ ver: 'ver', editar: 'calcular', crear: 'calcular', cerrar: 'cerrar' }[act] || act); if (mod === 'administrativo') return !!p.verAdmin && (p.permisos.nomina || []).includes({ ver: 'ver', editar: 'calcular', crear: 'calcular', cerrar: 'cerrar' }[act] || act); return !!(p.permisos[mod] || []).includes(act) || !!(restrPerfil().permisos?.[mod] || []).includes(act); }
+function can(mod, act = 'ver') { const p = PERF(); if (!p) return false; if (mod === 'personal' && act === 'editar') return editaPersonal(); if (mod === 'prestamos') return verPrestamosMod(); if (mod === 'bancos') return can('cierres') && !oculto('cierres'); if (mod === 'bi') mod = 'registro'; if (mod === 'contrat') { if (oculto('operativa')) return false; mod = 'operativa'; } if (mod === 'operativa' || mod === 'beneficios') return (p.permisos.nomina || []).includes({ ver: 'ver', editar: 'calcular', crear: 'calcular', cerrar: 'cerrar' }[act] || act); if (mod === 'administrativo') return !!p.verAdmin && (p.permisos.nomina || []).includes({ ver: 'ver', editar: 'calcular', crear: 'calcular', cerrar: 'cerrar' }[act] || act); return !!(p.permisos[mod] || []).includes(act) || !!(restrPerfil().permisos?.[mod] || []).includes(act); }
 const reabreProc = () => !!USR?.superusuario; // mes operativo y demás cierres generales: solo el superusuario (pedido del usuario, 29/12/2026)
 const reabreAdm = () => reabreProc() || (verAdmin() && (PERF()?.id === 'GRRHH' || /^GEREN\S* .*(RRHH|TALENTO|RECURSOS HUMANOS)/.test(norm(PERF()?.nombre || '')))); // nómina administrativa y beneficios: también la Gerencia de Talento Humano
 const REAB_TH = ['QUINCENA', 'ADMINISTRATIVA', 'DECIMO TERCERO', 'DECIMO CUARTO', 'BONIFICACION', 'UTILIDADES']; // beneficios: misma regla que la administrativa
@@ -225,7 +225,7 @@ function renderPagos() {
   if (!PG.anio) { const d = defaultPeriodo(); PG.anio = d.anio; PG.fin = d.desde; }
   const semIni = Math.max(1, PG.fin - PG.n + 1), W = [];
   for (let s = semIni; s <= PG.fin; s++) {
-    const R = weekRange(PG.anio, s), L = DB.labores.filter(l => l.f >= R.ini && l.f <= R.fin);
+    const R = weekRange(PG.anio, s), L = laboresCosto(R.ini, R.fin);
     const rows = calcRolSemanal(PG.anio, s).filter(r => verAdmin() || !soloAdm(r));
     const o = { s, ini: R.ini, trab: rows.length, ingreso: sum(rows, r => r.ingreso), iess: sum(rows, r => r.iess), desc: sum(rows, r => r.desc), liq: sum(rows, r => r.liquido), contr: sum(L.filter(l => esContratista(l.col)), l => l.tot), est: (DB.aprobNomina || {})['SEM|' + wkKey(PG.anio, s)]?.estado || (DB.cierres[wkKey(PG.anio, s)] ? 'CERRADA' : 'ABIERTA') };
     ['CAMPO', 'COSECHA', 'EMPAQUE', 'NOVEDAD'].forEach(a => o[a] = sum(L.filter(l => l._a === a && !esContratista(l.col)), l => l.tot));
@@ -233,7 +233,7 @@ function renderPagos() {
   }
   const last = W[W.length - 1] || {}, prev = W[W.length - 2] || {}, var_ = (a, b) => b ? (a - b) / b : null;
   const R1 = weekRange(PG.anio, semIni), R2 = weekRange(PG.anio, PG.fin);
-  const LH = DB.labores.filter(l => l.f >= R1.ini && l.f <= R2.fin);
+  const LH = laboresCosto(R1.ini, R2.fin);
   const byH = [...groupBy(LH, l => hacBase(l.hac))].map(([h, L]) => ({ h, sector: sectorDe(h), ha: IX.fla.get(h)?.ha || 0, tot: sum(L, l => l.tot), contr: sum(L.filter(l => esContratista(l.col)), l => l.tot), pers: uniq(L.map(l => l.ced || l.nom)).length })).sort((a, b) => b.tot - a.tot);
   const sems = Array.from({length: weeksOfYear(PG.anio)}, (_, i) => ({v: i + 1, l: 'Sem ' + (i + 1)}));
   const k = (l, v, d, cl = '') => `<div class="kpi ${cl}"><div class="l">${l}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;

@@ -262,7 +262,7 @@ async function cargarPaquete(txt) {
 }
 
 /* ---------------- APP / NAVEGACIÓN ---------------- */
-const VIEWS = { administrativo: renderAdministrativo, operativa: renderOperativa, beneficios: renderBeneficios, cierres: renderCierres, bancos: renderBancos, reportes: renderReportes, aprob: renderAprob, pagos: renderPagos, accesos: renderAccesos, cargas: renderCargas, dash: renderDash, registro: renderRegistro, campo: renderCampo, cosecha: renderCosecha, empaque: renderEmpaque, novedades: renderNovedades, personal: renderPersonal, descuentos: renderOtros, prestamos: renderPrestamos, nomina: renderNomina, param: renderParametros, datos: renderDatos };
+const VIEWS = { administrativo: renderAdministrativo, operativa: renderOperativa, beneficios: renderBeneficios, cierres: renderCierres, bancos: renderBancos, reportes: renderReportes, aprob: renderAprob, pagos: renderPagos, accesos: renderAccesos, cargas: renderCargas, dash: renderDash, registro: renderRegistro, campo: renderCampo, cosecha: renderCosecha, contrat: renderContrat, empaque: renderEmpaque, novedades: renderNovedades, personal: renderPersonal, descuentos: renderOtros, prestamos: renderPrestamos, nomina: renderNomina, param: renderParametros, datos: renderDatos };
 let CUR = 'dash';
 function go(v) {
   if (!USR) return; if (!can(v) || oculto(v)) v = primeraVista();
