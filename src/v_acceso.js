@@ -328,7 +328,7 @@ function mostrarCredenciales(u, temp) {
    <table class="t">${fila('Link de ingreso', link, 'link')}${fila('Usuario', u.usuario, 'usr')}${temp ? fila('Contraseña', temp, 'pwd') : ''}<tr><td class="small muted">Perfil</td><td colspan="2">${esc(p?.nombre || u.perfil)}</td></tr></table>
    <label class="f" style="margin-top:10px">Mensaje para entregar<textarea id="crTxt" style="min-height:190px">${esc(txt)}</textarea></label>
    <div class="row" style="margin-top:10px"><button class="btn pri" data-cp="todo">📋 Copiar todo</button>
-    ${cel ? `<a class="btn" target="_blank" href="https://wa.me/${cel.startsWith('0') ? '593' + cel.slice(1) : cel}?text=${encodeURIComponent(txt)}">Enviar por WhatsApp</a>` : ''}
+    ${cel ? `<a class="btn" target="_blank" href="https://wa.me/${cel.startsWith('0') ? '593' + cel.slice(1) : /^9\d{8}$/.test(cel) ? '593' + cel : cel}?text=${encodeURIComponent(txt)}">Enviar por WhatsApp</a>` : ''}
     <a class="btn" href="mailto:${esc(mail)}?subject=${encodeURIComponent('Acceso al Sistema de Nómina ' + DB.config.empresa)}&body=${encodeURIComponent(txt)}">Enviar por correo</a>
     <button class="btn" id="crPrint">Imprimir</button><button class="btn right" onclick="closeModal()">Cerrar</button></div>
    ${!DB.config.urlSistema ? '<div class="note small">El link usa la ubicación actual del archivo en esta computadora. Si el sistema se guarda en una carpeta compartida o en un servidor, registre esa dirección en “Link de ingreso al sistema” (pestaña Usuarios) para que el link funcione en otros equipos.</div>' : ''}`, () => {

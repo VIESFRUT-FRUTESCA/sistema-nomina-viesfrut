@@ -153,7 +153,8 @@ function pagosSemana(anio, sem, L) {
     let rows = R ? R.filas : null, est = false;
     if (!rows) { est = true; try { rows = (tipo === 'QUINCENA' ? calcQuincena(anio, r.m) : calcNominaMensual(anio, r.sIni, r.sFin, { anticipos: true }).filter(x => x.nomina === 'ADMINISTRATIVA').map(CAMPOS_RSP)) || []; } catch (e) { rows = []; } }
     avisos.push(`${tipo} ${MESES[r.m - 1]}${est ? ' (estimado: aún no generado en Cierres)' : ' · ' + R.cod}${fp ? ' · pago ' + fmtDate(fp) : ''}`);
-    rows.filter(x => verAdmin() || x.nomina !== 'ADMINISTRATIVA').forEach(x => add({ cat: x.nomina === 'ADMINISTRATIVA' ? 'ADMINISTRATIVO' : (/^EMPAQUE/.test(norm(x.cc)) ? 'EMPAQUE' : 'CAMPO'), cia: x.cia || 'VIESFRUT', ced: x.ced, nom: x.nom, cc: x.cc, valor: N(x.liq), banco: x.banco, cuenta: x.cta, origen: tipo + (est ? ' (estimado)' : '') })); }));
+    rows.filter(x => verAdmin() || x.nomina !== 'ADMINISTRATIVA').forEach(x => add({ cat: x.nomina === 'ADMINISTRATIVA' ? 'ADMINISTRATIVO' : (/^EMPAQUE/.test(norm(x.cc)) ? 'EMPAQUE' : 'CAMPO'), cia: x.cia || 'VIESFRUT', ced: x.ced, nom: x.nom, cc: x.cc, valor: N(x.liq), banco: x.banco, cuenta: x.cta, origen: tipo + (est ? ' (estimado)' : '') }));
+    if (verAdmin()) cbFijos(tipo === 'QUINCENA' ? 'ADM-QUI' : 'ADM-FDM', anio, r.m).forEach(x => add({ cat: 'ADMINISTRATIVO', cia: 'VIESFRUT', ced: x.ced, nom: x.nom, cc: 'SERVICIOS PRESTADOS', valor: x.v, banco: x.ban, cuenta: x.cta, origen: 'PAGO FIJO ' + tipo })); }));
   return { P, avisos };
 }
 /* ================= NÓMINA CONTABLE Y ASIENTOS (grupo VIESHOLD) ================= */

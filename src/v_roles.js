@@ -258,7 +258,7 @@ const utf16le = s => { const u = new Uint8Array(2 + s.length * 2); u[0] = 0xFF; 
 function archivosBancoSemana(anio, s) {
   const F = nominaSemana(anio, s).map(r => cuadreFila(r, s)).filter(f => f.red > 0), G = new Map();
   const banco = f => /COOPERCO/.test(norm(f.pago)) ? 'COOPERCO' : /PICHINCHA/.test(norm(f.pago)) ? 'PICHINCHA' : /MACHALA/.test(norm(f.pago)) ? 'MACHALA' : /CHEQUE/.test(norm(f.pago)) ? 'CHEQUE' : f.pago ? norm(f.pago) : 'SIN FORMA DE PAGO';
-  const tipo = f => f.ruc === 'SI' ? 'SERVICIOS PRESTADOS' : f.est === 'AFILIADO' ? 'AFILIADO' : 'EVENTUAL';
+  const tipo = f => f.ruc === 'SI' ? 'SERVICIOS PRESTADOS' : `${f.est === 'AFILIADO' ? 'AFILIADO' : 'EVENTUAL'} ${f.area === 'EMPAQUE' ? 'EMPAQUE' : 'CAMPO'}`; // misma distribución del archivo de pago bancario
   for (const f of F) { const b = banco(f), t = b === 'COOPERCO' || b === 'CHEQUE' || b === 'SIN FORMA DE PAGO' ? 'TODOS' : tipo(f), id = `${f.cia}|${b}|${t}`; if (!G.has(id)) G.set(id, { id, cia: f.cia, banco: b, tipo: t, L: [] }); G.get(id).L.push(f); }
   return [...G.values()].map(g => ({ ...g, n: g.L.length, total: r2(sum(g.L, f => f.red)), sinCta: g.L.filter(f => ['PICHINCHA', 'MACHALA'].includes(g.banco) && !(f.cuenta && f.cuenta !== '0')).length }))
     .sort((a, b) => a.cia.localeCompare(b.cia) || a.banco.localeCompare(b.banco) || a.tipo.localeCompare(b.tipo));
