@@ -104,7 +104,7 @@ function calcNominaMensualSis(anio, sIni, sFin, opt = {}) {
   weeks.forEach((s, wi) => { const w = weekRange(anio, s); if (w.ini < heDesde) return; const en = new Set(W[wi].map(r => r.ced || r.key));
     for (const m of DB.movimientos) { if (!m.ced || m.fecha < w.ini || m.fecha > w.fin || en.has(m.ced) || esAntBenef(m) || (rolX(wkKey(anio, s)) && rxCubre(m.tipo))) continue; const p = IX.pByCed.get(m.ced); if (!p || p.nomina === 'ADMINISTRATIVA' || esContrP(p)) continue;
       let a = acc.get(m.ced); if (!a) { a = { key: m.ced, ced: m.ced, nom: p.nombre, p, cia: p.empresa, hac: p.cc, estatus: esAfiliado(p) ? 'AFILIADO' : 'EVENTUAL', nd: 0, gan: 0, rep: 0, prest: 0, epp: 0, liqSem: 0, mv: {}, semanas: 0 }; acc.set(m.ced, a); }
-      const v = N(m.valor), liq = m.clase === 'ingreso' ? v : -v; a.mv[m.tipo] = (a.mv[m.tipo] || 0) + v; if (m.tipo === 'HORAS EXTRAS') a.heSuma = (a.heSuma || 0) + v; a.liqSem += liq; if (wi === W.length - 1) a.liqUlt = (a.liqUlt || 0) + liq; } });
+      const v = N(m.valor), liq = m.clase === 'ingreso' ? v : -v; a.mv[m.tipo] = (a.mv[m.tipo] || 0) + v; if (m.tipo === 'HORAS EXTRAS') a.heSuma = (a.heSuma || 0) + v; if (!(wi < W.length - 1 && rolX(wkKey(anio, s))?.filas.some(f => f.pag != null))) a.liqSem += liq; if (wi === W.length - 1) a.liqUlt = (a.liqUlt || 0) + liq; } });
   const R1 = weekRange(anio, sIni), R2 = weekRange(anio, sFin), ini = R1.ini, fin = R2.fin;
   // administrativos sin labores
   for (const p of DB.personal) {
@@ -115,13 +115,21 @@ function calcNominaMensualSis(anio, sIni, sFin, opt = {}) {
     const epp = sum(weeks, s => sum(DB.epps.filter(x => x.cedula === p.cedula), x => eppCuota(x, wkKey(anio, s)).v));
     acc.set(p.cedula, { key: p.cedula, ced: p.cedula, nom: p.nombre, p, cia: p.empresa, hac: p.cc, estatus: esAfiliado(condEn(p, fin)) ? 'AFILIADO' : 'EVENTUAL', nd: 30, gan: 0, rep: 0, prest, epp, liqSem: 0, mv, semanas: 0, admin: true });
   }
-  const out = [], mK = mesDeCorte(anio, sIni, sFin);
+  const out = [], mK = mesDeCorte(anio, sIni, sFin), regBas = !!mK && fin >= heDesde && W[W.length - 1].length > 0;
   for (const a of acc.values()) {
     const p = condEn(IX.pByCed.get(a.ced) || a.p, fin) || a.p, horas = N(p?.horas) || 1, afil = a.admin ? esAfiliado(p) : a.estatus === 'AFILIADO', diasNoPag = diasNoPagados(IX.pByCed.get(a.ced), ini, fin), admin = a.mixta ? false : a.admin || (opt.nominaDe && opt.nominaDe(a.ced) ? opt.nominaDe(a.ced) === 'ADMINISTRATIVA' : p?.nomina === 'ADMINISTRATIVA');
     let dias = admin ? 30 : (a.nd >= C.diasMesCompleto ? 30 : Math.min(30, a.nd + a.gan));
     if (admin && p) { let d = 30; if (p.fIngreso && p.fIngreso > ini) d -= Math.round((isoToT(p.fIngreso) - isoToT(ini)) / DAY); if (p.fSalida && p.fSalida < fin) d -= Math.round((isoToT(fin) - isoToT(p.fSalida)) / DAY); dias = Math.max(0, Math.min(30, d)); }
-    const sueldo = a.mixta ? C.sbu : N(p?.sueldo) || C.sbu, basico = sueldo / 30 * dias * horas;
+    const sueldo = a.mixta ? C.sbu : N(p?.sueldo) || C.sbu; let basico = sueldo / 30 * dias * horas, fBas = 0, bonMin = 0;
     const rep = admin ? basico : a.rep, he = N(a.mv['HORAS EXTRAS']), bon = N(a.mv['BONIFICACION']);
+    /* Contrato indefinido o parcial en la operativa (regla del usuario, 30/12/2026): el subsidio pasa al sueldo básico hasta completar el básico asignado (base del IESS).
+       Si lo reportado no alcanza, bonMin es la bonificación que lo completa y fBas lo que falta registrar; con ella cargada, el mes queda en días completos. */
+    if (regBas && !admin && !a.mixta && afil && conContrato(p?.contrato)) {
+      const d0 = [ini, p.fIess || p.fIngreso || ''].sort()[1], d1 = p.fSalida && p.fSalida < fin ? p.fSalida : fin, td = Math.max(0, Math.min(30, Math.round((isoToT(d1) - isoToT(d0)) / DAY) + 1)), T = sueldo * horas * td / 30;
+      const f13 = decSem(p, 'd13', afil, fin) ? 1 / 12 : 0, v14 = d => decSem(p, 'd14', afil, fin) ? C.sbu / 12 * horas / 30 * d : 0, R = rep - (he - N(a.heSuma)), hasta = d => Math.max(0, Math.min(T, (R - v14(d) - (he + bon) * f13) / (1 + f13)));
+      bonMin = Math.max(0, r2(T * (1 + f13) + v14(td) + he * f13 - R));
+      if (hasta(td) + bon >= T - 0.05) { dias = td; basico = hasta(td); } else { dias = Math.min(dias, td); basico = hasta(dias); fBas = r2(bonMin - bon); }
+    }
     const aport = basico + he + bon;
     const d13 = (a.admin ? decEnRol(p, 'd13') : decSem(p, 'd13', afil, fin)) ? aport / 12 : 0, d14 = (a.admin ? decEnRol(p, 'd14') : decSem(p, 'd14', afil, fin)) ? C.sbu / 12 * horas / 30 * dias : 0, fr = afil && p?.fr === 'SI' ? aport / 12 : 0;
     if (admin && mK && fin >= PROP_DESDE && p) for (const t of [TIPO_SUBS, 'MOVILIZACION']) if (a.mv[t]) a.mv[t] = sum(DB.movimientos.filter(x => x.ced === a.ced && x.tipo === t && x.fecha >= ini && x.fecha <= fin), x => valorRol(x, p, +mK.slice(0, 4), +mK.slice(5)).v); // el mismo proporcional del rol administrativo
@@ -130,10 +138,10 @@ function calcNominaMensualSis(anio, sIni, sFin, opt = {}) {
     const totIng = aport + subsidio + mov + ali + reem + d13 + d14 + fr + aj + otrosI;
     const directivo = esDirectivo(p);
     const iess = afil ? aport * (directivo ? C.iessDirectivo : C.iess) : 0;
-    const eg = { 'APORTE PERSONAL IESS': iess, 'EXT. CONYUGE': N(a.mv['EXT. CONYUGE']), 'PENSION ALIMENTICIA': N(a.mv['PENSION ALIMENTICIA']), 'IMP. A LA RENTA': N(a.mv['IMP. A LA RENTA']), 'PREST. QUIROGRAFARIO': N(a.mv['PREST. QUIROGRAFARIO']), 'PREST. HIPOTECARIO': N(a.mv['PREST. HIPOTECARIO']), 'PRESTAMOS EMPRESARIALES': a.prest + N(a.mv['PRESTAMOS EMPRESARIALES']), 'EPPs Y UNIFORMES': a.epp + N(a.mv['EPPs Y UNIFORMES']), 'MULTAS': N(a.mv['MULTAS']), ...(admin ? { 'DIAS NO LABORADOS': N(a.mv['DIAS NO LABORADOS']), 'SUBSIDIO IESS': N(a.mv['SUBSIDIO IESS']) } : {}), 'FALTA INJUSTIFICADA': N(a.mv['FALTA INJUSTIFICADA']), 'ANTICIPOS': N(a.mv['ANTICIPOS']) + (opt.anticipos && !admin ? a.liqSem - (opt.ultimaEnRol ? N(a.liqUlt) : 0) : 0), 'COMEDOR': N(a.mv['COMEDOR (DESAYUNOS/MERIENDAS)']), 'OTROS DESCUENTOS': N(a.mv['OTROS DESCUENTOS']), 'PAGO DE MAS': N(a.mv['PAGO DE MAS / DUPLICADO']) };
+    const eg = { 'APORTE PERSONAL IESS': iess, 'EXT. CONYUGE': N(a.mv['EXT. CONYUGE']), 'PENSION ALIMENTICIA': N(a.mv['PENSION ALIMENTICIA']), 'IMP. A LA RENTA': N(a.mv['IMP. A LA RENTA']), 'PREST. QUIROGRAFARIO': N(a.mv['PREST. QUIROGRAFARIO']), 'PREST. HIPOTECARIO': N(a.mv['PREST. HIPOTECARIO']), 'PRESTAMOS EMPRESARIALES': a.prest + N(a.mv['PRESTAMOS EMPRESARIALES']), 'EPPs Y UNIFORMES': a.epp + N(a.mv['EPPs Y UNIFORMES']), 'MULTAS': N(a.mv['MULTAS']), ...(admin || fin >= heDesde ? { 'DIAS NO LABORADOS': N(a.mv['DIAS NO LABORADOS']) } : {}), ...(admin ? { 'SUBSIDIO IESS': N(a.mv['SUBSIDIO IESS']) } : {}), 'FALTA INJUSTIFICADA': N(a.mv['FALTA INJUSTIFICADA']), 'ANTICIPOS': N(a.mv['ANTICIPOS']) + (opt.anticipos && !admin ? a.liqSem - (opt.ultimaEnRol ? N(a.liqUlt) : 0) : 0), 'COMEDOR': N(a.mv['COMEDOR (DESAYUNOS/MERIENDAS)']), 'OTROS DESCUENTOS': N(a.mv['OTROS DESCUENTOS']), 'PAGO DE MAS': N(a.mv['PAGO DE MAS / DUPLICADO']) };
     if (opt.anticipos && !a.mixta) { const aq = anticipoQuincena(anio, sIni, sFin, a.ced); if (aq) eg['ANTICIPO QUINCENA'] = aq; }
     const totEg = r2(sum(Object.values(eg)));
-    out.push({ ...a, estatus: afil ? 'AFILIADO' : a.estatus === 'CONTRATISTA' ? 'CONTRATISTA' : 'EVENTUAL', contrato: p?.contrato || '', diasNoPag, nomina: admin ? 'ADMINISTRATIVA' : 'OPERATIVA', horas, sueldo, dias, basico, rep, dif: rep - basico, he, bon, aport, subsidio, mov, ali, reem, d13, d14, fr, aj, otrosI, totIng, eg, totEg, liquido: totIng - totEg });
+    out.push({ ...a, estatus: afil ? 'AFILIADO' : a.estatus === 'CONTRATISTA' ? 'CONTRATISTA' : 'EVENTUAL', contrato: p?.contrato || '', diasNoPag, nomina: admin ? 'ADMINISTRATIVA' : 'OPERATIVA', horas, sueldo, dias, fBas, bonMin, basico, rep, dif: rep - basico, he, bon, aport, subsidio, mov, ali, reem, d13, d14, fr, aj, otrosI, totIng, eg, totEg, liquido: totIng - totEg });
   }
   return out.sort((a, b) => String(a.nomina).localeCompare(String(b.nomina)) || String(a.cia).localeCompare(String(b.cia)) || String(a.nom).localeCompare(String(b.nom)));
 }
