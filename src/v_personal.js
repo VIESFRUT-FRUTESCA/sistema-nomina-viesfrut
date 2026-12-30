@@ -58,6 +58,14 @@ function beneficiosHTML(p) {
 }
 /* ---------- columnas de la tabla por vista ---------- */
 const esContrP = p => p?.nomina === 'CONTRATISTA' || esContratista(p?.empresa) || esContrCC(p?.cc);
+/* Salidas dentro de una nómina todavía abierta (regla del usuario, 29/12/2026): el listado de personal las lleva junto a los activos hasta que se cierre esa nómina.
+   Operativa: el corte de semanas del mes; administrativa: el mes calendario. */
+function mesNomSalida(p) {
+  const f = p.fSalida; if (!f) return null; const cal = [+f.slice(0, 4), +f.slice(5, 7)];
+  if (p.nomina === 'ADMINISTRATIVA') return f >= PROP_DESDE ? cal : null; if (f < heOperDesde()) return null;
+  const o = opInfo(f), c = cortesDe(o.anio).find(x => o.semana >= x.sIni && o.semana <= x.sFin); return c ? [o.anio, c.m] : cal;
+}
+function salidasAbiertas(L = DB.personal) { return L.filter(p => { if (!esPasivo(p)) return false; const x = mesNomSalida(p); if (!x) return false; const area = p.nomina === 'ADMINISTRATIVA' ? 'ADMINISTRATIVA' : 'OPERATIVA'; return !respVig(area, x[0], String(x[1])) && !histDelMes(x[0], x[1], area).length; }); }
 const VISTAS_P = [['lista', 'Lista de personal'], ['empleado', 'Datos del empleado'], ['empresa', 'Datos de empresa e IESS']];
 /* Tipo de pago / banco (pedido del usuario, 29/12/2026): solo COOPERCO, BCO MACHALA y BCO PICHINCHA; el banco ya no se registra aparte.
    Se guarda como antes («MACHALA AHO», «PICHINCHA CTE»), porque de ahí leen los roles y las cargas bancarias. */
@@ -88,6 +96,7 @@ function columnasPersonal(ncar) {
 function renderPersonal() {
   if (!VISTAS_P.some(v => v[0] === PF.vista)) PF.vista = 'lista';
   const P = DB.personal.filter(verPersona), act = P.filter(p => !esPasivo(p)), pas = P.filter(esPasivo), soloEmp = PF.vista !== 'lista', base = (PF.tab === 'A' ? act : pas).filter(p => !soloEmp || !esContrP(p)).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const salM = PF.tab === 'A' ? salidasAbiertas(P).filter(p => !soloEmp || !esContrP(p)) : [], txSal = salM.length ? ` · el Excel incluye también ${fmt0(salM.length)} salida(s) de la nómina abierta (${uniq(salM.map(p => mesNomSalida(p).join('-'))).sort().map(x => MESES[+x.split('-')[1] - 1]).join(', ')})` : '';
   const ncar = new Map(); (DB.cargas || []).forEach(c => ncar.set(c.ced, (ncar.get(c.ced) || 0) + 1));
   const cols = columnasPersonal(ncar), vals = base.map(p => cols.map(c => String(c.g(p) ?? '')));
   const filtro = (c, i) => { const dist = uniq(vals.map(v => v[i])).filter(Boolean).sort(); const v = PF.cf[PF.vista + '|' + c.h] || '';
@@ -105,13 +114,12 @@ function renderPersonal() {
    <tr class="frow">${cols.map(filtro).map(f => `<th style="top:31px;padding:3px 4px;background:var(--card)">${f}</th>`).join('')}</tr></thead>
    <tbody>${base.map((p, r) => `<tr data-ed="${esc(p.cedula)}" style="cursor:pointer">${vals[r].map((v, i) => `<td class="${cols[i].n ? 'n' : ''}">${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
   const tb = $('#tPers').tBodies[0];
+  const cumple = () => { const q = norm(PF.q), F = $$('#tPers .cf').map(el => ({ i: +el.dataset.i, v: el.value, sel: el.tagName === 'SELECT' })).filter(f => f.v);
+    return cells => (!q || norm(cells.join(' ')).includes(q)) && F.every(f => { const c = cells[f.i]; return f.sel ? (f.v === '(vacío)' ? !c.trim() : c === f.v) : norm(c).includes(norm(f.v)); }); };
   const aplicar = () => {
-    const q = norm(PF.q), F = $$('#tPers .cf').map(el => ({ i: +el.dataset.i, v: el.value, sel: el.tagName === 'SELECT' })).filter(f => f.v);
-    let n = 0;
-    [...tb.rows].forEach(tr => { const cells = [...tr.cells].map(td => td.textContent); let ok = !q || norm(cells.join(' ')).includes(q);
-      for (const f of F) { if (!ok) break; const c = cells[f.i]; ok = f.sel ? (f.v === '(vacío)' ? !c.trim() : c === f.v) : norm(c).includes(norm(f.v)); }
-      tr.style.display = ok ? '' : 'none'; if (ok) n++; });
-    $('#pfCnt').textContent = `${fmt0(n)} de ${fmt0(base.length)} colaboradores`;
+    const va = cumple(); let n = 0;
+    [...tb.rows].forEach(tr => { const ok = va([...tr.cells].map(td => td.textContent)); tr.style.display = ok ? '' : 'none'; if (ok) n++; });
+    $('#pfCnt').textContent = `${fmt0(n)} de ${fmt0(base.length)} colaboradores${txSal}`;
   };
   $$('#tPers .cf').forEach(el => { el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => { PF.cf[PF.vista + '|' + el.dataset.k] = el.value; aplicar(); }); el.addEventListener('click', e => e.stopPropagation()); });
   $('#pfQ').oninput = e => { PF.q = e.target.value; aplicar(); };
@@ -122,7 +130,7 @@ function renderPersonal() {
   tb.onclick = e => { const tr = e.target.closest('tr[data-ed]'); if (tr) editPersona(tr.dataset.ed); };
   if ($('#pfNew')) $('#pfNew').onclick = () => editPersona(null);
   if ($('#pfSync')) $('#pfSync').onclick = async () => { const n = sincronizarContratistas(4); if (n) { await saveNow(); toast(n + ' colaboradores de contratistas registrados con código único', 5000); } else toast('No hay colaboradores de contratistas nuevos en las labores recientes'); renderPersonal(); };
-  $('#pfXls').onclick = () => { const vis = new Set([...tb.rows].filter(r => r.style.display !== 'none').map(r => r.dataset.ed)); exportListado(base.filter(p => vis.has(p.cedula))); };
+  $('#pfXls').onclick = () => { const vis = new Set([...tb.rows].filter(r => r.style.display !== 'none').map(r => r.dataset.ed)); const va = cumple(), sal = salM.filter(p => va(cols.map(c => String(c.g(p) ?? '')))); exportListado([...base.filter(p => vis.has(p.cedula)), ...sal].sort((a, b) => a.nombre.localeCompare(b.nombre))); if (sal.length) toast(`Listado con ${fmt0(vis.size)} activos y ${fmt0(sal.length)} salidas de la nómina abierta`, 5000); };
   if ($('#pfImp')) $('#pfImp').onchange = e => importListado(e.target.files[0]); if ($('#pfReg')) $('#pfReg').onclick = regularizarCargos;
   $('#pfPrint').onclick = () => {
     const vis = [...tb.rows].filter(r => r.style.display !== 'none'); if (!vis.length) return toast('No hay filas para imprimir');
@@ -141,7 +149,7 @@ async function imprimirTabla(titulo, sub, heads, rows, nums = []) {
   w.document.close();
 }
 function exportListado(L) {
-  const COLS = LISTADO_COLS.filter(c => !sinSueldo() || !['sueldo', 'tipoPago', 'cuenta'].includes(c[0]) && !/^ret|^banco$|^tipoCuenta$/.test(c[0]));
+  const COLS = [...LISTADO_COLS, ['obsSalida', 'OBSERVACION SALIDA']].filter(c => !sinSueldo() || !['sueldo', 'tipoPago', 'cuenta'].includes(c[0]) && !/^ret|^banco$|^tipoCuenta$/.test(c[0]));
   const val = (p, k) => !k ? '' : k === 'd13' || k === 'd14' ? decTxt(p, k) : /^f[A-Z]/.test(k) ? fmtDate(p[k]) : (k === 'horas' || k === 'sueldo' || k === 'pctDiscap') ? (p[k] === '' || p[k] == null ? '' : N(p[k])) : (p[k] ?? '');
   XL.write('LISTADO DE PERSONAL.xlsx', [
     { name: 'Hoja1', rows: [COLS.map(c => c[1]), ...L.map(p => COLS.map(c => val(p, c[0])))], widths: sinSueldo() ? COLS.map(c => c[0] === 'nombre' ? 36 : 15) : [11, 14, 18, 24, 22, 14, 14, 22, 7, 12, 36, 9, 7, 11, 11, 11, 7, 7, 7, 14, 14, 3, 12, 16, 30, 16, 26, 8, 14, 22, 12, 14, 14, 26, 22, 12, 12, 8, 12, 22, 28] },
