@@ -5299,13 +5299,12 @@ function calcNominaMensualSis(anio, sIni, sFin, opt = {}) {
     if (admin && p) { let d = 30; if (p.fIngreso && p.fIngreso > ini) d -= Math.round((isoToT(p.fIngreso) - isoToT(ini)) / DAY); if (p.fSalida && p.fSalida < fin) d -= Math.round((isoToT(fin) - isoToT(p.fSalida)) / DAY); dias = Math.max(0, Math.min(30, d)); }
     const sueldo = a.mixta ? C.sbu : N(p?.sueldo) || C.sbu; let basico = sueldo / 30 * dias * horas, fBas = 0, bonMin = 0;
     const rep = admin ? basico : a.rep, he = N(a.mv['HORAS EXTRAS']), bon = N(a.mv['BONIFICACION']);
-    /* Contrato indefinido o parcial en la operativa (regla del usuario, 30/12/2026): el subsidio pasa al sueldo básico hasta completar el básico asignado (base del IESS).
-       Si lo reportado no alcanza, bonMin es la bonificación que lo completa y fBas lo que falta registrar; con ella cargada, el mes queda en días completos. */
+    /* Contrato indefinido o parcial en la operativa (regla del usuario, 30/12/2026): la DIFERENCIA (reportado − básico) pasa al sueldo básico hasta completar el básico
+       asignado, base del IESS y de las planillas; lo que sobra queda en la diferencia. Si lo reportado no alcanza, todo va al básico, la diferencia queda en cero y
+       bonMin es la bonificación que lo completa (fBas, lo que falta registrar); con ella cargada, el mes queda en días completos. */
     if (regBas && !admin && !a.mixta && afil && conContrato(p?.contrato)) {
-      const d0 = [ini, p.fIess || p.fIngreso || ''].sort()[1], d1 = p.fSalida && p.fSalida < fin ? p.fSalida : fin, td = Math.max(0, Math.min(30, Math.round((isoToT(d1) - isoToT(d0)) / DAY) + 1)), T = sueldo * horas * td / 30;
-      const f13 = decSem(p, 'd13', afil, fin) ? 1 / 12 : 0, v14 = d => decSem(p, 'd14', afil, fin) ? C.sbu / 12 * horas / 30 * d : 0, R = rep - (he - N(a.heSuma)), hasta = d => Math.max(0, Math.min(T, (R - v14(d) - (he + bon) * f13) / (1 + f13)));
-      bonMin = Math.max(0, r2(T * (1 + f13) + v14(td) + he * f13 - R));
-      if (hasta(td) + bon >= T - 0.05) { dias = td; basico = hasta(td); } else { dias = Math.min(dias, td); basico = hasta(dias); fBas = r2(bonMin - bon); }
+      const d0 = [ini, p.fIess || p.fIngreso || ''].sort()[1], d1 = p.fSalida && p.fSalida < fin ? p.fSalida : fin, td = Math.max(0, Math.min(30, Math.round((isoToT(d1) - isoToT(d0)) / DAY) + 1)), T = sueldo * horas * td / 30, R = Math.max(0, rep - (he - N(a.heSuma)));
+      basico = Math.min(T, R); bonMin = Math.max(0, r2(T - R)); fBas = Math.max(0, r2(bonMin - bon)); if (fBas <= 0.05) { fBas = 0; dias = td; } else dias = Math.min(dias, td);
     }
     const aport = basico + he + bon;
     const d13 = (a.admin ? decEnRol(p, 'd13') : decSem(p, 'd13', afil, fin)) ? aport / 12 : 0, d14 = (a.admin ? decEnRol(p, 'd14') : decSem(p, 'd14', afil, fin)) ? C.sbu / 12 * horas / 30 * dias : 0, fr = afil && p?.fr === 'SI' ? aport / 12 : 0;
@@ -7270,7 +7269,7 @@ function xlNominaOper(rows, name) {
 }
 /* Alerta: contrato indefinido o parcial que no completa el sueldo básico del mes con lo reportado */
 const sinBasico = L => L.filter(r => N(r.fBas) > 0.05).sort((a, b) => b.fBas - a.fBas);
-function avisoBasico(L) { return !L.length ? '' : `<div class="card"><h3>⚠ No alcanzan el sueldo básico (${L.length})</h3><p class="small muted">Contrato indefinido o tiempo parcial. Todo el subsidio ya pasó al sueldo básico y aún falta. Si sigue activo, registre la BONIFICACION que se indica y el descuento DIAS NO LABORADOS en Otros ingresos y descuentos; si ya no trabaja, registre su salida en la ficha.</p>${tableHTML([{ h: 'Cédula', k: 'ced' }, { h: 'Nombres', html: r => `<a href="#" data-fbas="${esc(r.ced)}" title="Abrir la ficha">${esc(nomP(r.nom))}</a>` }, { h: 'Contrato', k: 'contrato' }, { h: 'Días', k: 'dias', n: 1, d: 0 }, { h: 'Reporteado', k: 'rep', n: 1 }, { h: 'Básico asignado', f: r => r.sueldo * r.horas, n: 1 }, { h: 'Básico alcanzado', k: 'basico', n: 1 }, { h: 'Bonificación por registrar', html: r => `<b class="c-cr">${fmt(r.fBas)}</b>`, n: 1 }, { h: 'Estado', f: r => esPasivo(IX.pByCed.get(r.ced)) ? 'PASIVO' : 'ACTIVO' }], L, { h: 300 })}</div>`; }
+function avisoBasico(L) { return !L.length ? '' : `<div class="card"><h3>⚠ No alcanzan el sueldo básico (${L.length})</h3><p class="small muted">Contrato indefinido o tiempo parcial. Toda la diferencia ya pasó al sueldo básico y aún falta para el aporte al IESS. Si sigue activo, registre la BONIFICACION que se indica y el descuento DIAS NO LABORADOS en Otros ingresos y descuentos; si ya no trabaja, registre su salida en la ficha.</p>${tableHTML([{ h: 'Cédula', k: 'ced' }, { h: 'Nombres', html: r => `<a href="#" data-fbas="${esc(r.ced)}" title="Abrir la ficha">${esc(nomP(r.nom))}</a>` }, { h: 'Contrato', k: 'contrato' }, { h: 'Días', k: 'dias', n: 1, d: 0 }, { h: 'Reporteado', k: 'rep', n: 1 }, { h: 'Básico asignado', f: r => r.sueldo * r.horas, n: 1 }, { h: 'Básico alcanzado', k: 'basico', n: 1 }, { h: 'Bonificación por registrar', html: r => `<b class="c-cr">${fmt(r.fBas)}</b>`, n: 1 }, { h: 'Estado', f: r => esPasivo(IX.pByCed.get(r.ced)) ? 'PASIVO' : 'ACTIVO' }], L, { h: 300 })}</div>`; }
 function opMes(B) {
   adMesSel('om'); const anio = RAD.anio, m = RAD.m, c = corteMes(anio, m);
   if (!c) { B.innerHTML = `<div class="card"><div class="row">${adMesSel('om')}</div><div class="note">No hay corte de pago configurado para ${MESES[m - 1]} ${anio} (Parámetros → cortes de pago).</div></div>`; adMesBind('om'); return; }
