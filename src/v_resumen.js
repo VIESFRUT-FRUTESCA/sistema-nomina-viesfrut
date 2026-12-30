@@ -120,7 +120,7 @@ async function rsXlsx(Z, H, C) { // el mismo libro del modelo: estilos, combinac
 }
 const rsPeriodo = () => { if (!RS.anio) { const o = opInfo(todayIso()); RS.anio = o.anio; RS.sem = o.semana; } };
 const rsSel = () => { const act = opInfo(todayIso()); return `<label class="f">Año<select id="rsA">${opts(DB.calendario.map(c => c.anio), RS.anio)}</select></label><label class="f">Semana<select id="rsS">${opts(Array.from({ length: weeksOfYear(RS.anio) }, (_, i) => ({ v: i + 1, l: `Sem ${i + 1} · ${fmtDate(weekRange(RS.anio, i + 1).ini).slice(0, 5)} al ${fmtDate(weekRange(RS.anio, i + 1).fin).slice(0, 5)}${act.anio === RS.anio && act.semana === i + 1 ? ' · en curso' : ''}` })), RS.sem)}</select></label>`; };
-const rsBind = re => { $('#rsA').onchange = e => { RS.anio = +e.target.value; RS.sem = Math.min(RS.sem, weeksOfYear(RS.anio)); re(); }; $('#rsS').onchange = e => { RS.sem = +e.target.value; re(); }; };
+const rsBind = re => { $('#rsA').onchange = e => { RS.anio = +e.target.value; RS.sem = Math.min(RS.sem, weeksOfYear(RS.anio)); re(); }; $('#rsS').onchange = e => { RS.sem = +e.target.value; if (weekRange(RS.anio, RS.sem).ini > todayIso() && DB.calendario.some(c => +c.anio === RS.anio - 1) && RS.sem <= weeksOfYear(RS.anio - 1)) { RS.anio--; toast(`La semana ${RS.sem} de ${RS.anio + 1} aún no empieza: se muestra la de ${RS.anio}`, 5000); } re(); }; };
 const rsPuede = () => can('nomina', 'calcular') || can('reportes', 'exportar');
 function renderResumenPago(B) {
   rsPeriodo(); const re = () => renderResumenPago(B), Z = rsDatos(RS.anio, RS.sem), H = rsLlenar(Z), C = rsCalc(H), g = r => N(C[0].val(r)), F = RSP_F, W = weekRange(RS.anio, RS.sem);
