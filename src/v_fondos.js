@@ -17,14 +17,14 @@ const LibroXls = {
     if (wb.tam >= u(56)) return gran(wb.ini).subarray(0, wb.tam);
     const mf = gran(u(60)), md = new DataView(mf.buffer), mt = Array.from({ length: mf.length / 4 }, (_, i) => md.getUint32(4 * i, true)); return leer(wb.ini, mt, MS, s => s * MS, gran(raiz.ini)).subarray(0, wb.tam);
   },
-  leer(buf) {
+  leer(buf, cual) { // cual: expresión con el nombre de la hoja; sin ella, la primera
     const b = LibroXls.libro(buf), d = new DataView(b.buffer, b.byteOffset, b.byteLength), R = []; for (let p = 0; p + 4 <= b.length;) { const t = d.getUint16(p, true), n = d.getUint16(p + 2, true); if (!t && !n) break; R.push({ t, p: p + 4, n, o: p }); p += 4 + n; }
     if (R[0]?.t !== 0x809 || d.getUint16(R[0].p, true) !== 0x600) throw new Error('Versión de Excel no admitida: guárdelo como .xlsx'); if (R.some(r => r.t === 0x2F)) throw new Error('El archivo tiene contraseña');
     const ss = [], i0 = R.findIndex(r => r.t === 0xFC);
     if (i0 >= 0) { // tabla de textos: puede seguir en registros CONTINUE, incluso a mitad de un texto
       let k = i0, p = R[k].p, fin = p + R[k].n; const sig = () => { k++; if (R[k]?.t !== 0x3C) throw new Error('Archivo incompleto'); p = R[k].p; fin = p + R[k].n; }, by = () => { if (p >= fin) sig(); return b[p++]; }, w = () => by() | by() << 8, q = () => w() + w() * 65536;
       q(); const N0 = q(); for (let i = 0; i < N0; i++) { let n = w(), f = by(); const rich = f & 8 ? w() : 0, ext = f & 4 ? q() : 0; let s = ''; while (n > 0) { if (p >= fin) { sig(); f = f & ~1 | b[p++] & 1; } s += String.fromCharCode(f & 1 ? w() : by()); n--; } for (let x = rich * 4 + ext; x > 0; x--) by(); ss.push(s); } }
-    const hoja = R.find(r => r.t === 0x85), ini = d.getUint32(hoja.p, true), out = [], pon = (r, c, v) => { (out[r] = out[r] || [])[c] = v; }, rk = o => { const v = d.getInt32(o, true); let x; if (v & 2) x = v >> 2; else { const t = new DataView(new ArrayBuffer(8)); t.setInt32(4, v & ~3, true); x = t.getFloat64(0, true); } return v & 1 ? x / 100 : x; };
+    const HJ = R.filter(r => r.t === 0x85), nHoja = r => { const n = b[r.p + 6], f = b[r.p + 7]; let s = ''; for (let i = 0; i < n; i++) s += String.fromCharCode(f & 1 ? d.getUint16(r.p + 8 + 2 * i, true) : b[r.p + 8 + i]); return s; }, hoja = cual ? HJ.find(r => cual.test(nHoja(r))) : HJ[0]; if (!hoja) throw new Error('No se encontró la hoja'); const ini = d.getUint32(hoja.p, true), out = [], pon = (r, c, v) => { (out[r] = out[r] || [])[c] = v; }, rk = o => { const v = d.getInt32(o, true); let x; if (v & 2) x = v >> 2; else { const t = new DataView(new ArrayBuffer(8)); t.setInt32(4, v & ~3, true); x = t.getFloat64(0, true); } return v & 1 ? x / 100 : x; };
     const txt = o => { const n = d.getUint16(o, true), f = b[o + 2]; let s = ''; for (let i = 0; i < n; i++) s += String.fromCharCode(f & 1 ? d.getUint16(o + 3 + 2 * i, true) : b[o + 3 + i]); return s; }; let ult = null;
     for (const r of R) { if (r.o <= ini) continue; const p = r.p; if (r.t === 0x0A) break; const F = () => d.getUint16(p, true), C = () => d.getUint16(p + 2, true);
       if (r.t === 0xFD) pon(F(), C(), ss[d.getUint32(p + 6, true)]); else if (r.t === 0x203) pon(F(), C(), d.getFloat64(p + 6, true)); else if (r.t === 0x27E) pon(F(), C(), rk(p + 6)); else if (r.t === 0x204) pon(F(), C(), txt(p + 6));

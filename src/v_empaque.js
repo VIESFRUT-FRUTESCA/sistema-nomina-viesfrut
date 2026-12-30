@@ -76,12 +76,12 @@ function empCalc() {
   return { T, cajas, jorD, req, filas, nEsp, nProc, nPat, uEsp, uProc, uPat, costoTotal, vuProc, vuEsp, pagoDe, pagoPer, total, conIntegral: total + (uEsp + uProc + uPat) * C.integral };
 }
 function renderEmpaque() {
-  const tabs = [['reg', 'Registro de empaque'], ['conv', 'Conversión a 43 lb y catálogos'], ['rep', 'Reportes'], ['cfg', 'Configuración']].filter(([k]) => empTabOk(k));
+  const tabs = [['reg', 'Registro de empaque'], ['sem', 'Cajas de la semana'], ['conv', 'Conversión a 43 lb y catálogos'], ['rep', 'Reportes'], ['cfg', 'Configuración']].filter(([k]) => empTabOk(k));
   if (!tabs.length) { $('#v-empaque').innerHTML = '<h1 class="vt">Ingreso de labores · Empaque</h1><div class="note">El registro de empaque lo ven el Jefe de empaque, el Mayordomo de empaque y (temporalmente) el Asistente de nómina; la conversión, catálogos y reportes, los administradores y analistas de nómina.</div>'; return; }
   if (!tabs.some(([k]) => k === EP.tab)) EP.tab = tabs[0][0];
   $('#v-empaque').innerHTML = `<h1 class="vt">Ingreso de labores · Empaque</h1><div class="tabs2">${tabs.map(([k, l]) => `<button data-et="${k}" class="${EP.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div><div id="epBody"></div>`;
   $$('#v-empaque [data-et]').forEach(b => b.onclick = () => { EP.tab = b.dataset.et; renderEmpaque(); applyPerms('empaque'); });
-  if (EP.tab === 'conv') return renderConversion();
+  if (EP.tab === 'conv') return renderConversion(); if (EP.tab === 'sem') return renderCajasSem($('#epBody'));
   if (EP.tab === 'rep') return renderEmpReportes($('#epBody'));
   if (EP.tab === 'cfg') return renderEmpConfig($('#epBody'));
   if (!EP.fecha) EP.fecha = todayIso(); if (!EP.costo) EP.costo = DB.config.costoCaja;

@@ -114,12 +114,13 @@ function baseSemana(anio, sem) {
   const PR = (DB.procesos || []).filter(p => p.fecha >= w.ini && p.fecha <= w.fin && p.estado === 'CERRADO' && (!RP.cia || p.col === RP.cia)), gm = new Map(PR.filter(p => p.grpEmp).map(p => [p.grpEmp, p]));
   const cuad = {}, C = k => cuad[k] = cuad[k] || { cuad: k, emps: new Set(), dias: new Set(), cajas: 0, eq: 0, pago: 0, pers: new Set(), col: {} };
   PR.forEach(p => { const x = C(p.cuad); x.plan = (x.plan || 0) + N(p.cajasPlan || p.cajasIni?.fis); x.emps.add(p.emp1); if (p.emp2) x.emps.add(p.emp2); x.dias.add(p.fecha); x.cajas += N(p.cajasFis); x.eq += N(p.cajasEq || p.cajasFis); x.col[p.col || 'VIESFRUT'] = (x.col[p.col || 'VIESFRUT'] || 0) + N(p.cajasFis); });
+  const dia = (x, f, r, e, q = 'dia') => { const o = (x[q] = x[q] || {})[f] = x[q][f] || { r: 0, e: 0 }; o.r += r; o.e += e; }; PR.forEach(p => dia(C(p.cuad), p.fecha, N(p.cajasFis), N(p.cajasEq || p.cajasFis)));
   const hist = {}; L.filter(l => l._a === 'EMPAQUE').forEach(l => { const k = cuadDeLabor(l, gm), x = C(k); x.pago += N(l.tot); if (l.ced) x.pers.add(l.ced);
     if (!(l.grp && gm.has(l.grp)) && /CAJA/.test(norm(l.uni))) { const hk = k + '|' + l.f; hist[hk] = hist[hk] || { k, f: l.f, hac: l.hac, c: 0, col: l.col }; hist[hk].c += N(l.cant); } });
-  Object.values(hist).forEach(h => { const x = C(h.k); x.cajas += h.c; x.eq += h.c; x.dias.add(h.f); x.emps.add(h.hac); x.col[h.col] = (x.col[h.col] || 0) + h.c; });
+  Object.values(hist).forEach(h => { const x = C(h.k); x.cajas += h.c; x.eq += h.c; dia(x, h.f, h.c, h.c, 'diaH'); x.dias.add(h.f); x.emps.add(h.hac); x.col[h.col] = (x.col[h.col] || 0) + h.c; });
   const V = Object.values(cuad).filter(x => x.cajas || x.pago), ok = V.filter(x => x.cajas > 0), otros = V.filter(x => !(x.cajas > 0));
   if (otros.length) ok.push({ cuad: 'OTROS PAGOS DE EMPAQUE', emps: new Set(otros.flatMap(x => [...x.emps, x.cuad.replace(/^EMPAQUE /, '')])), dias: new Set(otros.flatMap(x => [...x.dias])), cajas: 0, eq: 0, pago: sum(otros, x => x.pago), pers: new Set(otros.flatMap(x => [...x.pers])), col: {}, otros: true });
-  return { w, L, E: ok.sort((a, b) => (a.otros ? 1 : 0) - (b.otros ? 1 : 0) || a.cuad.localeCompare(b.cuad)) };
+  return { w, L, C: cuad, E: ok.sort((a, b) => (a.otros ? 1 : 0) - (b.otros ? 1 : 0) || a.cuad.localeCompare(b.cuad)) };
 }
 
 /* --- pagos de la semana por empresa y categoría (para flujos / contabilidad) --- */
@@ -133,14 +134,17 @@ function pagosSemana(anio, sem, L) {
     add({ cat, cia, ced: r.ced, nom: r.nom, cc: r.hac, est: r.estatus, valor: N(r.liquido) - vIn, banco: r.pago, cuenta: r.cuenta, origen: 'ROL SEMANAL' });
     if (vIn > 0) add({ cat: 'VARIOS', cia, ced: r.ced, nom: r.nom, cc: r.hac, valor: vIn, banco: r.pago, cuenta: r.cuenta, origen: 'INGRESOS ADICIONALES' });
     const cm = N(r.mv?.[kCom]); if (cm > 0) com[cia] = (com[cia] || 0) + cm; });
-  Object.entries(com).forEach(([cia, v]) => add({ cat: 'COMEDOR', cia, ced: '', nom: 'PROVEEDOR DE COMEDOR', cc: '', valor: v, banco: DB.config.comedorPago || 'CHEQUE', origen: 'DESCUENTOS COMEDOR' }));
+  const coT = comTotales(comDoc(wkKey(anio, sem))); // comedores registrados en Contratistas; sin registro, lo descontado al personal
+  if (coT.length) for (const x of coT) for (const [e, v] of Object.entries(x.cia)) { const q = ctBenef(x.c); add({ cat: 'COMEDOR', cia: e, ced: q.ced, nom: q.nom, cc: Object.keys(x.hv).join(', '), valor: v, banco: q.banco, cuenta: q.cuenta, origen: 'PAGO A COMEDOR' }); }
+  else Object.entries(com).forEach(([cia, v]) => add({ cat: 'COMEDOR', cia, ced: '', nom: 'PROVEEDOR DE COMEDOR', cc: '', valor: v, banco: DB.config.comedorPago || 'CHEQUE', origen: 'DESCUENTOS COMEDOR' }));
   // varios: anticipos registrados en Descuentos (incluye anticipos de décimos y utilidades) y préstamos entregados en la semana
   (DB.movimientos || []).filter(m => (m.fecha || m.f) >= w.ini && (m.fecha || m.f) <= w.fin && /ANTICIPO/.test(norm(m.tipo || '')) && !m.anulado).forEach(m => { const p = IX.pByCed.get(m.ced); if (!verAdmin() && p?.nomina === 'ADMINISTRATIVA') return; add({ cat: 'VARIOS', cia: p?.empresa || 'VIESFRUT', ced: m.ced, nom: p?.nombre || m.nom || '', cc: p?.cc || '', valor: N(m.valor), banco: p?.tipoPago, cuenta: p?.cuenta, origen: m.tipo + (m.obs ? ' · ' + m.obs : '') }); });
   const wk = wkKey(anio, sem), sk = 'SEM ' + String(sem).padStart(2, '0');
   (DB.prestamos || []).filter(x => x.wk ? x.wk === wk : (x.semana === sk && anio === 2026)).forEach(x => { const p = IX.pByCed.get(x.cedula); if (!verAdmin() && p?.nomina === 'ADMINISTRATIVA') return; add({ cat: 'VARIOS', cia: p?.empresa || 'VIESFRUT', ced: x.cedula, nom: x.nombre, cc: x.finca || p?.cc || '', valor: N(x.valor), banco: p?.tipoPago, cuenta: p?.cuenta, origen: 'PRÉSTAMO ' + (x.cod || x.razon || '') }); });
   // contratistas: pago a la empresa contratista por las labores de la semana
-  const cD = ctDoc(wkKey(anio, sem)); if (cD) for (const x of ctTotales(cD)) for (const [e, v] of Object.entries(x.cia)) { const q = ctPago(x.c); add({ cat: 'CONTRATISTA', cia: e, ced: q.ced || '', nom: q.nombre || 'CONTRATISTA ' + x.c, cc: 'COSECHA', valor: v, banco: q.banco || 'CHEQUE', cuenta: q.cuenta, origen: 'PAGO A CONTRATISTA' }); }
-  const ct = {}; if (!cD) L.filter(l => esContratista(l.col)).forEach(l => { const e = empresaDeHac(l.hac), k = l.col + '|' + e; ct[k] = (ct[k] || 0) + N(l.tot); });
+  for (const x of ctAntSem(wk)) { const q = ctBenef(x.c); add({ cat: 'VARIOS', cia: x.e || 'VIESFRUT', ced: q.ced, nom: q.nom, cc: '', valor: N(x.valor), banco: q.banco, cuenta: q.cuenta, origen: `ANTICIPO ${esComedor(x.c) ? 'COMEDOR' : 'CONTRATISTA'} ${x.cod}`, ctr: esComedor(x.c) ? 'PROVEEDOR' : 'CONTRATISTA' }); }
+  const cD = ctDoc(wkKey(anio, sem)); if (cD) for (const x of ctTotales(cD)) for (const [e, v] of Object.entries(x.cia)) { const q = ctBenef(x.c); add({ cat: 'CONTRATISTA', cia: e, ced: q.ced, nom: q.nom, cc: 'COSECHA', valor: v, banco: q.banco, cuenta: q.cuenta, origen: 'PAGO A CONTRATISTA' }); }
+  const ct = {}; if (!cD?.filas.length) L.filter(l => esContratista(l.col)).forEach(l => { const e = empresaDeHac(l.hac), k = l.col + '|' + e; ct[k] = (ct[k] || 0) + N(l.tot); });
   Object.entries(ct).forEach(([k, v]) => { const [c, e] = k.split('|'); add({ cat: 'CONTRATISTA', cia: e, ced: '', nom: c, cc: 'COSECHA', valor: v, banco: (DB.config.contrPago || {})[c] || 'CHEQUE', origen: 'LABORES CONTRATISTA' }); });
   // administrativo / mensual: quincena o fin de mes cuyo pago cae en esta semana
   const cortes = (() => { try { return cortesDe(anio); } catch (e) { return []; } })(), avisos = [];
