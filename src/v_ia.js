@@ -6,7 +6,7 @@
 const IA = { on: false, sample: undefined, msgs: [], busy: false, ctrl: null };
 const iaPuede = () => !!USR;
 const iaAdm = () => !!(USR && (USR.propietario || verAdmin())); // ve datos de la nómina administrativa
-const iaSinAdm = r => iaAdm() || (r.nomina !== 'ADMINISTRATIVA' && r.p?.nomina !== 'ADMINISTRATIVA');
+const iaSinAdm = r => iaAdm() || !soloAdm(r);
 const r2n = v => Math.round(N(v) * 100) / 100;
 function iaTop(arr, n = 40) { return arr.length > n ? { filas: arr.slice(0, n), nota: `mostrando ${n} de ${arr.length}` } : { filas: arr }; }
 function iaRangoLab(a) {

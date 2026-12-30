@@ -87,7 +87,7 @@ async function cargarFondos(file, done) {
 const verFondos = () => verAdmin() || can('personal', 'editar'); // muestra valores del sueldo: no la ven jefes de área ni supervisores
 function fondoMes(a, m) { // fondo del mes = aportable / 12, se pague en el rol o en la planilla
   const o = new Map(); try { const c = cortesDe(a).find(x => x.m === m); if (c) for (const r of calcNominaMensualSis(a, c.sIni, c.sFin)) if (r.nomina === 'OPERATIVA') o.set(r.ced, r.aport / 12); } catch (e) { console.warn('fondos', e); }
-  if (verAdmin()) for (const r of calcRolesAdminSis(a, m)) o.set(r.ced, r.aport / 12); return o;
+  if (verAdmin()) for (const r of calcRolesAdminSis(a, m)) o.set(r.ced, N(o.get(r.ced)) + r.aport / 12); return o;
 }
 function renderFondos(B) {
   const g = DB.config.frIess, ed = can('personal', 'editar'), val = fondoMes(RAD.anio, RAD.m), mes = MESES[RAD.m - 1];

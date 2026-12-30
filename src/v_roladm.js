@@ -100,7 +100,7 @@ function renderRolesAdmin(cont) {
   <div class="card"><h3>Resumen por empresa</h3><div id="raRes"></div>
    <p class="small muted">Ximena Viteri y Rodrigo Viteri se registran contablemente en VIESFRUT como servicios prestados de personal eventual.</p></div>
   ${all.some(r => r.oficial) ? '<div class="note">Mes ya pagado: se muestran los valores de la nómina administrativa entregada (Compensación y Remuneraciones). Las novedades nuevas se registran en el mes abierto.</div>' : ''}
-  ${avisoRubros(RAD.anio, RAD.m, 'ADMINISTRATIVA')}${avisoNuevos(RAD.anio, RAD.m)}
+  ${avisoRubros(RAD.anio, RAD.m, 'ADMINISTRATIVA')}${avisoNuevos(RAD.anio, RAD.m)}${avisoMixtos(mixtosMes(RAD.anio, RAD.m))}
   <div class="card"><div class="row noprint" style="margin-bottom:10px"><button class="btn pri" id="raPrint">Imprimir roles</button><button class="btn" id="raPdf">Nómina en PDF con firmas</button><button class="btn" id="raAna">Nómina para análisis (Excel)</button><button class="btn" id="raXls">Formato Compensación (Excel)</button>
    ${R ? `<span class="pill ok">🔒 MES CERRADO · ${esc(R.cod)}</span>${puedeReabrir(R) ? '<button class="btn dan" id="raOpen">Reabrir mes</button>' : ''}` : '<button class="btn pri" id="raClose">Cerrar mes y guardar respaldo</button>'}<button class="btn" id="raBan">🏦 Cargas bancarias</button></div>
    <div class="note">Mes calendario: sueldo ÷ 30 × días × jornada. La quincena se descuenta como anticipo (la cerrada en Cierres; si no está cerrada se usa la calculada al ${fmt0((DB.config.quincenaPct ?? 0.5) * 100)}%). Las novedades del mes (horas extras, bonos, multas, etc.) se registran con «＋» en cada colaborador y quedan en Otros ingresos y descuentos, donde también se cargan por Excel.</div>

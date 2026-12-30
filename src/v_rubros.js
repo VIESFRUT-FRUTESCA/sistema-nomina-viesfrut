@@ -307,7 +307,7 @@ function rubrosNomina(anio, m, area, cl) {
   const H = histDelMes(anio, m, area); if (H.length) { const F = cl === 'ingreso' ? RUB_HIST.ingreso : EG_OF; for (const h of H) for (const [t, c, adm] of F) if (area !== 'OPERATIVA' || !(adm || c === 'anticipos')) pon(h.ced, h.nombre, t, h[c], 'NOMINA'); return out; } // operativa: el subsidio de producción y el pago semanal no son rubros de esta pantalla
   const reg = new Map(), q = rangoRub(anio, m, area); for (const x of DB.movimientos) { if (x.clase === cl && x.fecha >= q.ini && x.fecha <= q.fin) reg.set(x.ced + '|' + x.tipo, N(reg.get(x.ced + '|' + x.tipo)) + N(x.valor)); }
   const c = cortesDe(anio).find(x => x.m === m), R = area === 'ADMINISTRATIVA' ? calcRolesAdminSis(anio, m) : c ? calcNominaMensualSis(anio, c.sIni, c.sFin, { anticipos: true, ultimaEnRol: true }).filter(r => r.nomina === 'OPERATIVA') : [];
-  for (const r of R) for (const t of RUB_CALC[cl]) { const v = cl === 'egreso' ? N(r.eg?.[t]) : r.ing ? N(r.ing[t]) : N(r[{ 'DECIMO TERCERO MENSUAL': 'd13', 'DECIMO CUARTO MENSUAL': 'd14', 'FONDOS DE RESERVA': 'fr' }[t]]); if (v) pon(r.ced, r.nom, t, v - N(reg.get(r.ced + '|' + t)), 'CALC'); }
+  for (const r of R) for (const t of RUB_CALC[cl]) { const v = cl === 'egreso' ? N(r.eg?.[t]) : r.ing ? N(r.ing[t]) : N(r[{ 'DECIMO TERCERO MENSUAL': 'd13', 'DECIMO CUARTO MENSUAL': 'd14', 'FONDOS DE RESERVA': 'fr' }[t]]); if (v) pon(r.ced, r.nom, t, v - (r.mixta ? 0 : N(reg.get(r.ced + '|' + t))), 'CALC'); }
   return out;
 }
 function rubMes(B) {

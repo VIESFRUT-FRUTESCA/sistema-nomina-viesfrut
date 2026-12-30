@@ -52,9 +52,9 @@ function calcDecimo(tipo, anio, opt = {}) {
     const rl = !!esRepLegal(IX.pByCed.get(r.ced) || { cedula: r.ced, cargo: r.cargo }, r.cargo, r.emp);
     let a = acc.get(r.ced); if (a && !!a.repL !== rl) { if (rl) return; acc.delete(r.ced); a = null; } // en el periodo estuvo en dos empresas: cuentan solo los meses donde no es representante legal
     if (!a) { a = { ced: r.ced, nom: r.nombre, cia: r.emp, nomina: r.nomina, base: 0, dias: 0, pagRol: 0, meses: 0, m: {}, proy: {}, pension: 0 }; acc.set(r.ced, a); }
-    const v = tipo === 'd13' ? N(r.aport) : Math.min(30, N(r.dias)); a.m[k] = r2((a.m[k] || 0) + v); if (proy) a.proy[k] = true;
+    const dd = Math.max(0, Math.min(30 - (k >= '2026-12' ? N(a.dm?.[k]) : 0), N(r.dias))), v = tipo === 'd13' ? N(r.aport) : dd; (a.dm = a.dm || {})[k] = N(a.dm[k]) + dd; a.m[k] = r2((a.m[k] || 0) + v); if (proy) a.proy[k] = true;
     if (rl) a.repL = true;
-    a.fi = fiDe(r.ced); a.base += N(r.aport); a.dias += Math.min(30, N(r.dias)); a.pagRol += N(tipo === 'd13' ? r.v13 : r.v14); a.meses++; a.pension += N(r.pension);
+    a.fi = fiDe(r.ced); a.base += N(r.aport); a.dias += dd; a.pagRol += N(tipo === 'd13' ? r.v13 : r.v14); a.meses++; a.pension += N(r.pension);
     a.nom = r.nombre; a.cia = r.emp; a.nomina = r.nomina; a.contrato = r.contrato; a.genero = r.genero || a.genero; a.cc = r.cc; a.cargo = r.cargo; a.horas = N(r.horas) || 1;
   };
   for (const k of conH) { const H = DB.nomHist?.[k] ? histRows(k) : []; H.forEach(r => add(k, r, false)); }

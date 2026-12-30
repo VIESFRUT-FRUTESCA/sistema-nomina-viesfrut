@@ -7,7 +7,7 @@ function estadoSemana(anio, s) {
   if (DB.semOficial?.[k]) return { e: 'CERRADA', oficial: true };
   return { e: 'ABIERTA' };
 }
-const rolesOper = (anio, s) => calcRolSemanal(anio, s).filter(r => r.p?.nomina !== 'ADMINISTRATIVA' && r.nomina !== 'ADMINISTRATIVA');
+const rolesOper = (anio, s) => calcRolSemanal(anio, s).filter(r => !soloAdm(r));
 let RS_HOST = null;
 function refrescarRolesSem() { if (RS_HOST && document.body.contains(RS_HOST)) renderRolesSemanales(RS_HOST); }
 function renderRolesSemanales(B) {

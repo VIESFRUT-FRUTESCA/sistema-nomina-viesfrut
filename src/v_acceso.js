@@ -226,7 +226,7 @@ function renderPagos() {
   const semIni = Math.max(1, PG.fin - PG.n + 1), W = [];
   for (let s = semIni; s <= PG.fin; s++) {
     const R = weekRange(PG.anio, s), L = DB.labores.filter(l => l.f >= R.ini && l.f <= R.fin);
-    const rows = calcRolSemanal(PG.anio, s).filter(r => verAdmin() || r.p?.nomina !== 'ADMINISTRATIVA');
+    const rows = calcRolSemanal(PG.anio, s).filter(r => verAdmin() || !soloAdm(r));
     const o = { s, ini: R.ini, trab: rows.length, ingreso: sum(rows, r => r.ingreso), iess: sum(rows, r => r.iess), desc: sum(rows, r => r.desc), liq: sum(rows, r => r.liquido), contr: sum(L.filter(l => esContratista(l.col)), l => l.tot), est: (DB.aprobNomina || {})['SEM|' + wkKey(PG.anio, s)]?.estado || (DB.cierres[wkKey(PG.anio, s)] ? 'CERRADA' : 'ABIERTA') };
     ['CAMPO', 'COSECHA', 'EMPAQUE', 'NOVEDAD'].forEach(a => o[a] = sum(L.filter(l => l._a === a && !esContratista(l.col)), l => l.tot));
     o.costo = o.ingreso + o.contr; W.push(o);

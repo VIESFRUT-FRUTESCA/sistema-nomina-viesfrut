@@ -5,7 +5,7 @@
 const RP = { anio: 0, sem: 0, sIni: 0, sFin: 0, cia: '', cc: '', q: '' };
 const EMPRESAS_NOM = ['VIESFRUT', 'FRUTESCA', 'XIMENA VITERI', 'RODRIGO VITERI', 'PRODUBAVI'];
 function rpFiltro(rows) {
-  return rows.filter(r => verAdmin() || (r.p?.nomina !== 'ADMINISTRATIVA' && r.nomina !== 'ADMINISTRATIVA'))
+  return rows.filter(r => verAdmin() || !soloAdm(r))
     .filter(r => (!RP.cia || r.cia === RP.cia) && (!RP.cc || r.hac === RP.cc) && (!RP.q || norm(r.nom + ' ' + r.ced).includes(norm(RP.q))));
 }
 const rpMes = () => { const a = weekRange(RP.anio, RP.sIni), b = weekRange(RP.anio, RP.sFin); return { ini: a.ini, fin: b.fin, txt: `semanas ${RP.sIni} a ${RP.sFin} (${fmtDate(a.ini)} al ${fmtDate(b.fin)})`, mes: MESES[+b.fin.slice(5, 7) - 1] + ' ' + b.fin.slice(0, 4) }; };
@@ -43,7 +43,7 @@ function hojaRolSemanal(rows, R, sem) {
 function renderReportes() {
   if (!RP.anio) { const d = defaultPeriodo(); RP.anio = d.anio; RP.sem = d.desde; RP.sIni = Math.max(1, d.desde - 3); RP.sFin = d.desde; }
   const anios = DB.calendario.map(c => c.anio), semList = Array.from({ length: weeksOfYear(RP.anio) }, (_, i) => ({ v: i + 1, l: 'Sem ' + (i + 1) + ' · ' + fmtDate(weekRange(RP.anio, i + 1).ini).slice(0, 5) }));
-  const M = rpMes(), mens = rpFiltro(calcNominaMensual(RP.anio, RP.sIni, RP.sFin, { anticipos: true })), Rs = weekRange(RP.anio, RP.sem), sema = rpFiltro(calcRolSemanal(RP.anio, RP.sem).map(r => ({ ...r, nomina: r.p?.nomina || 'OPERATIVA' })));
+  const M = rpMes(), mens = rpFiltro(calcNominaMensual(RP.anio, RP.sIni, RP.sFin, { anticipos: true })), Rs = weekRange(RP.anio, RP.sem), sema = rpFiltro(calcRolSemanal(RP.anio, RP.sem).map(r => ({ ...r, nomina: r.nomina || r.p?.nomina || 'OPERATIVA' })));
   const op = mens.filter(r => r.nomina === 'OPERATIVA'), ad = mens.filter(r => r.nomina === 'ADMINISTRATIVA'), ccs = uniq([...mens, ...sema].map(r => r.hac)).filter(Boolean).sort(), puedeX = can('reportes', 'exportar') || esPriv();
   const tit = (t, per) => `${t} · ${RP.cia || 'TODAS LAS EMPRESAS'}${RP.cc ? ' · ' + RP.cc : ''} · ${per}`;
   const card = (ic, t, d, n, btns) => `<div class="card" style="margin:0;display:flex;flex-direction:column"><div style="font-size:22px">${ic}</div><h3 style="margin:4px 0">${t}</h3><p class="small muted" style="flex:1">${d}</p><div class="small" style="margin:4px 0 8px"><b>${n}</b></div><div class="row" style="gap:6px">${puedeX ? btns : '<span class="small muted">Sin permiso de descarga</span>'}</div></div>`;
@@ -130,7 +130,7 @@ function pagosSemana(anio, sem, L) {
   const w = weekRange(anio, sem), P = [], add = o => { if (N(o.valor) > 0.004 && (!RP.cia || o.cia === RP.cia)) P.push({ ...o, valor: r2(o.valor), ...medioPago(o.banco) }); };
   let rol = []; try { rol = calcRolSemanal(anio, sem); } catch (e) {}
   const kCom = 'COMEDOR (DESAYUNOS/MERIENDAS)', com = {};
-  rol.filter(r => verAdmin() || r.p?.nomina !== 'ADMINISTRATIVA').forEach(r => { const cia = r.cia || r.p?.empresa || 'VIESFRUT', cat = r.area === 'EMPAQUE' ? 'EMPAQUE' : 'CAMPO', vIn = N(r.movIn);
+  rol.filter(r => verAdmin() || !soloAdm(r)).forEach(r => { const cia = r.cia || r.p?.empresa || 'VIESFRUT', cat = r.area === 'EMPAQUE' ? 'EMPAQUE' : 'CAMPO', vIn = N(r.movIn);
     add({ cat, cia, ced: r.ced, nom: r.nom, cc: r.hac, est: r.estatus, valor: N(r.liquido) - vIn, banco: r.pago, cuenta: r.cuenta, origen: 'ROL SEMANAL' });
     if (vIn > 0) add({ cat: 'VARIOS', cia, ced: r.ced, nom: r.nom, cc: r.hac, valor: vIn, banco: r.pago, cuenta: r.cuenta, origen: 'INGRESOS ADICIONALES' });
     const cm = N(r.mv?.[kCom]); if (cm > 0) com[cia] = (com[cia] || 0) + cm; });
