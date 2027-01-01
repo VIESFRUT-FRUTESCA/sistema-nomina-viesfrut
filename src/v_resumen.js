@@ -11,7 +11,7 @@ const RS_CU = ['EMPAQUE B', 'EMPAQUE A', 'EMPAQUE C']; // orden del modelo
 const rsMan = (a, s) => DB['resPago_' + wkKey(a, s)] || {};
 const rsCuad = g => jefesEmp()[g]?.nombre || aliasCuad(g) || g;
 const rsMedio = b => { const m = medioPago(b); return m.tipo !== 'TRANSFERENCIA' ? 'F' : m.banco === 'COOPERCO' ? 'E' : 'C'; };
-const rsAfi = f => /INDEFIN|PARCIAL/.test(f.ctr), rsServ = f => f.ctr === 'FACTURACION', rsEmpq = f => /^EMPAQUE/.test(norm(f.cc)) ? norm(f.cc) : '';
+const rsAfi = f => /INDEFIN|PARCIAL/.test(f.ctr), rsServ = f => f.ctr === 'FACTURACION', rsAfiA = f => rsAfi(f) && f.cia === 'VIESFRUT', /* administrativa: el afiliado de otra empresa se paga con los eventuales, igual que en el archivo de banco */ rsEmpq = f => /^EMPAQUE/.test(norm(f.cc)) ? norm(f.cc) : '';
 /* cajas y personas de empaque: lo escrito a mano manda; si no, los procesos y el rol del sistema */
 function rsEmpaque(a, s) {
   const M = rsMan(a, s).cu || {}, e0 = RP.cia, c0 = RP.cc; RP.cia = ''; RP.cc = ''; let B; try { B = baseSemana(a, s); } finally { RP.cia = e0; RP.cc = c0; } const rol = rolesOper(a, s), CS = cajasSemana(a, s, B); // por día: proceso del jefe de empaque o referente semanal
@@ -20,8 +20,9 @@ function rsEmpaque(a, s) {
 }
 function rsDatos(a, s) {
   const c = corteDeSemana(a, s) || {}, M = rsMan(a, s), D = ctDoc(wkKey(a, s)), ultima = semEnMes(a, s), E = rsEmpaque(a, s), av = [], lote = (p, m) => { try { return cbLote(p, a, m, s).filas; } catch (e) { console.warn('resumen', p, e); return []; } };
-  const OP = ultima ? lote('OPE-FDM', c.m) : lote('OPE-SEM'); if (ultima) av.push(`La semana ${s} se paga con la nómina operativa de ${MESES[c.m - 1]}: sus valores son el líquido de fin de mes.`);
-  let AD = [], tAd = ''; if (verAdmin()) for (const r of cortesDe(a)) { if (r.qSem === s) { AD.push(...lote('ADM-QUI', r.m)); tAd = `QUINCENA ${MESES[r.m - 1].toUpperCase()} ${a}`; } if (r.fSem === s) { AD.push(...lote('ADM-FDM', r.m)); tAd = `FDM ${MESES[r.m - 1].toUpperCase()} ${a}`; } } else av.push('No incluye la nómina administrativa: su perfil no la ve.');
+  const OP0 = ultima ? lote('OPE-FDM', c.m) : lote('OPE-SEM'); if (ultima) av.push(`La semana ${s} se paga con la nómina operativa de ${MESES[c.m - 1]}: sus valores son el líquido de fin de mes.`);
+  let AD0 = [], tAd = ''; if (verAdmin()) for (const r of cortesDe(a)) { if (r.qSem === s) { AD0.push(...lote('ADM-QUI', r.m)); tAd = `QUINCENA ${MESES[r.m - 1].toUpperCase()} ${a}`; } if (r.fSem === s) { AD0.push(...lote('ADM-FDM', r.m)); tAd = `FDM ${MESES[r.m - 1].toUpperCase()} ${a}`; } } else av.push('No incluye la nómina administrativa: su perfil no la ve.');
+  const PAS = [...OP0, ...AD0].filter(f => f.pas && Math.abs(N(f.v)) > 0.004), OP = OP0.filter(f => !f.pas), AD = AD0.filter(f => !f.pas); if (PAS.length) av.push(`No se incluyen ${PAS.length} pasivos por ${money(sum(PAS, f => f.v))} (${PAS.map(f => `${nomP(f.nom)} ${fmt(f.v)}`).join(', ')}): su valor va en la liquidación de haberes, no en el pago de la nómina.`);
   const e0 = RP.cia; RP.cia = ''; let PS = []; try { PS = pagosSemana(a, s, E.B.L).P; } finally { RP.cia = e0; }
   const VA = [...(M.varios || []).filter(x => N(x.v)).map(x => ({ t: x.t, v: N(x.v), m: x.m || 'C' })), ...[...groupBy(PS.filter(x => x.cat === 'VARIOS' && x.origen !== 'INGRESOS ADICIONALES'), x => [x.origen, x.nom, rsMedio(x.banco)].join('|'))].map(([k, L]) => ({ t: `${L[0].origen.split(' · ')[0]} ${L[0].nom}`, v: r2(sum(L, x => x.valor)), m: rsMedio(L[0].banco), sis: 1 }))];
   const CH = comHac(wkKey(a, s)), COM = RS_COM.flatMap(h => { const y = M.com?.[h], man = N(y?.v), mm = CH[h]?.mm || {}, K = Object.keys(mm).filter(m => mm[m]); return man || !K.length ? [{ h, v: man, m: y?.m || 'C', sis: N(CH[h]?.v) }] : K.map(m => ({ h, v: mm[m], m, sis: N(CH[h].v) })); }), T = ctTotales(D), rol = E.B && rolesOper(a, s), nH = h => (rol || []).filter(r => r.nd > 0 && !/^EMPAQUE/.test(norm(r.p?.cc || r.hac)) && ctHac(r.p?.cc || r.hac) === h).length, otrosC = (rol || []).filter(r => r.nd > 0 && !/^EMPAQUE/.test(norm(r.p?.cc || r.hac)) && !RS_H.includes(ctHac(r.p?.cc || r.hac))).length;
@@ -43,7 +44,7 @@ function rsAplicar(Z, V, AC) {
   for (const [q0, x] of Object.entries(A)) { let q = q0, r = rsFila(q0); if (rsEsAdm(r) && !verAdmin()) continue;
     if (rsRotQ(V, q) !== x.l) { const s = rsPagoF(r); let k = 0; if (s) for (let y = s[0]; y < s[1]; y++) if (rsRot(V, y) === x.l) { k = y; break; } if (!k) { Z.noAp.push({ q0, ...x }); continue; } r = k; q = q0[0] + k; } // la fila cambió de lugar
     const o = typeof V[q] === 'number' ? V[q] : 0; sis[q] = o; M.push({ q, q0, l: x.l, sis: o, v: x.v, u: x.u, ts: x.ts }); V[q] = x.v; if (rsPagoF(r) && 'CF'.includes(q[0])) { est[q[0]] = r2(est[q[0]] + x.v - o); if (q[0] === 'F') Z.modF = true; }
-    if (r >= F.adc && r < F.tAdm && 'CEF'.includes(q[0])) { const L = AC[r - F.adc]?.[1] || [], af = sum(L.filter(rsAfi), f => f.v), se = sum(L.filter(rsServ), f => f.v), ev = sum(L, f => f.v) - af - se, k = se > af && se > ev ? 'D14' : af > ev ? 'D12' : 'D13'; D[k] = r2(N(D[k]) + x.v - o); } }
+    if (r >= F.adc && r < F.tAdm && 'CEF'.includes(q[0])) { const L = AC[r - F.adc]?.[1] || [], af = sum(L.filter(rsAfiA), f => f.v), se = sum(L.filter(rsServ), f => f.v), ev = sum(L, f => f.v) - af - se, k = se > af && se > ev ? 'D14' : af > ev ? 'D12' : 'D13'; D[k] = r2(N(D[k]) + x.v - o); } }
   for (const k in D) if (!A[k]) V[k] = r2(N(V[k]) + D[k]); Z.dC = est.C; // el cuadro por tipo sigue al detalle administrativo
   Z.E.Q.forEach((c, i) => { for (const [col, k] of Object.entries(RS_CK)) { const m = Z.M.cu?.[c.g]?.[k]; if (m !== undefined && m !== '') { const q = col + (5 + i); sis[q] = c.sis[k]; M.push({ q, cu: [c.g, k], l: rsRot(V, 5 + i), col: { pp: 'Personas planificadas', cp: 'Cajas planificadas', pr: 'Personas', cr: 'Cajas producidas' }[k], sis: c.sis[k], v: N(m) }); } } });
   if (Z.M.cover !== undefined && Z.M.cover !== '') { sis.E9 = Math.round(Z.E.coverSis || Z.E.cajas); M.push({ q: 'E9', dir: 'cover', l: 'TOTAL COVER 43', col: 'Cajas', sis: sis.E9, v: N(Z.M.cover) }); }
@@ -56,7 +57,7 @@ function rsLlenar(Z) {
   V.A1 = `RESUMEN DE PAGOS SEMANA ${Z.s}-${Z.a}`;
   Z.E.Q.forEach((q, i) => { const r = 5 + i; V['A' + r] = `CAJAS CUADRILLA ${rsCuad(q.g)}`; V['B' + r] = q.pp || 0; V['C' + r] = q.cp || 0; V['D' + r] = q.pr || 0; V['E' + r] = q.cr || 0; }); V.E9 = Z.E.cover || 0;
   // administrativo por tipo
-  V.D12 = r2(sum(Z.AD.filter(rsAfi), f => f.v)); V.D14 = r2(sum(Z.AD.filter(rsServ), f => f.v)); V.D13 = r2(sum(Z.AD, f => f.v) - V.D12 - V.D14);
+  V.D12 = r2(sum(Z.AD.filter(rsAfiA), f => f.v)); V.D14 = r2(sum(Z.AD.filter(rsServ), f => f.v)); V.D13 = r2(sum(Z.AD, f => f.v) - V.D12 - V.D14);
   // empaque
   const EM = Z.OP.filter(rsEmpq), CA = Z.OP.filter(f => !rsEmpq(f)), e = F.emp, G = Array.from({ length: 8 }, () => []);
   for (const f of EM) { const g = rsEmpq(f), af = rsAfi(f); G[g === 'EMPAQUE C' ? (af ? 0 : 1) : g === 'EMPAQUE B' ? (af ? (f.cia === 'FRUTESCA' ? 2 : 3) : 4) : g === 'EMPAQUE A' ? (af ? 5 : 6) : 7].push(f); }
@@ -77,7 +78,7 @@ function rsLlenar(Z) {
   // comedor
   V['A' + F.hEmp] = `PAGO COMEDOR SEM ${Z.s}-${Z.a}`; { const mc = {}; Z.COM.forEach(x => { const r = F.com + RS_COM.indexOf(x.h), q = x.m + r; mc[q] = r2(N(mc[q]) + x.v); }); for (const q in mc) if (mc[q]) V[q] = mc[q]; }
   // administrativo por centro de costo
-  V['A' + F.hAdm] = `PERSONAL ADMINISTRATIVO VIESFRUT S.A.${Z.tAd ? ' ' + Z.tAd : ''}`; let AC = [...groupBy(Z.AD, f => rsServ(f) ? 'SERVICIOS PRESTADOS' : norm(f.cc) || 'SIN CENTRO DE COSTO')].sort((x, y) => x[0].localeCompare(y[0])); if (AC.length > 25) AC = [...AC.slice(0, 24), ['OTROS', AC.slice(24).flatMap(x => x[1])]];
+  V['A' + F.hAdm] = `PERSONAL ADMINISTRATIVO VIESFRUT S.A.${Z.tAd ? ' ' + Z.tAd : ''}`; let AC = [...groupBy(Z.AD, f => norm(f.cc) || 'SIN CENTRO DE COSTO')].sort((x, y) => x[0].localeCompare(y[0])); if (AC.length > 25) AC = [...AC.slice(0, 24), ['OTROS', AC.slice(24).flatMap(x => x[1])]];
   for (let i = 0; i < 25; i++) { const r = F.adc + i; if (AC[i]) { V['A' + r] = AC[i][0]; set(r, AC[i][1]); } else X.add(r); }
   // varios
   let VA = Z.VA; if (VA.length > 10) VA = [...VA.slice(0, 9), ...['C', 'E', 'F'].map(m => ({ t: 'OTROS', m, v: sum(Z.VA.slice(9).filter(x => x.m === m), x => x.v) })).filter(x => x.v).reduce((o, x) => { o[0] = o[0] || { t: 'OTROS', mm: {} }; o[0].mm[x.m] = x.v; return o; }, [])];
@@ -85,8 +86,8 @@ function rsLlenar(Z) {
   for (let r = F.hAnt - 1; r <= F.tAnt; r++) X.add(r);
   rsAplicar(Z, V, AC);
   // --- hoja RESUMEN DE CARGAS
-  W.A2 = `DETALLE DE PAGOS ${S}-${Z.a}`; const B = new Map(), ad = (l, v) => v && B.set(l, r2(N(B.get(l)) + v)), bk = b => /MACHALA/.test(norm(b)) ? 'MACHALA ' : '', ti = f => rsServ(f) ? 'SERV PREST' : rsAfi(f) ? 'AFILIADO' : 'EVENTUAL';
-  const cta = f => rsMedio(f.ban) === 'C'; Z.AD.filter(cta).forEach(f => ad(`${bk(f.ban)}ADMIN ${ti(f)} ${Z.tAd}`, f.v)); Z.OP.filter(cta).forEach(f => ad(`${bk(f.ban)}${rsEmpq(f) ? 'EMPAQUE' : 'CAMPO'} ${ti(f)} ${f.cia} ${S}-${Z.a}`, f.v)); Z.COM.filter(x => x.m === 'C').forEach(x => ad(`COMEDOR ${empresaDeHac(x.h)} ${S}-${Z.a}`, x.v)); T.forEach(x => rsMedio(ctPago(x.c).banco || 'CHEQUE') === 'C' && !x.m && ad(`${bk(ctPago(x.c).banco)}CONTRATISTA ${x.c} ${S}-${Z.a}`, x.neto)); Z.VA.filter(x => x.m === 'C').forEach(x => ad(`VARIOS ${S}-${Z.a}`, x.v));
+  W.A2 = `DETALLE DE PAGOS ${S}-${Z.a}`; const B = new Map(), ad = (l, v) => v && B.set(l, r2(N(B.get(l)) + v)), bk = b => /MACHALA/.test(norm(b)) ? 'MACHALA ' : '', ti = f => cbClase(f, cbBanco(f)).ctr.replace('SERVICIOS PRESTADOS', 'SERV PREST').replace(/ ADMINISTRATIVO$/, ''); // mismos grupos que los archivos de banco
+  const cta = f => rsMedio(f.ban) === 'C'; Z.AD.filter(cta).forEach(f => ad(`${bk(f.ban)}ADMIN ${ti(f)} ${Z.tAd}`, f.v)); Z.OP.filter(cta).forEach(f => ad(`${bk(f.ban)}${ti(f)} ${cbPaga(f.cia)} ${S}-${Z.a}`, f.v)); Z.COM.filter(x => x.m === 'C').forEach(x => ad(`COMEDOR ${empresaDeHac(x.h)} ${S}-${Z.a}`, x.v)); T.forEach(x => rsMedio(ctPago(x.c).banco || 'CHEQUE') === 'C' && !x.m && ad(`${bk(ctPago(x.c).banco)}CONTRATISTA ${x.c} ${S}-${Z.a}`, x.neto)); Z.VA.filter(x => x.m === 'C').forEach(x => ad(`VARIOS ${S}-${Z.a}`, x.v));
   if (Math.abs(N(Z.dC)) > 0.004) ad('AJUSTES HECHOS EN EL RESUMEN', Z.dC); let BL = [...B].sort((x, y) => /^MACHALA/.test(x[0]) - /^MACHALA/.test(y[0]) || x[0].localeCompare(y[0])); if (BL.length > 21) BL = [...BL.slice(0, 20), ['OTRAS CARGAS', r2(sum(BL.slice(20), x => x[1]))]]; for (let i = 0; i < 21; i++) { const r = 4 + i; if (BL[i]) { W['A' + r] = BL[i][0]; W['B' + r] = BL[i][1]; } else X2.add(r); }
   W.B25 = `=+RESUMEN!E${F.tot}`; W.B26 = N(Z.M.coop1); W.B27 = N(Z.M.coop2); const Q = [['CHEQUE ADMINISTRATIVO', `=+RESUMEN!F${F.tAdm}`, sm(Z.AD, 'F')], ...T.map((x, i) => [`CHEQUE CONTRATISTA ${x.c}`, `=+RESUMEN!F${F.con + i}`, V['F' + (F.con + i)]]), ['CHEQUES EMPAQUE', `=+RESUMEN!F${F.tEmp}`, sm(EM, 'F')], ['CHEQUES CAMPO', `=+RESUMEN!F${F.tAfi}+SUM(RESUMEN!F${F.eve}:F${F.con - 1})`, sm(CA, 'F')], ['CHEQUES COMEDOR', `=+RESUMEN!F${F.tCom}`, sum(Z.COM.filter(x => x.m === 'F'), x => x.v)], ['CHEQUES VARIOS', `=+RESUMEN!F${F.tVar}`, sum(Z.VA.filter(x => x.m === 'F'), x => x.v)]].filter(x => N(x[2]) || Z.modF);
   for (let i = 0; i < 11; i++) { const r = 31 + i; if (Q[i]) { W['A' + r] = Q[i][0]; W['B' + r] = Q[i][1]; } else X2.add(r); }
