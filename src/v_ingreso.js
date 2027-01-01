@@ -100,6 +100,7 @@ function renderCosechaManual() {
 /* ---------------- NOVEDADES ---------------- */
 const NV = {};
 function renderNovedades() {
+  if ($('#v-vacaciones')) $('#v-vacaciones').innerHTML = '';
   const tabs = [['nov', 'Novedades de personal'], ['vac', 'Vacaciones']]; if (!tabs.some(x => x[0] === VC.tab)) VC.tab = 'nov';
   $('#v-novedades').innerHTML = `<h1 class="vt">Novedades de personal</h1><div class="tabs2">${tabs.map(([k, l]) => `<button data-vt="${k}" class="${VC.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div><div id="nvBody"></div>`;
   $$('#v-novedades [data-vt]').forEach(b => b.onclick = () => { VC.tab = b.dataset.vt; renderNovedades(); applyPerms('novedades'); });

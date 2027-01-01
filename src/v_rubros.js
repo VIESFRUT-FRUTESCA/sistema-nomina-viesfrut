@@ -68,7 +68,7 @@ const MOV_AUS = /^(CI0[1-57]|SA14)/;
 function ausenciasMov(a, m) {
   const h = habilesCorte(a, m), V = new Map(), P = new Map(), pon = (M, c, f) => { if (!M.has(c)) M.set(c, new Set()); M.get(c).add(f); }; if (!h.n) return { V, P };
   const mf = ymd(a, m, diasMes(a, m)), D = mf > h.fin ? [...h.dias, ...habilesEntre(addDays(h.fin, 1), mf)] : h.dias, H = new Set(D), fin = mf > h.fin ? mf : h.fin;
-  for (const d of DB.vacDesc || []) { if (d.anulado || !d.ini || !d.fin || d.fin < h.ini || d.ini > fin) continue; for (const f of D) if (f >= d.ini && f <= d.fin) pon(V, d.ced, f); }
+  for (const d of DB.vacDesc || []) { if (d.anulado || d.pago || !d.ini || !d.fin || d.fin < h.ini || d.ini > fin) continue; for (const f of D) if (f >= d.ini && f <= d.fin) pon(V, d.ced, f); }
   for (const l of DB.labores) if (l.ced && H.has(l.f) && MOV_AUS.test(l.cod) && !V.get(l.ced)?.has(l.f)) pon(P, l.ced, l.f); return { V, P };
 }
 /* Subsidio de vivienda y movilización fija (administrativa): el registro guarda el valor MENSUAL y la nómina paga valor ÷ 30 × días del rol, venga de donde venga (a mano, Excel, fijo o condición). Regla del usuario, 29/12/2026.

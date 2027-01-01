@@ -67,7 +67,7 @@ const PERF = () => perfilDe(USR);
 // Modificar una ficha ya registrada: solo Analista de nómina, Administrador y Gerencia de RRHH (el resto de perfiles con acceso solo ingresa personal nuevo).
 const PERF_EDITA_PERSONAL = ['ADMIN', 'ANALISTA', 'GRRHH'];
 const editaPersonal = () => !!USR?.superusuario || PERF_EDITA_PERSONAL.includes(PERF()?.id);
-function can(mod, act = 'ver') { const p = PERF(); if (!p) return false; if (mod === 'personal' && act === 'editar') return editaPersonal(); if (mod === 'prestamos') return verPrestamosMod(); if (mod === 'bancos') return can('cierres') && !oculto('cierres'); if (mod === 'bi') mod = 'registro'; if (mod === 'contrat') { if (oculto('operativa')) return false; mod = 'operativa'; } if (mod === 'operativa' || mod === 'beneficios') return (p.permisos.nomina || []).includes({ ver: 'ver', editar: 'calcular', crear: 'calcular', cerrar: 'cerrar' }[act] || act); if (mod === 'administrativo') return !!p.verAdmin && (p.permisos.nomina || []).includes({ ver: 'ver', editar: 'calcular', crear: 'calcular', cerrar: 'cerrar' }[act] || act); return !!(p.permisos[mod] || []).includes(act) || !!(restrPerfil().permisos?.[mod] || []).includes(act); }
+function can(mod, act = 'ver') { const p = PERF(); if (!p) return false; if (mod === 'personal' && act === 'editar') return editaPersonal(); if (mod === 'prestamos') return verPrestamosMod(); if (mod === 'vacaciones') return verVacMod(); if (mod === 'bancos') return can('cierres') && !oculto('cierres'); if (mod === 'bi') mod = 'registro'; if (mod === 'contrat') { if (oculto('operativa')) return false; mod = 'operativa'; } if (mod === 'operativa' || mod === 'beneficios') return (p.permisos.nomina || []).includes({ ver: 'ver', editar: 'calcular', crear: 'calcular', cerrar: 'cerrar' }[act] || act); if (mod === 'administrativo') return !!p.verAdmin && (p.permisos.nomina || []).includes({ ver: 'ver', editar: 'calcular', crear: 'calcular', cerrar: 'cerrar' }[act] || act); return !!(p.permisos[mod] || []).includes(act) || !!(restrPerfil().permisos?.[mod] || []).includes(act); }
 const reabreProc = () => !!USR?.superusuario; // mes operativo y demás cierres generales: solo el superusuario (pedido del usuario, 29/12/2026)
 const reabreAdm = () => reabreProc() || (verAdmin() && (PERF()?.id === 'GRRHH' || /^GEREN\S* .*(RRHH|TALENTO|RECURSOS HUMANOS)/.test(norm(PERF()?.nombre || '')))); // nómina administrativa y beneficios: también la Gerencia de Talento Humano
 const REAB_TH = ['QUINCENA', 'ADMINISTRATIVA', 'DECIMO TERCERO', 'DECIMO CUARTO', 'BONIFICACION', 'UTILIDADES']; // beneficios: misma regla que la administrativa
@@ -477,7 +477,7 @@ function applyNav() {
   if (USR) { $('#ubPwd').onclick = () => cambiarClave(false); $('#ubOut').onclick = () => cerrarSesion(); if ($('#ubBk')) $('#ubBk').onclick = () => descargarRespaldo(); }
   const pend = USR && can('aprob', 'aprobar') ? (() => { const d = defaultPeriodo(); return unidadesSemana(d.anio, d.desde).filter(enScopeUnidad).filter(o => o.st.estado !== 'APROBADO').length; })() : 0;
   const ab = $('aside nav button[data-v="aprob"]'); if (ab) ab.innerHTML = `<i>✅</i>Aprobaciones${pend ? ` <span class="badge">${pend}</span>` : ''}`;
-  avisoSolicitudes();
+  avisoSolicitudes(); avisoVacaciones();
 }
 let _idle = Date.now();
 ['click', 'keydown', 'mousemove'].forEach(ev => document.addEventListener(ev, () => { _idle = Date.now(); }, { passive: true }));
