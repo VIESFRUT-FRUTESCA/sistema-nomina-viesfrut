@@ -471,7 +471,7 @@ function recortarReportes(root) { const ok = restrPerfil().reportes; if (!ok || 
 function primeraVista() { return ['dash', 'aprob', 'campo', 'cosecha', 'empaque', 'personal', 'pagos', 'nomina', 'novedades', 'accesos'].find(v => can(v) && !oculto(v)) || 'dash'; }
 function applyNav() {
   $$('aside nav button').forEach(b => b.classList.toggle('hide', !can(b.dataset.v) || oculto(b.dataset.v)));
-  $$('aside nav .grp').forEach(g => { let n = g.nextElementSibling, any = false; while (n && !n.classList.contains('grp')) { if (!n.classList.contains('hide')) any = true; n = n.nextElementSibling; } g.classList.toggle('hide', !any); });
+  navNominas(); $$('aside nav .grp').forEach(g => { let n = g.nextElementSibling, any = false; while (n && !n.classList.contains('grp')) { if (!n.classList.contains('hide')) any = true; n = n.nextElementSibling; } g.classList.toggle('hide', !any); });
   const p = PERF(); $('#userBox').innerHTML = USR ? `<b>${esc(USR.nombre)}</b><br><span>${esc(p?.nombre || '')}</span><br><button id="ubPwd">Cambiar contraseña</button> <button id="ubOut">Salir</button>${can('datos') ? '<br><button id="ubBk" title="Descargar respaldo completo de la base de datos">⬇ Respaldo de la base</button>' : ''}` : '';
   try { iaMontar(); } catch (e) { }
   if (USR) { $('#ubPwd').onclick = () => cambiarClave(false); $('#ubOut').onclick = () => cerrarSesion(); if ($('#ubBk')) $('#ubBk').onclick = () => descargarRespaldo(); }

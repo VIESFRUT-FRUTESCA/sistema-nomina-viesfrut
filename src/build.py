@@ -1,7 +1,7 @@
 import json
 t=open('template.html').read()
 css=open('app.css').read()
-FILES=['core.js','cloud.js','v_dbfolder.js','v_supa.js','v_dash.js','v_ingreso.js','v_multi.js','v_filtros.js','v_campo.js','v_asig.js','v_cosecha.js','v_vac.js','v_vacmod.js','v_personal.js','v_util.js','v_matriz.js','v_regla.js','v_nomhist.js','v_empaque.js','v_nomina.js','v_rolxl.js','v_prestamos.js','v_reportes.js','v_pdf.js','v_contrat.js','v_ctpago.js','v_ctarea.js','v_ctcierre.js','v_comali.js','v_comest.js','v_cajas.js','resumen_tpl.js','v_resumen.js','v_bancos.js','v_servp.js','v_actuarial.js','v_cortes.js','v_roladm.js','v_nomadm.js','v_admin.js','v_rubros.js','v_fondos.js','v_otros.js','v_benef.js','v_roles.js','v_emprep.js','v_camprep.js','v_lotes.js','v_datepick.js','v_bi.js','v_calpag.js','v_feriados.js','v_manual.js','v_ia.js','v_acceso.js','v_param.js']
+FILES=['core.js','cloud.js','v_dbfolder.js','v_supa.js','v_dash.js','v_ingreso.js','v_multi.js','v_filtros.js','v_campo.js','v_asig.js','v_cosecha.js','v_vac.js','v_vacmod.js','v_personal.js','v_util.js','v_matriz.js','v_regla.js','v_nomhist.js','v_empaque.js','v_nomina.js','v_rolxl.js','v_prestamos.js','v_reportes.js','v_pdf.js','v_contrat.js','v_ctpago.js','v_ctarea.js','v_ctcierre.js','v_comali.js','v_comest.js','v_cajas.js','resumen_tpl.js','v_resumen.js','v_bancos.js','v_servp.js','v_actuarial.js','v_cortes.js','v_roladm.js','v_nomadm.js','v_admin.js','v_rubros.js','v_fondos.js','v_otros.js','v_hoja.js','v_benef.js','v_roles.js','v_emprep.js','v_camprep.js','v_lotes.js','v_datepick.js','v_bi.js','v_calpag.js','v_feriados.js','v_manual.js','v_ia.js','v_acceso.js','v_param.js']
 import os, re
 GH=bool(os.environ.get('VF_GH'))
 def src(f):
