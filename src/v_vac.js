@@ -53,7 +53,7 @@ function renderVacaciones() {
     <label class="f">Centro de costo<select id="vcC"><option value="">Todos</option>${ccs.map(c => opt(c, c, c === VC.cc)).join('')}</select></label>
     <label class="f">Mostrar<select id="vcS">${opt('1', 'Con días a favor', VC.saldo === '1')}${opt('0', 'Todos', VC.saldo !== '1')}</select></label>
     <label class="f">Fecha de corte<input type="date" id="vcF" value="${VC.corte}"></label>
-    <span class="right"></span><button class="btn" id="vcXls">Exportar Excel</button>${can('param', 'importar') || esPriv() ? '<button class="btn" id="vcImp">Cargar planilla IESS</button><label class="btn">Cargar archivo de vacaciones<input type="file" id="vcArc" accept=".xlsx" hidden></label>' : ''}${CUR === 'vacaciones' ? '' : '<button class="btn pri" id="vcMod">Ir al módulo Vacaciones</button>'}</div></div>
+    <span class="right"></span><button class="btn" id="vcXls">Exportar Excel</button>${can('param', 'importar') || esPriv() ? '<button class="btn" id="vcImp">Cargar planilla IESS</button><label class="btn">Cargar archivo de vacaciones<input type="file" id="vcArc" accept=".xlsx" hidden></label>' : ''}</div></div>
   <div class="kpis"><div class="kpi"><div class="l">Días a favor · normales</div><div class="v">${fmt(T('salN'), 1)}</div><div class="d">${F.length} colaboradores</div></div>
    <div class="kpi"><div class="l">Días a favor · adicionales</div><div class="v">${fmt(T('salA'), 1)}</div><div class="d">por antigüedad (desde el 6º año)</div></div>
    <div class="kpi ${alto ? 'wa' : 'ok'}"><div class="l">Con más de 30 días</div><div class="v">${alto}</div><div class="d">${F.filter(r => r.salN + r.salA > 45).length} con más de 45 (Art. 73)</div></div>
@@ -62,7 +62,7 @@ function renderVacaciones() {
   <div class="card"><h3>Saldo de vacaciones por colaborador</h3><p class="sub">Toque un colaborador para ver sus períodos, el valor de cada uno y registrar una descarga.</p>
   ${tableHTML(sinVal([{h: 'Cédula', k: 'ced'}, {h: 'Colaborador', html: r => `<a href="#" data-vced="${esc(r.ced)}"><b>${esc(r.nom)}</b></a>`}, {h: 'C. costo', k: 'cc'}, {h: 'Ingreso', f: r => fmtDate(r.ing)}, {h: 'Años', k: 'antig', n: 1, d: 0},
     {h: 'Normales a favor', f: r => r.salN, n: 1, d: 1}, {h: 'Adicionales a favor', f: r => r.salA, n: 1, d: 1}, {h: 'Total días', html: r => `<b>${fmt(r.salN + r.salA, 1)}</b>`, f: r => r.salN + r.salA, n: 1}, {h: 'Valor pendiente $', f: r => r.valPend, n: 1}, {h: 'Estado', html: r => { const s = semVac(r.salN + r.salA); return `<span class="pill ${s.cls}">${s.t}</span>${r.est ? ' <span class="small muted" title="Algún mes sin aporte IESS cargado: valor estimado con el último sueldo">≈</span>' : ''}`; }}]), F, {h: 560, foot: ['', F.length + ' colaboradores', '', '', '', fmt(T('salN'), 1), fmt(T('salA'), 1), fmt(T('salN') + T('salA'), 1), ...(sinSueldo() ? [] : [fmt(T('valPend'))]), '']})}</div>`;
-  const H_ = CUR === 'vacaciones' ? $('#vmB') : $('#nvBody'); if (!H_) return; H_.innerHTML = h;
+  const H_ = $('#vmB'); if (!H_) return; H_.innerHTML = h;
   const rr = () => renderVacaciones();
   let tq; $('#vcQ').oninput = e => { clearTimeout(tq); tq = setTimeout(() => { VC.q = e.target.value; rr(); $('#vcQ').focus(); const v = $('#vcQ').value; $('#vcQ').setSelectionRange(v.length, v.length); }, 350); };
   $('#vcC').onchange = e => { VC.cc = e.target.value; rr(); }; $('#vcS').onchange = e => { VC.saldo = e.target.value; rr(); }; $('#vcF').onchange = e => { VC.corte = e.target.value || todayIso(); rr(); };
@@ -71,7 +71,7 @@ function renderVacaciones() {
     XL.write(`VACACIONES ${VC.corte}.xlsx`, [{ name: 'Resumen', rows: [['Cédula', 'Colaborador', 'Centro de costo', 'Cargo', 'Ingreso', 'Antigüedad', 'Ganados normales', 'Ganados adicionales', 'Gozados normales', 'Gozados adicionales', 'Saldo normales', 'Saldo adicionales', 'Total a favor', 'Valor pendiente', 'Valor gozado'], ...F.map(r => [r.ced, r.nom, r.cc, r.cargo, r.ing, r.antig, r2(r.ganN), r2(r.ganA), r.gozN, r.gozA, r2(r.salN), r2(r.salA), r2(r.salN + r.salA), r2(r.valPend), r2(r.valGoz)])] },
       { name: 'Periodos', rows: [['Cédula', 'Colaborador', 'C. costo', 'Período', 'Estado', 'Ganados N', 'Ganados A', 'Gozados N', 'Gozados A', 'Saldo N', 'Saldo A', 'Remuneración período', 'Valor período (1/24)', 'Valor día', 'Valor pendiente', 'Valor gozado', 'Fuente'], ...det] },
       { name: 'Descargas', rows: [['Código', 'Cédula', 'Colaborador', 'Período', 'Inicio', 'Fin', 'Normales', 'Adicionales', 'Observación', 'Origen', 'Registrado por'], ...F.flatMap(r => r.desc.map(d => [d.cod || '', r.ced, r.nom, d.per, d.ini, d.fin, d.n, d.a, d.obs, d.src, d.u || '']))] }]); };
-  if ($('#vcImp')) $('#vcImp').onclick = importarIESS; if ($('#vcMod')) $('#vcMod').onclick = () => go('vacaciones'); if ($('#vcArc')) $('#vcArc').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) vsArchivo(f); };
+  if ($('#vcImp')) $('#vcImp').onclick = importarIESS; if ($('#vcArc')) $('#vcArc').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) vsArchivo(f); };
 }
 function fichaVac(ced) {
   const r = vacPersona(ced); if (!r) return toast('Sin fecha de ingreso registrada');
