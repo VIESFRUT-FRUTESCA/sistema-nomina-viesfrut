@@ -38,7 +38,8 @@ Datos que conviene tener completos: fecha de nacimiento, género, código de ocu
 2. Fecha, empacadora, empresa, proceso y cajas por tipo (ajustadas a 43 lb).
 3. Abrir el proceso: el sistema arma la plantilla con el personal de la cuadrilla (A = Quimí, B = Molina, C = Cruz) según su cargo; ajústela y registre.
 - Al cerrar el proceso se generan los pagos por caja de cada persona.
-- En Reportes › Resumen de pago semanal se ve el costo por caja y las cajas por cuadrilla.` },
+- En Reportes › Resumen de pago semanal se ve el costo por caja y las cajas por cuadrilla.
+**Autorizaciones** (Empaque › Autorizaciones): lo que no es regla general se solicita, se autoriza y luego se paga. Incluye recargo de sábado, domingo o feriado, valor fijo por puesto, reemplazo del jefe de empaque, saca tallo solo, días para ganar los integrales y cambio de corte. Sin aprobación no se paga. La **Guía de uso** está en esa misma pestaña, con pasos y ejemplos.` },
   { id: 'cosecha', t: 'Cosecha', v: 'cosecha', x: `Menú **Operativa › Cosecha**.
 - El proceso lo abre el jefe de empaque. El recibidor de fruta (anotadora de cinta) lo toma, elige el contratista, arma las palancas y al terminar registra el **ratio real** y los racimos del día.
 - Registro manual (sin proceso de empaque): racimos cosechados por cuadrilla; se reparten en partes iguales y el autorizado se calcula con los racimos por persona/día de Parámetros.

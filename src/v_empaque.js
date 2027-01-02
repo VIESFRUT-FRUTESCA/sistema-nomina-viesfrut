@@ -53,7 +53,7 @@ function cargarGrupo(grp) {
   EP.col = EMPRESAS.includes(L[0]?.col) ? L[0].col : (L.find(l => EMPRESAS.includes(l.col))?.col || EP.col);
   if (pr) { EP.proceso = pr.proceso; EP.emp1 = pr.emp1; EP.emp2 = pr.emp2 || EP.emp2; EP.cajas1 = pr.cajas1.map(r => ({ ...r })); EP.cajas2 = pr.cajas2.map(r => ({ ...r })); } else { EP.emp1 = L[0]?.hac; EP.cajas1 = [{ tipo: DB.tiposCaja[0].nombre, cant: N(L[0]?.cajas) }]; }
   if (pr?.jefe) EP.jefe = pr.jefe.ced; if (pr?.anot) EP.anot = pr.anot.ced;
-  L.filter(l => IX.empCod.has(l.cod) && !(l.cod === 'EM13' && l.ced && l.ced === EP.anot)).forEach(l => { const k = l.ced || ('N:' + l.nom); (EP.asign[l.cod] = EP.asign[l.cod] || []).push(k); if (N(l.fac) > 0 && N(l.fac) !== 1) EP.fac[l.cod + '|' + k] = N(l.fac); });
+  L.filter(l => IX.empCod.has(l.cod) && !l.solE && !(l.cod === 'EM13' && l.ced && l.ced === EP.anot)).forEach(l => { const k = l.ced || ('N:' + l.nom); (EP.asign[l.cod] = EP.asign[l.cod] || []).push(k); if (N(l.fac) > 0 && N(l.fac) !== 1) EP.fac[l.cod + '|' + k] = N(l.fac); });
 }
 const pesoCaja = t => N((DB.tiposCaja || []).find(x => x.nombre === t)?.peso) || LB_BASE;
 const eqCajas = rows => sum(rows, r => N(r.cant) * pesoCaja(r.tipo) / LB_BASE);
@@ -76,12 +76,13 @@ function empCalc() {
   return { T, cajas, jorD, req, filas, nEsp, nProc, nPat, uEsp, uProc, uPat, costoTotal, vuProc, vuEsp, pagoDe, pagoPer, total, conIntegral: total + (uEsp + uProc + uPat) * C.integral };
 }
 function renderEmpaque() {
-  const tabs = [['reg', 'Registro de empaque'], ['sem', 'Cajas de la semana'], ['conv', 'Conversión a 43 lb y catálogos'], ['rep', 'Reportes'], ['cfg', 'Configuración']].filter(([k]) => empTabOk(k));
+  const tabs = [['reg', 'Registro de empaque'], ['sem', 'Cajas de la semana'], ['conv', 'Conversión a 43 lb y catálogos'], ['sol', 'Autorizaciones'], ['rep', 'Reportes'], ['cfg', 'Configuración']].filter(([k]) => empTabOk(k));
   if (!tabs.length) { $('#v-empaque').innerHTML = '<h1 class="vt">Ingreso de labores · Empaque</h1><div class="note">El registro de empaque lo ven el Jefe de empaque, el Mayordomo de empaque y (temporalmente) el Asistente de nómina; la conversión, catálogos y reportes, los administradores y analistas de nómina.</div>'; return; }
   if (!tabs.some(([k]) => k === EP.tab)) EP.tab = tabs[0][0];
-  $('#v-empaque').innerHTML = `<h1 class="vt">Ingreso de labores · Empaque</h1><div class="tabs2">${tabs.map(([k, l]) => `<button data-et="${k}" class="${EP.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div><div id="epBody"></div>`;
+  $('#v-empaque').innerHTML = `<h1 class="vt">Ingreso de labores · Empaque</h1><div class="tabs2">${tabs.map(([k, l]) => `<button data-et="${k}" class="${EP.tab === k ? 'on' : ''}">${l}${k === 'sol' && eaPend() ? ` <span class="pill cr">${eaPend()}</span>` : ''}</button>`).join('')}</div><div id="epBody"></div>`;
   $$('#v-empaque [data-et]').forEach(b => b.onclick = () => { EP.tab = b.dataset.et; renderEmpaque(); applyPerms('empaque'); });
   if (EP.tab === 'conv') return renderConversion(); if (EP.tab === 'sem') return renderCajasSem($('#epBody'));
+  if (EP.tab === 'sol') return renderEmpSol($('#epBody'));
   if (EP.tab === 'rep') return renderEmpReportes($('#epBody'));
   if (EP.tab === 'cfg') return renderEmpConfig($('#epBody'));
   if (!EP.fecha) EP.fecha = todayIso(); if (!EP.costo) EP.costo = DB.config.costoCaja;
@@ -177,11 +178,12 @@ function renderEmpaque() {
    <td>${f.cod === 'EM13' ? `<span class="small muted">${aP ? 'Recibidor: ' + esc(aP.nombre) : 'se toma de Responsables'}</span>` : `<input type="text" list="dlOper" class="epAdd" data-cod="${f.cod}" placeholder="+ colaborador">`}</td></tr>`).join('')}</tbody></table></div>
   <div class="row" style="margin-top:10px">${procActual() && procActual().estado !== 'CERRADO' ? `<button class="btn" id="epDraft" title="Guarda la plantilla, jornales y cajas sin cerrar el proceso">💾 Guardar avance (proceso abierto)</button>` : ''}<button class="btn pri" id="epSave">${EP.corr && procActual()?.estado === 'CERRADO' ? 'Guardar corrección' : procActual() ? '🔒 Cerrar proceso y registrar empaque' : 'Registrar empaque'}</button>${procActual()?.borr?.ts && procActual().estado !== 'CERRADO' ? `<span class="small muted" style="align-self:center">Avance guardado ${new Date(procActual().borr.ts).toLocaleTimeString('es-EC')}</span>` : ''}<button class="btn" id="epGen">Regenerar plantilla por cargo</button><button class="btn" id="epLoad">Cargar última asignación de ${esc(EP.cuad)}</button><button class="btn" id="epClear">Limpiar</button></div></div>
   ${adicionalesEmp(K)}
+  ${eaCard()}
   ${noAsig.length ? `<div class="card"><h3>Personal de ${esc(EP.cuad)} sin labor asignada (${noAsig.length})</h3><p class="sub">No asistió, se quitó de la plantilla o su cargo no tiene una labor equivalente en la tabla de empaque. Asígnele una labor si trabajó hoy.</p>
    ${tableHTML([{h: 'Colaborador', k: 'nombre'}, {h: 'Cédula', k: 'cedula'}, {h: 'Sub cargo', k: 'subcargo'}, {h: 'Asignar a la labor', html: p => `<select class="naS" data-c="${esc(p.cedula)}"><option value="">— no trabajó —</option>${DB.empAut.filas.map(x => opt(x.cod, x.cod + ' · ' + x.labor, x.cod === codPorCargo(p))).join('')}</select> <button class="btn sm" data-na="${esc(p.cedula)}">Asignar</button>`}], noAsig, {h: 320})}</div>` : ''}
   <div class="card"><h3>Empaque registrado — ${esc(EP.cuad)} · ${fmtDate(EP.fecha)}</h3>${tableHTML([{h: 'Grupo', k: 'k'}, {h: 'Empacadora', k: 'emp'}, {h: 'Proceso', k: 'proc'}, {h: 'Jefe de cuadrilla', k: 'jefe'}, {h: 'Recibidor de fruta', k: 'anot'}, {h: 'Empresa', k: 'col'}, {h: 'Personas', k: 'n', n: 1, d: 0}, {h: 'Cajas físicas', k: 'fis', n: 1, d: 0}, {h: 'Cajas 43 lb', k: 'eq', n: 1, d: 1}, {h: 'Total $', k: 'tot', n: 1}, {h: '', html: g => g.k !== 'SUELTO' ? `<button class="btn sm" data-edg="${esc(g.k)}">Editar</button> <button class="btn sm dan" data-delg="${esc(g.k)}">Eliminar</button>` : ''}], grupos)}
   <h3 style="margin-top:14px">Labores adicionales de empaque (jornal)</h3><div class="row"><label class="f w2">Colaborador<input type="text" id="eaW" list="dlOper"></label><label class="f w2">Labor<select id="eaL">${DB.tarCampo.filter(t => areaDe(t.cod) === 'EMPAQUE').map(t => opt(t.cod, t.cod + ' · ' + t.labor + ' (' + t.unidad + ' ' + fmt(t.jornal, 2) + ')')).join('')}</select></label><label class="f">Cantidad<input type="number" id="eaQ" value="1" step="0.01" style="width:70px"></label><button class="btn" id="eaAdd">Agregar</button></div></div>`;
-  $('#epBody').innerHTML = rfPanel() + h; rfPanelEv();
+  $('#epBody').innerHTML = rfPanel() + h; rfPanelEv(); eaCardEv(() => { renderEmpaque(); applyPerms('empaque'); });
   const rr = () => { renderEmpaque(); applyPerms('empaque'); };
   { const pr = procActual(); if (pr) {
     const autE = async (i, ok) => { const a = pr.adic[i]; if (!ok) { const m = await pedir('Motivo del rechazo:'); if (m === null) return; a.obsR = m; } a.estado = ok ? 'AUTORIZADO' : 'RECHAZADO'; a.por = USR.nombre; a.tsA = new Date().toISOString(); if (ok && pr.estado === 'CERRADO' && pr.grpEmp) laborAdicEmp(pr, a); audit(ok ? 'Adicional de empaque autorizado' : 'Adicional de empaque rechazado', `${pr.fecha} ${pr.cuad} · ${a.nom} · ${a.motivo}`); save(); toast(ok ? 'Adicional autorizado' : 'Adicional rechazado'); rr(); };
@@ -272,7 +274,7 @@ function renderEmpaque() {
     DB.procesos = DB.procesos || []; let pr = EP.pid && DB.procesos.find(x => x.id === EP.pid); if (!pr) { pr = { id: 'PR' + Date.now(), fecha: EP.fecha, cuad: EP.cuad, abierto: { u: USR.usuario, ts: new Date().toISOString() } }; DB.procesos.push(pr); EP.pid = pr.id; }
     Object.assign(pr, { emp1: EP.emp1, emp2: proc.emp2, proceso: EP.proceso, col: EP.col, jefe: proc.jefe, recib: proc.anot, cajasPlan: pr.cajasPlan || EP.cajasPlan || T2.fis, cajasIni: pr.cajasIni || { cajas1: clonCajas(proc.cajas1), cajas2: clonCajas(proc.cajas2), fis: T2.fis, eq: r2(T2.eq), sinApertura: true }, cajasFin: { cajas1: clonCajas(proc.cajas1), cajas2: clonCajas(proc.cajas2), fis: T2.fis, eq: r2(T2.eq) }, estado: 'CERRADO', cajasFis: T2.fis, cajasEq: r2(T2.eq), grpEmp: grp, ...(pr.estado === 'CERRADO' && EP.corr === pr.id ? { correcciones: [...(pr.correcciones || []), { u: USR.usuario, ts: new Date().toISOString() }] } : { cerrado: { u: USR.usuario, ts: new Date().toISOString() } }) }); EP.corr = '';
     pr.costoFin = EP.costo; pr.jornalFin = K2.jorD; if (pr.cos && N(pr.cos.racimos) > 0) pr.ratioFin = Math.round(T2.fis / N(pr.cos.racimos) * 10000) / 10000;
-    pr.pagoLab = Object.fromEntries(K2.filas.map(f => [f.cod, r2(K2.pagoDe(f))])); (pr.adic || []).filter(a => a.estado === 'AUTORIZADO').forEach(a => laborAdicEmp(pr, a));
+    pr.pagoLab = Object.fromEntries(K2.filas.map(f => [f.cod, r2(K2.pagoDe(f))])); (pr.adic || []).filter(a => a.estado === 'AUTORIZADO').forEach(a => laborAdicEmp(pr, a)); eaAplicar(pr);
     EP.grp = grp; audit('Empaque registrado', `${EP.fecha} ${EP.cuad} ${EP.emp1}${proc.emp2 ? '→' + proc.emp2 : ''} · ${fmt0(T2.fis)} cajas (${fmt(T2.eq, 1)} eq. 43 lb) · ${n} personas · ${money(K2.total)}`); save(); toast(`Empaque registrado: ${n} personas · ${money(K2.total)}`); rr();
   };
   $$('[data-edg]').forEach(b => b.onclick = () => { cargarGrupo(b.dataset.edg); EP.auto = true; rr(); });

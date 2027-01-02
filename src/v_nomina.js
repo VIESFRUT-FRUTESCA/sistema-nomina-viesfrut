@@ -40,18 +40,19 @@ function avisoFichas(L) { const Q = L.map(r => ({ r, f: faltaFicha(IX.pByCed.get
 function calcRolSemanal(anio, sem) {
   const R = weekRange(anio, sem); if (!R) return [];
   const key = wkKey(anio, sem), C = DB.config; { const X = rolX(key); if (X) return rolDesdeExcel(X, R, key); } // semana cargada desde Excel
-  const L = DB.labores.filter(l => l.f >= R.ini && l.f <= R.fin && !esContratista(l.col) && (l.ced || l.nom));
+  const eC = eaCorteDe(anio, sem), enS = f => (f >= R.ini && f <= R.fin && !eC.sale.has(f)) || eC.entra.has(f);
+  const L = DB.labores.filter(l => enS(l.f) && !esContratista(l.col) && (l.ced || l.nom));
   const G = groupBy(L, l => l.ced || ('N:' + l.nom));
   const prestByCed = groupBy(DB.prestamos, p => p.cedula), eppByCed = groupBy(DB.epps, e => e.cedula);
   const movs = groupBy(DB.movimientos.filter(m => m.fecha >= R.ini && m.fecha <= R.fin && !esAntBenef(m)), m => m.ced || ('N:' + m.nom));
   const rows = [], saldoDe = saldoFinal(anio, sem);
   for (const [k, ls] of G) {
     const l0 = ls[0], p = condEn(personaDe(l0), R.fin), ced = p?.cedula || l0.ced || '';
-    const dias = [0, 0, 0, 0, 0, 0, 0]; for (const l of ls) dias[dowIdx(l.f)] += N(l.tot);
+    const dias = [0, 0, 0, 0, 0, 0, 0]; for (const l of ls) if (l.f >= R.ini && l.f <= R.fin) dias[dowIdx(l.f)] += N(l.tot); for (const l of ls) if (l.f < R.ini || l.f > R.fin) { let i = dowIdx(l.f); if (dias[i]) i = dias.findIndex(v => !v); dias[i < 0 ? dowIdx(l.f) : i] += N(l.tot); } // un día traído de otra semana ocupa un casillero libre
     const cnt = (a, f) => { const m = {}; a.forEach(x => { const v = f(x); m[v] = (m[v] || 0) + 1; }); return Object.entries(m).sort((a, b) => b[1] - a[1])[0]?.[0] || ''; };
     let cia = cnt(ls, l => l.col); if (!['VIESFRUT', 'FRUTESCA'].includes(cia) || (p?.empresa && R.ini >= heOperDesde())) cia = p?.empresa || cia;
     const total = sum(dias), nd = dias.filter(v => Math.abs(v) > 0.001).length;
-    const ganOf = DB.ganOficial?.[key]?.[ced || k], gan = ganOf != null ? N(ganOf) : nd >= 5 ? C.ganados5 : nd === 4 ? C.ganados4 : 0, valGan = gan * C.valorDiaGanado, ingreso = total + valGan;
+    const ganOf = DB.ganOficial?.[key]?.[ced || k], gan = ganOf != null ? N(ganOf) : eaGan(anio, sem, p?.cc, nd), valGan = gan * C.valorDiaGanado, ingreso = total + valGan;
     const so = DB.semOficial?.[key]?.[ced || k];
     const mixta = !so && esMixta(ced, R.ini, ingreso), horas = N(p?.horas) || 1, afil = so ? so.est === 'AFILIADO' : esAfiliado(p, cnt(ls, l => l.est));
     const basico = C.sbu / 28 * Math.min(7, nd + gan) * horas;
